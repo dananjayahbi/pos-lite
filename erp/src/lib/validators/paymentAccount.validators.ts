@@ -69,9 +69,12 @@ const EntryDateSchema = z
   .union([z.string(), z.date()])
   .transform((value) => (value instanceof Date ? value : new Date(value)))
   .refine((value) => !Number.isNaN(value.getTime()), { message: 'Invalid date' })
-  .refine((value) => colomboDateKey(value) <= colomboDateKey(new Date()), {
-    message: 'Entry date cannot be in the future',
-  });
+  .refine(
+    (value) =>
+      Number.isNaN(value.getTime()) ||
+      colomboDateKey(value) <= colomboDateKey(new Date()),
+    { message: 'Entry date cannot be in the future' },
+  );
 
 export const FundTransferSchema = z
   .object({
