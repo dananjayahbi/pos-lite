@@ -52,6 +52,8 @@ interface CommissionSummary {
   email: string;
   fullName: string | null;
   role: string;
+  /** False when the staff member has been deactivated (ARGUS #1234). */
+  isActive?: boolean;
   totalEarned: string;
   totalPaid: string;
   unpaid: string;
@@ -400,7 +402,14 @@ export default function CommissionReportsClient() {
                 {summaries.map((s) => (
                   <TableRow key={s.userId}>
                     <TableCell className="text-espresso">
-                      {s.fullName ?? staffDisplayName(s.email)}
+                      <span className="inline-flex items-center gap-2">
+                        {s.fullName ?? staffDisplayName(s.email)}
+                        {s.isActive === false ? (
+                          <Badge variant="secondary" className="text-xs">
+                            Deactivated
+                          </Badge>
+                        ) : null}
+                      </span>
                     </TableCell>
                     <TableCell>
                       <Badge className={`${ROLE_COLORS[s.role] ?? 'bg-mist text-espresso'} hover:opacity-90`}>
