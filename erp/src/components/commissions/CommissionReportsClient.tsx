@@ -129,6 +129,15 @@ export default function CommissionReportsClient() {
   const [proofReference, setProofReference] = useState('');
   const [selectedHistory, setSelectedHistory] = useState<CommissionPayoutHistoryRecord | null>(null);
 
+  // ARGUS #1238: an inverted window is invalid input, not an empty period.
+  // Validate before querying so the page shows one clear error instead of a
+  // 400 summary plus a valid-looking empty payout history.
+  const periodInvalid =
+    Boolean(periodStart) && Boolean(periodEnd) && periodEnd < periodStart;
+  const periodError = periodInvalid
+    ? `The period end (${formatCommissionDate(periodEnd)}) cannot be before the period start (${formatCommissionDate(periodStart)}).`
+    : null;
+
   const {
     data: summaryData,
     isLoading,
@@ -137,6 +146,7 @@ export default function CommissionReportsClient() {
     refetch: refetchSummary,
   } = useQuery<CommissionSummary[]>({
     queryKey: ['commission-summary', periodStart, periodEnd],
+    enabled: !periodInvalid,
     queryFn: () => {
       const params = new URLSearchParams({
         periodStart: new Date(periodStart).toISOString(),
@@ -161,6 +171,7 @@ export default function CommissionReportsClient() {
     total?: number;
   }>({
     queryKey: ['commission-payout-history', periodStart, periodEnd, payoutPage],
+    enabled: !periodInvalid,
     queryFn: () => {
       const params = new URLSearchParams({
         periodStart: new Date(periodStart).toISOString(),
@@ -271,7 +282,8 @@ export default function CommissionReportsClient() {
     Boolean(paymentAccountId) &&
     payoutAmountNumber > 0 &&
     payoutAmountNumber <= payoutUnpaid + 0.005 &&
-    !insufficientFunds;
+    !insufficientFunds &&
+    !periodInvalid;
 
   const downloadCSV = useCallback(() => {
     if (summaries.length === 0) {
@@ -314,11 +326,13 @@ export default function CommissionReportsClient() {
           <div className="rounded-lg border border-mist bg-pearl/40 px-4 py-3 text-right">
             <p className="text-xs uppercase tracking-[0.2em] text-sand-ink">Open liability</p>
             <p className="font-display text-2xl text-espresso">
-              {summaryState === 'error'
+              {periodInvalid
                 ? 'Unavailable'
-                : summaryState === 'loading'
-                  ? '-'
-                  : formatRupee(totalUnpaid.toFixed(2))}
+                : summaryState === 'error'
+                  ? 'Unavailable'
+                  : summaryState === 'loading'
+                    ? '-'
+                    : formatRupee(totalUnpaid.toFixed(2))}
             </p>
           </div>
           <Button
@@ -367,7 +381,13 @@ export default function CommissionReportsClient() {
       </Card>
 
       {/* Summary Table */}
-      {summaryState === 'loading' ? (
+      {periodInvalid ? (
+        <Card>
+          <CardContent className="py-8 text-center text-sm" role="alert">
+            <p className="text-[#9B2226]">{periodError}</p>
+          </CardContent>
+        </Card>
+      ) : summaryState === 'loading' ? (
         <div className="space-y-3">
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full" />
@@ -466,6 +486,7 @@ export default function CommissionReportsClient() {
         </Card>
       )}
 
+      {!periodInvalid && (
       <Card>
         <CardHeader>
           <CardTitle className="text-lg font-display text-espresso">Payout History for the Selected Commission Period</CardTitle>
@@ -584,6 +605,7 @@ export default function CommissionReportsClient() {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Payout Confirmation Dialog */}
       <Dialog open={payoutOpen} onOpenChange={setPayoutOpen}>

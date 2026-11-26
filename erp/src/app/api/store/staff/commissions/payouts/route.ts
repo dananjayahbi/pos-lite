@@ -42,6 +42,21 @@ export async function GET(request: NextRequest) {
     const page = parseQueryInt(searchParams, 'page', { default: 1, min: 1 }) ?? 1;
     const pageSize = parseQueryInt(searchParams, 'pageSize', { default: 20, min: 1, max: 100 }) ?? 20;
 
+    // ARGUS #1238: an inverted window is a bad request, not an empty result set
+    // that looks like "this period has no payouts".
+    if (periodStart && periodEnd && periodEnd.getTime() < periodStart.getTime()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'periodEnd must not be before periodStart',
+          },
+        },
+        { status: 400 },
+      );
+    }
+
     const payouts = await getCommissionPayouts(tenantId, { userId, periodStart, periodEnd, page, pageSize });
     return NextResponse.json({ success: true, data: payouts });
   } catch (error) {
