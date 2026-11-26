@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
+import { isApiError } from '@/lib/api/errors';
 import { OpenShiftSchema } from '@/lib/validators/shift.validators';
 import { openShift, getShifts } from '@/lib/services/shift.service';
 import { clockIn } from '@/lib/services/timeclock.service';
@@ -131,6 +132,20 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, data: shift }, { status: 201 });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: error.code,
+            message: error.message,
+            ...(error.details !== undefined ? { details: error.details } : {}),
+          },
+        },
+        { status: error.status },
+      );
+    }
+
     const message = error instanceof Error ? error.message : '';
 
     if (message.startsWith('CONFLICT:')) {

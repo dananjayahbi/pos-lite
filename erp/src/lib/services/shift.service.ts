@@ -10,6 +10,7 @@ import {
   type ShiftRefundRow,
 } from '@/lib/services/shiftCash.core';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
+import { ApiError } from '@/lib/api/errors';
 import { lockForUpdate } from '@/lib/api/race-guard';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import {
@@ -23,10 +24,24 @@ import { netRevenueOnSameTaxBasis } from '@/lib/shifts/z-report-net-revenue';
 // ── Open Shift ───────────────────────────────────────────────────────────────
 
 export async function openShift(tenantId: string, cashierId: string, openingFloat: number) {
-  // XC-06 / M18 F10: the "is a shift already open?" check used to run OUTSIDE a
-  // transaction, so three concurrent opens all passed the check and created
-  // duplicates (the F10 race pin). Lock the cashier's row first so same-cashier
-  // opens serialize: the loser sees the committed OPEN shift and 409s.
+  // ARGUS #1138: defense in depth for every caller, not only the HTTP
+  // validator. A shift's opening float is a physical cash count: it must be a
+  // real, finite, non-negative amount (an empty/NaN/negative value would make
+  // the drawer reconciliation meaningless).
+  if (
+    typeof openingFloat !== 'number' ||
+    !Number.isFinite(openingFloat) ||
+    openingFloat < 0
+  ) {
+    throw new ApiError(
+      400,
+      'INVALID_OPENING_FLOAT',
+      'Opening float must be a non-negative amount',
+      { path: ['openingFloat'] },
+    );
+  }
+  // Lock the cashier's row first so same-cashier opens serialize: the loser
+  // sees the committed OPEN shift and 409s.
   const shift = await prisma.$transaction(async (tx) => {
     await lockForUpdate(tx, 'users', '"id" = $1', [cashierId]);
 
