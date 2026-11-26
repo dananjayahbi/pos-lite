@@ -291,7 +291,12 @@ export default function TimeclockPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const { data: calendarData } = useQuery<{ success: boolean; data: AttendanceCalendarSettings }>({
+  const {
+    data: calendarData,
+    isLoading: calendarLoading,
+    error: calendarError,
+    refetch: refetchCalendar,
+  } = useQuery<{ success: boolean; data: AttendanceCalendarSettings }>({
     queryKey: ['attendance-settings'],
     queryFn: async () => {
       const res = await fetch('/api/store/timeclock/settings');
@@ -974,6 +979,32 @@ export default function TimeclockPage() {
 
       {canManage && calendarData ? (
         <AttendanceCalendarCard calendar={calendarData.data} onSaved={invalidate} />
+      ) : canManage && calendarError ? (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="font-display text-espresso">
+              Attendance calendar could not be loaded
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-[#9B2226]">
+              {calendarError instanceof Error
+                ? calendarError.message
+                : 'The calendar settings request failed. The editor is hidden until they load.'}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="border-mist text-espresso"
+              onClick={() => {
+                void refetchCalendar();
+              }}
+              disabled={calendarLoading}
+            >
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
       ) : null}
 
       <AttendanceStatusDialog
