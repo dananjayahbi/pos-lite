@@ -259,7 +259,6 @@ export default function StaffDetailPage({
     );
   }
 
-  const sessionRole = (sessionData?.user?.role as string) ?? '';
   // ARGUS #339: same gate as the API (staff:manage) plus the role hierarchy —
   // a manager must not reset an OWNER/manager above them.
   const canSetPassword =
