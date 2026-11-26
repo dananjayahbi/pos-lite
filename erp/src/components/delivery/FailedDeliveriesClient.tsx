@@ -94,9 +94,25 @@ export function FailedDeliveriesClient() {
       )}
 
       {!isLoading && isError && (
-        <div className="rounded-lg border border-terracotta/30 bg-terracotta/10 px-4 py-6 text-center font-body text-sm text-terracotta">
-          Could not load the recovery queue:{' '}
-          {error instanceof Error ? error.message : 'unknown error'}
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-lg border border-terracotta/30 bg-terracotta/10 px-4 py-6 text-center font-body text-sm text-terracotta"
+        >
+          <p>
+            Could not load the recovery queue:{' '}
+            {error instanceof Error ? error.message : 'unknown error'}
+          </p>
+          {/* ARGUS #1192: refetch in place instead of forcing a browser reload. */}
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-terracotta/30"
+            onClick={() => void queue.refetch()}
+            disabled={queue.isFetching}
+            data-testid="failed-deliveries-retry"
+          >
+            {queue.isFetching ? 'Retrying…' : 'Retry'}
+          </Button>
         </div>
       )}
 
