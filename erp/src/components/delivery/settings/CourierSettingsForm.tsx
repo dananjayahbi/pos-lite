@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -46,7 +47,7 @@ const ENV_OPTIONS: { value: CourierEnv; label: string }[] = [
 ];
 
 export function CourierSettingsForm() {
-  const { data, isLoading, save } = useCourierSettings();
+  const { data, isLoading, isError, isFetching, refetch, save } = useCourierSettings();
   const account = data as CourierAccountData | undefined;
 
   const [env, setEnv] = useState<CourierEnv>('STAGING');
@@ -174,6 +175,39 @@ export function CourierSettingsForm() {
       <div className="space-y-6">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  // ARGUS #1197: a failed account read must never hydrate the form with blank
+  // defaults. Saving that blank form would overwrite (destroy) the live courier
+  // account, so the form is not rendered at all until the read succeeds.
+  if (isError || !account) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-espresso">Courier settings</h1>
+          <p className="mt-1 text-sm text-sand-ink">
+            Configure the Trans Express account used to dispatch deliveries.
+          </p>
+        </div>
+        <Card className="border-red-200">
+          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+            <p className="font-medium text-red-700">Courier account could not be loaded.</p>
+            <p className="text-sm text-red-600">
+              The form stays disabled so a blank page cannot overwrite the saved account.
+            </p>
+            <Button
+              variant="outline"
+              className="border-red-300 text-red-700 hover:bg-red-50"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
