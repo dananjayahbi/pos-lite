@@ -216,8 +216,11 @@ export async function GET(request: NextRequest) {
       // end-of-day can fall on the previous UTC date.
       const fromStr = fromParam ? fromParam.trim().slice(0, 10) : '';
       const toStr = toParam ? toParam.trim().slice(0, 10) : '';
+      // ARGUS #1158: an open-ended range used to produce "…-to-.csv". Name the
+      // missing edge explicitly instead of leaving an empty segment.
+      const todayStr = new Date().toISOString().slice(0, 10);
       const filename = fromDate || toDate
-        ? `stock-movements-${fromStr}-to-${toStr}.csv`
+        ? `stock-movements-${fromStr || 'start'}-to-${toStr || todayStr}.csv`
         : 'stock-movements-all.csv';
 
       return new NextResponse(csv, {

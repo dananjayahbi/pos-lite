@@ -75,6 +75,14 @@ function truncate(text: string, max: number): string {
   return text.length > max ? text.slice(0, max) + '…' : text;
 }
 
+/** Local calendar date (`YYYY-MM-DD`), used for an open-ended export filename. */
+function localToday(): string {
+  const d = new Date();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${month}-${day}`;
+}
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 interface StockMovementHistoryProps {
@@ -233,7 +241,9 @@ function StockMovementHistoryInner() {
       a.href = url;
       a.download =
         from || to
-          ? `stock-movements-${from || ''}-to-${to || ''}.csv`
+          ? // ARGUS #1158: an empty `to` used to leave the filename ending in
+            // "to-". Name the open end "today" so it stays a complete range.
+            `stock-movements-${from || 'start'}-to-${to || localToday()}.csv`
           : 'stock-movements-all.csv';
       document.body.appendChild(a);
       a.click();
