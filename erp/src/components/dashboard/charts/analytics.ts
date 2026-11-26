@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { zonedDateKey, zonedDateParts } from '@/lib/dashboard/dayRange';
 import { effectiveSaleDate } from '@/lib/reports/accounting';
 import { allocateCartDiscountShares } from '@/lib/services/saleDiscount.core';
 import type { DailyRevenue, PaymentBreakdown, TopProduct } from './types';
@@ -97,26 +98,41 @@ export function buildDailyRevenue(
   days = 7,
   now = new Date(),
   refunds: AnalyticsRefund[] = [],
+  timeZone?: string | null,
 ): DailyRevenue[] {
   const buckets = new Map<string, { revenue: number; salesCount: number; refunds: number }>();
+  // ARGUS #1114: when a store zone is supplied, both the bucket keys and the
+  // day the sale/refund belongs to come from that zone, not the host process.
+  const keyOf = timeZone
+    ? (date: Date) => zonedDateKey(date, timeZone)
+    : localDateKey;
+  const anchor = timeZone ? zonedDateParts(now, timeZone) : null;
   for (let offset = days - 1; offset >= 0; offset--) {
-    const day = startOfLocalDay(now);
-    day.setDate(day.getDate() - offset);
-    buckets.set(localDateKey(day), { revenue: 0, salesCount: 0, refunds: 0 });
+    if (anchor) {
+      const day = new Date(
+        Date.UTC(anchor.year, anchor.month - 1, anchor.day - offset),
+      );
+      const key = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`;
+      buckets.set(key, { revenue: 0, salesCount: 0, refunds: 0 });
+    } else {
+      const day = startOfLocalDay(now);
+      day.setDate(day.getDate() - offset);
+      buckets.set(localDateKey(day), { revenue: 0, salesCount: 0, refunds: 0 });
+    }
   }
 
   for (const sale of sales) {
     // ARGUS #50: revenue belongs to the recorded sale date, not the moment the
     // till finished the transaction. Backdated sales otherwise land in the
     // wrong day bucket (or outside the 7-day window entirely).
-    const bucket = buckets.get(localDateKey(effectiveSaleDate(sale)));
+    const bucket = buckets.get(keyOf(effectiveSaleDate(sale)));
     if (!bucket) continue;
     bucket.revenue += Number(sale.totalAmount) - Number(sale.taxAmount ?? 0);
     bucket.salesCount += 1;
   }
 
   for (const refund of refunds) {
-    const bucket = buckets.get(localDateKey(refund.createdAt));
+    const bucket = buckets.get(keyOf(refund.createdAt));
     if (!bucket) continue;
     const amount = Number(refund.amount);
     bucket.refunds += amount;

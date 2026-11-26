@@ -1,5 +1,11 @@
 import { prisma } from '@/lib/prisma';
 import { netRefundAmount, saleAccountingDateWhere } from '@/lib/reports/accounting';
+import {
+  STORE_TIME_ZONE,
+  endOfZonedDay,
+  startOfZonedDay,
+  zonedDateParts,
+} from '@/lib/dashboard/dayRange';
 import { RevenueTrendChart } from './charts/RevenueTrendChart';
 import { SalesByPaymentChart } from './charts/SalesByPaymentChart';
 import { TopProductsChart } from './charts/TopProductsChart';
@@ -7,22 +13,19 @@ import {
   buildDailyRevenue,
   buildPaymentBreakdown,
   buildTopProducts,
-  endOfLocalDay,
-  startOfLocalDay,
 } from './charts/analytics';
 import type { ChartAnalytics } from './charts/types';
 
-function daysAgo(n: number): Date {
-  const d = startOfLocalDay(new Date());
-  d.setDate(d.getDate() - n);
-  return d;
-}
-
 async function fetchChartAnalytics(tenantId: string): Promise<ChartAnalytics> {
-  // Six days back + today = the 7 local calendar days shown in the charts.
-  const today = new Date();
-  const since = daysAgo(6);
-  const until = endOfLocalDay(today);
+  // Six days back + today = the 7 store (Asia/Colombo) calendar days shown in
+  // the charts. ARGUS #1114: never derive the window from the host timezone.
+  const now = new Date();
+  const today = zonedDateParts(now, STORE_TIME_ZONE);
+  const since = startOfZonedDay(
+    new Date(Date.UTC(today.year, today.month - 1, today.day - 6)),
+    STORE_TIME_ZONE,
+  );
+  const until = endOfZonedDay(now, STORE_TIME_ZONE);
 
   const sales = await prisma.sale.findMany({
     where: {
@@ -73,7 +76,7 @@ async function fetchChartAnalytics(tenantId: string): Promise<ChartAnalytics> {
   }));
 
   return {
-    dailyRevenue: buildDailyRevenue(sales, 7, new Date(), refunds),
+    dailyRevenue: buildDailyRevenue(sales, 7, now, refunds, STORE_TIME_ZONE),
     paymentBreakdown: buildPaymentBreakdown(sales),
     topProducts: buildTopProducts(sales),
   };
