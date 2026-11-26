@@ -112,6 +112,12 @@ export function useReconciliation() {
   return {
     data: query.data,
     isLoading: query.isLoading,
+    // ARGUS #1262: the page must distinguish a failed load from a reconciled
+    // zero, so the caller can show an explicit error + retry and refuse to
+    // export/reconcile stale data.
+    isError: query.isError,
+    error: query.error,
+    refetch: query.refetch,
     importCsv,
     compareStatement,
     openDispute,

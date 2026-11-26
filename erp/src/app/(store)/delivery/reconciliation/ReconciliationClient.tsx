@@ -4,6 +4,8 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { useReconciliation } from '@/hooks/delivery';
 import { formatRupee } from '@/lib/format';
+import { AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { LedgerTable } from '@/components/delivery/reconciliation/LedgerTable';
@@ -69,7 +71,7 @@ export function ReconciliationClient() {
   const { hasPermission } = usePermissions();
   const canView = hasPermission(PERMISSIONS.DELIVERY.viewReconciliation);
   const canImport = hasPermission(PERMISSIONS.DELIVERY.importRemittance);
-  const { data, isLoading, importCsv, compareStatement, openDispute, updateDispute } = useReconciliation();
+  const { data, isLoading, isError, error, refetch, importCsv, compareStatement, openDispute, updateDispute } = useReconciliation();
 
   if (!canView) {
     return (
@@ -78,6 +80,48 @@ export function ReconciliationClient() {
           You do not have permission to view reconciliation.
         </CardContent>
       </Card>
+    );
+  }
+
+  // ARGUS #1262: a failed fetch used to fall through with empty data, which
+  // rendered "0 entries" and zero KPIs - indistinguishable from a fully
+  // reconciled period. Surface the failure and block import/compare/export.
+  if (isError) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="font-display text-2xl font-bold text-espresso">COD Reconciliation</h1>
+          <p className="text-sm text-espresso/60">
+            Expected receivables vs Trans Express remittance statements.
+          </p>
+        </div>
+        <Card className="border-red-200 bg-red-50" role="alert">
+          <CardContent className="flex flex-col items-start gap-3 p-6">
+            <div className="flex items-center gap-2 text-red-800">
+              <AlertTriangle className="h-5 w-5 shrink-0" />
+              <p className="font-display text-base font-semibold">
+                Reconciliation could not be loaded
+              </p>
+            </div>
+            <p className="text-sm text-red-800/80">
+              {error instanceof Error && error.message
+                ? error.message
+                : 'The reconciliation data could not be fetched. The figures are unavailable - not zero.'}
+            </p>
+            <p className="text-xs text-red-800/70">
+              Importing a statement, comparing it and exporting the ledger are disabled until the
+              data loads.
+            </p>
+            <Button
+              variant="outline"
+              onClick={() => void refetch()}
+              className="border-red-300 text-red-800 hover:bg-red-100"
+            >
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
