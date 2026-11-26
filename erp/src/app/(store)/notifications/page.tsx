@@ -132,6 +132,7 @@ function NotificationsPageContent() {
               key={filter}
               variant={status === filter ? 'default' : 'outline'}
               onClick={() => updateQuery({ status: filter })}
+              aria-pressed={status === filter}
               className={status === filter ? 'bg-espresso text-pearl hover:bg-espresso/90' : ''}
             >
               {filter === 'all' ? 'All' : filter === 'unread' ? 'Unread' : 'Read'}
@@ -144,6 +145,15 @@ function NotificationsPageContent() {
           </Button>
         </div>
       </div>
+
+      {/* Announces the active filter and result count to assistive tech (#1121). */}
+      <p className="sr-only" role="status" aria-live="polite">
+        {isLoading
+          ? `Loading ${status === 'all' ? 'all' : status} notifications.`
+          : isError
+            ? 'Notifications could not be loaded.'
+            : `Showing ${status === 'all' ? 'all' : status} notifications: ${notifications.length} shown, ${unreadCount} unread.`}
+      </p>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>

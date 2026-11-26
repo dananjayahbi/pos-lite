@@ -226,7 +226,11 @@ export default function StaffDetailPage({
           {staffDetailErrorTitle(kind)}
         </p>
         <p className="text-sm text-sand-ink">
-          {error instanceof Error ? error.message : 'Please try again.'}
+          {kind === 'not-found'
+            ? 'This staff member does not exist in this store or has been removed.'
+            : error instanceof Error
+              ? error.message
+              : 'Please try again.'}
         </p>
         <div className="flex justify-center gap-2">
           {kind !== 'not-found' && (

@@ -42,7 +42,7 @@ import { toast } from 'sonner';
 import { CreateStaffSchema } from '@/lib/validators/staff.validators';
 import type { CreateStaffInput } from '@/lib/validators/staff.validators';
 import { ASSIGNABLE_ROLES, type AssignableRole } from '@/lib/constants/permissions';
-import { assignableRolesFor } from '@/lib/auth/staff-authorization';
+import { assignableRolesFor, canManageStaffRole } from '@/lib/auth/staff-authorization';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { describeApiFailure, readJsonBody } from '@/lib/api/safe-response';
@@ -606,7 +606,11 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
                 </TableCell>
               </TableRow>
             ) : (
-              pagedStaff.map((member) => (
+              pagedStaff.map((member) => {
+                // ARGUS #1223: a manager may not change an owner/manager account
+                // (the API returns 403), so do not offer the action at all.
+                const canToggleStatus = canManageStaffRole(sessionRole, member.role);
+                return (
                 <TableRow key={member.id}>
                   <TableCell className="font-medium">
                     {member.fullName ?? staffDisplayName(member.email)}
@@ -620,15 +624,23 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
                   </TableCell>
                   <TableCell>
                     {canManage ? (
-                      <Switch
-                        checked={member.isActive}
-                        onCheckedChange={(checked) =>
-                          setStatusChange({ member, nextActive: checked })
-                        }
-                        aria-label={`${
-                          member.isActive ? 'Deactivate' : 'Activate'
-                        } ${member.fullName ?? staffDisplayName(member.email)}`}
-                      />
+                      <div className="flex flex-col gap-1">
+                        <Switch
+                          checked={member.isActive}
+                          onCheckedChange={(checked) =>
+                            setStatusChange({ member, nextActive: checked })
+                          }
+                          disabled={!canToggleStatus}
+                          aria-label={`${
+                            member.isActive ? 'Deactivate' : 'Activate'
+                          } ${member.fullName ?? staffDisplayName(member.email)}`}
+                        />
+                        {!canToggleStatus && (
+                          <span className="text-[10px] text-mist-ink">
+                            Only an owner can change this account
+                          </span>
+                        )}
+                      </div>
                     ) : (
                       <Badge variant={member.isActive ? 'default' : 'secondary'}>
                         {member.isActive ? 'Active' : 'Inactive'}
@@ -649,7 +661,8 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
                     </Button>
                   </TableCell>
                 </TableRow>
-              ))
+                );
+              })
             )}
           </TableBody>
         </Table>
