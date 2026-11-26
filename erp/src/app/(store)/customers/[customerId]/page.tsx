@@ -641,7 +641,13 @@ export default function CustomerDetailPage({
         <CustomerMergeDialog
           open={mergeOpen}
           onOpenChange={setMergeOpen}
-          primary={{ id: customer.id, name: customer.name }}
+          primary={{
+            id: customer.id,
+            name: customer.name,
+            orderCount: customer.orderCount,
+            totalSpend: customer.totalSpend,
+            creditBalance: customer.creditBalance,
+          }}
           onMerged={handleSuccess}
         />
       )}
