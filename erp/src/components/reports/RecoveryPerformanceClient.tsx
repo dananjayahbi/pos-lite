@@ -59,7 +59,14 @@ async function fetchRecoveryPerformance(from: string, to: string): Promise<Recov
   return json.data;
 }
 
-type SortKey = 'assignedFailed' | 'totalAttempts' | 'redelivered' | 'cancelled' | 'recoveryRate';
+type SortKey =
+  | 'assignedFailed'
+  | 'totalAttempts'
+  | 'followUpCalls'
+  | 'rescheduled'
+  | 'redelivered'
+  | 'cancelled'
+  | 'recoveryRate';
 
 function sortRows(rows: RecoveryStaffRow[], key: SortKey, dir: 'asc' | 'desc') {
   return [...rows].sort((a, b) => {
@@ -199,12 +206,24 @@ export default function RecoveryPerformanceClient() {
                   <TableRow>
                     <TableHead>Staff</TableHead>
                     <TableHead>Role</TableHead>
-                    <TableHead>Assigned</TableHead>
-                    <TableHead>Attempts</TableHead>
-                    <TableHead>Follow-ups</TableHead>
-                    <TableHead>Rescheduled</TableHead>
-                    <TableHead>Redelivered</TableHead>
-                    <TableHead>Cancelled</TableHead>
+                    <TableHead onClick={() => toggleSort('assignedFailed')} className="cursor-pointer">
+                      Assigned{indicator('assignedFailed')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('totalAttempts')} className="cursor-pointer">
+                      Attempts{indicator('totalAttempts')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('followUpCalls')} className="cursor-pointer">
+                      Follow-ups{indicator('followUpCalls')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('rescheduled')} className="cursor-pointer">
+                      Rescheduled{indicator('rescheduled')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('redelivered')} className="cursor-pointer">
+                      Redelivered{indicator('redelivered')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('cancelled')} className="cursor-pointer">
+                      Cancelled{indicator('cancelled')}
+                    </TableHead>
                     <TableHead onClick={() => toggleSort('recoveryRate')} className="cursor-pointer">
                       Rate{indicator('recoveryRate')}
                     </TableHead>
