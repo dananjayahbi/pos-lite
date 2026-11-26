@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { ApiError } from '@/lib/api/errors';
-import { AUDIT_ACTIONS, createAuditLog } from '@/lib/services/audit.service';
+import { AUDIT_ACTIONS, createAuditLog, createAuditLogInTransaction } from '@/lib/services/audit.service';
 import { lockForUpdate } from '@/lib/api/race-guard';
 import { assertSufficientFunds, postLedgerEntries } from '@/lib/services/paymentAccount.service';
 import { adjustFundBalanceTx, assertFundCanSpend, checkFundLowBalance } from '@/lib/services/petty-cash.service';
@@ -242,7 +242,7 @@ export async function reconcileCommissionForSale(input: ReconcileCommissionForSa
     },
   });
 
-  void createAuditLog({
+  const auditInput = {
     tenantId: input.tenantId,
     actorId: input.actorId ?? null,
     actorRole: input.actorId ? 'UNKNOWN' : 'SYSTEM',
@@ -262,7 +262,17 @@ export async function reconcileCommissionForSale(input: ReconcileCommissionForSa
       adjustmentEarned: plan.adjustmentEarned.toFixed(2),
       outstanding: true,
     },
-  }).catch(() => {});
+  } satisfies Parameters<typeof createAuditLog>[0];
+
+  if (input.tx) {
+    // ARGUS #1124: the clawback audit row must commit or roll back with the
+    // negative CommissionRecord it describes. Writing it on the global client
+    // from inside the void transaction left a phantom "clawed back" entry when
+    // the transaction later failed.
+    await createAuditLogInTransaction(input.tx, auditInput);
+  } else {
+    void createAuditLog(auditInput).catch(() => {});
+  }
 
   return adjustment;
 }

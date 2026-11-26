@@ -32,9 +32,14 @@ export function ShiftOpenModal({
     e.preventDefault();
     setError('');
 
-    const value = parseFloat(openingFloat);
-    if (isNaN(value) || value < 0) {
-      setError('Please enter a valid amount.');
+    const raw = openingFloat.trim();
+    if (!raw) {
+      setError('Enter the opening float (0.00 if the till is empty).');
+      return;
+    }
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0) {
+      setError('Opening float must be a non-negative amount.');
       return;
     }
 
@@ -129,6 +134,8 @@ export function ShiftOpenModal({
               inputMode="decimal"
               step="0.01"
               min="0"
+              required
+              aria-invalid={error ? true : undefined}
               value={openingFloat}
               onChange={(e) => setOpeningFloat(e.target.value)}
               className="flex-1 rounded-lg border border-mist px-3 py-2 text-sm font-body bg-white text-espresso placeholder:text-mist-ink focus:border-sand focus:outline-none focus:ring-1 focus:ring-sand transition-colors"

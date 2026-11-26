@@ -70,14 +70,30 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
   const lowStockCandidates: LowStockAlertCandidate[] = [];
 
   const result = await prisma.$transaction(async (tx: TxClient) => {
-    // POS sales must belong to an open shift. Management sales may be
-    // recorded without a shift when no shiftId is supplied.
+    // POS sales must belong to an open shift owned by the cashier recording the
+    // sale. Management sales may be recorded without a shift when no shiftId is
+    // supplied (that permission is checked by the route).
     if (input.shiftId) {
       const shift = await tx.shift.findFirst({
-        where: { id: input.shiftId, tenantId, status: 'OPEN' },
+        where: { id: input.shiftId, tenantId },
+        select: { id: true, cashierId: true, status: true },
       });
       if (!shift) {
-        throw new Error('Shift not found or not open');
+        throw new ApiError(400, 'SHIFT_NOT_FOUND', 'Shift not found for this store');
+      }
+      // ARGUS #1125: the shift id is client-supplied. Attributing a sale to
+      // another cashier's shift inflates their expected cash and steals their
+      // accountability, so the owner is enforced here, not only in the UI.
+      if (shift.cashierId !== input.cashierId) {
+        throw new ApiError(
+          403,
+          'SHIFT_NOT_OWNED',
+          'This shift belongs to another cashier - open your own shift before charging',
+          { path: ['shiftId'] },
+        );
+      }
+      if (shift.status !== 'OPEN') {
+        throw new ApiError(400, 'SHIFT_NOT_OPEN', 'Shift is not open');
       }
     }
 
@@ -274,61 +290,59 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
     const canOverrideDiscounts = hasManagerRole || hasValidOverride;
 
     let cartDiscount: Decimal;
-    let serverPromotions: unknown;
-    if (input.appliedPromotions !== undefined || input.promoCode !== undefined) {
-      const cartLines = lineData.map((line) => {
-        const manualDiscount = line.discountPercent.greaterThan(0)
-          ? line.lineTotalBeforeDiscount
-              .mul(line.discountPercent)
-              .div(100)
-              .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
-          : new Decimal(0);
-        return {
-          variantId: line.variantId,
-          quantity: line.quantity,
-          unitPrice: line.unitPrice.toString(),
-          ...(manualDiscount.greaterThan(0)
-            ? { manualDiscountAmount: manualDiscount.toString() }
-            : {}),
-        };
-      });
-      const evaluation = await evaluatePromotions(
-        tenantId,
-        cartLines,
-        input.customerId,
-        input.promoCode,
-      );
-      const reconciled = reconcileSaleDiscount({
-        subtotal,
-        submittedDiscount: input.cartDiscountAmount,
-        clientPromoTotal: sumClientPromotionDiscount(input.appliedPromotions),
-        serverPromoTotal: evaluation.totalDiscountAmount,
-        ...(input.manualCartDiscountAmount !== undefined
-          ? { manualDiscount: input.manualCartDiscountAmount }
+    // ARGUS #1122: promotions are always re-evaluated server-side. The client's
+    // snapshot is evidence, not authority — if it is omitted (or stale) the
+    // server still finds and applies the active promotions instead of silently
+    // persisting a pre-promotion total.
+    const clientSentPromotionSnapshot =
+      input.appliedPromotions !== undefined || input.promoCode !== undefined;
+    const cartLines = lineData.map((line) => {
+      const manualDiscount = line.discountPercent.greaterThan(0)
+        ? line.lineTotalBeforeDiscount
+            .mul(line.discountPercent)
+            .div(100)
+            .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+        : new Decimal(0);
+      return {
+        variantId: line.variantId,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice.toString(),
+        ...(manualDiscount.greaterThan(0)
+          ? { manualDiscountAmount: manualDiscount.toString() }
           : {}),
-      });
-      cartDiscount = reconciled.cartDiscount;
-      serverPromotions = clampPromotionDiscounts(
-        evaluation.appliedDiscounts,
-        reconciled.appliedPromotionTotal,
-      );
+      };
+    });
+    const evaluation = await evaluatePromotions(
+      tenantId,
+      cartLines,
+      input.customerId,
+      input.promoCode,
+    );
+    const reconciled = reconcileSaleDiscount({
+      subtotal,
+      submittedDiscount: input.cartDiscountAmount,
+      // A client that sent no promotion snapshot cannot prove what it saw, so
+      // the server's re-evaluation is the claimed total. A client that did send
+      // one must match exactly or be rejected as stale (ARGUS #321).
+      clientPromoTotal: clientSentPromotionSnapshot
+        ? sumClientPromotionDiscount(input.appliedPromotions)
+        : evaluation.totalDiscountAmount,
+      serverPromoTotal: evaluation.totalDiscountAmount,
+      ...(input.manualCartDiscountAmount !== undefined
+        ? { manualDiscount: input.manualCartDiscountAmount }
+        : {}),
+    });
+    cartDiscount = reconciled.cartDiscount;
+    const serverPromotions: unknown = clampPromotionDiscounts(
+      evaluation.appliedDiscounts,
+      reconciled.appliedPromotionTotal,
+    );
 
-      assertDiscountsAuthorized({
-        canOverride: canOverrideDiscounts,
-        lineDiscountPercents: lineData.map((line) => line.discountPercent.toNumber()),
-        cartDiscountPercent: cartDiscountPercent(reconciled.manualDiscount, subtotal),
-      });
-    } else {
-      cartDiscount = new Decimal(input.cartDiscountAmount).toDecimalPlaces(
-        2,
-        Decimal.ROUND_HALF_UP,
-      );
-      assertDiscountsAuthorized({
-        canOverride: canOverrideDiscounts,
-        lineDiscountPercents: lineData.map((line) => line.discountPercent.toNumber()),
-        cartDiscountPercent: cartDiscountPercent(cartDiscount, subtotal),
-      });
-    }
+    assertDiscountsAuthorized({
+      canOverride: canOverrideDiscounts,
+      lineDiscountPercents: lineData.map((line) => line.discountPercent.toNumber()),
+      cartDiscountPercent: cartDiscountPercent(reconciled.manualDiscount, subtotal),
+    });
 
     if (cartDiscount.greaterThan(subtotal)) {
       throw new Error('Cart discount cannot exceed subtotal');
@@ -373,6 +387,26 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         .plus(deliveryCharge),
       0,
     ).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+    // ARGUS #1122: the terminal may only charge the total the server just
+    // computed from the submitted lines, discounts, tax and delivery. A stale
+    // tender screen can quote a pre-promotion/pre-tax figure; charging it (or
+    // persisting it) is an overcharge. The client now sends the total it
+    // displayed, and a mismatch aborts instead of writing the sale.
+    if (input.expectedTotalAmount !== undefined) {
+      const quotedTotal = new Decimal(input.expectedTotalAmount).toDecimalPlaces(
+        2,
+        Decimal.ROUND_HALF_UP,
+      );
+      if (quotedTotal.minus(totalAmount).abs().greaterThan(0.01)) {
+        throw new ApiError(
+          409,
+          'SALE_TOTAL_MISMATCH',
+          `The sale total changed to ${totalAmount.toFixed(2)} (the terminal quoted ${quotedTotal.toFixed(2)}). Re-price the cart and charge again.`,
+          { path: ['expectedTotalAmount'] },
+        );
+      }
+    }
 
     // ── Store credit (ARGUS #61) ─────────────────────────────────────────
     // Credit is a tender, not a display-only deduction: it settles part (or
@@ -1170,16 +1204,11 @@ export async function voidSale(tenantId: string, saleId: string, actorId: string
     });
     assertSaleVoidable({ status: sale.status, completedReturnCount });
 
-    // Shift-bound sales can only be voided while their shift is open.
-    // Management sales have no shift and can be voided by an authorized actor.
-    if (sale.shiftId) {
-      const shift = await tx.shift.findFirst({
-        where: { id: sale.shiftId, tenantId, status: 'OPEN' },
-      });
-      if (!shift) {
-        throw new Error('Shift is not open');
-      }
-    }
+    // ARGUS #1123: a closed shift must not make a completed sale permanently
+    // unrecoverable. The shift was only ever a soft guard — the sale row and
+    // its payment legs are tenant-scoped, and the route already requires
+    // `sale:void`. Voiding restores stock, reverses the account legs and
+    // reissues redeemed credit regardless of whether the drawer is still open.
 
     const updatedSale = await tx.sale.update({
       where: { id: saleId },

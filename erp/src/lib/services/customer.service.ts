@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma';
 import Decimal from 'decimal.js';
 import type { TxClient } from '@/lib/services/inventory.service';
 import type { Gender } from '@/generated/prisma/client';
-import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
+import { createAuditLog, createAuditLogInTransaction, AUDIT_ACTIONS } from '@/lib/services/audit.service';
 import { ApiError } from '@/lib/api/errors';
 import { netSpendAfterVoid } from '@/lib/services/customerSpend.core';
 import {
@@ -624,7 +624,8 @@ export async function redeemCredit(
     },
   });
 
-  void createAuditLog({
+  // ARGUS #1124: commit the redemption audit with the balance change.
+  await createAuditLogInTransaction(tx, {
     tenantId,
     actorId: null,
     actorRole: 'SYSTEM',
@@ -632,7 +633,7 @@ export async function redeemCredit(
     entityId: customerId,
     action: AUDIT_ACTIONS.CUSTOMER_CREDIT_ADJUSTED,
     after: { amountRedeemed: amount.toString(), newBalance: updated.creditBalance.toString() },
-  }).catch(() => {});
+  });
 
   return updated;
 }
@@ -671,7 +672,10 @@ export async function issueCredit(
     },
   });
 
-  void createAuditLog({
+  // ARGUS #1124: write the issuance audit with the same transaction as the
+  // balance update, so a rolled-back void/return cannot leave a credit-issued
+  // audit row describing money that was never issued.
+  await createAuditLogInTransaction(tx, {
     tenantId,
     actorId: null,
     actorRole: 'SYSTEM',
@@ -683,7 +687,7 @@ export async function issueCredit(
       newBalance: updated.creditBalance.toString(),
       note,
     },
-  }).catch(() => {});
+  });
 
   return updated;
 }

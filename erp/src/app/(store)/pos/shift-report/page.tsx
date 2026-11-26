@@ -189,6 +189,14 @@ function ShiftReportPageContent() {
         <Row label="Cash Sales" value={formatRupee(sales.cashSalesAmount)} />
         <Row label="Card Sales" value={formatRupee(sales.cardSalesAmount)} />
         <Row label="LankaQR Sales" value={formatRupee(sales.lankaqrSalesAmount)} />
+        <Row
+          label="Store Credit Sales"
+          value={formatRupee(sales.storeCreditSalesAmount)}
+        />
+        <Row
+          label="Exchange Credit Sales"
+          value={formatRupee(sales.exchangeCreditSalesAmount)}
+        />
         <Row label="Voided Sales" value={String(sales.voidedSalesCount)} />
         <Row label="Total Discounts Given" value={formatRupee(sales.totalDiscountAmount)} />
       </section>
