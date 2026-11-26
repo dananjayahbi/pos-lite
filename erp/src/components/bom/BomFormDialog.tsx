@@ -281,6 +281,7 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="e.g. Turmeric Capsules 500mg"
+              maxLength={160}
               required
             />
           </div>

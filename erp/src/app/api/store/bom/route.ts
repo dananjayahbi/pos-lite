@@ -84,7 +84,16 @@ export async function POST(request: Request) {
         message: i.message,
       }));
       return NextResponse.json(
-        { success: false, error: { code: 'VALIDATION_ERROR', message: 'Validation failed', details: errors } },
+        {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            // ARGUS #1185: surface the field message (e.g. the 160-character
+            // name cap) instead of a bare "Validation failed".
+            message: errors[0]?.message ?? 'Validation failed',
+            details: errors,
+          },
+        },
         { status: 400 },
       );
     }
