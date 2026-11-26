@@ -433,7 +433,7 @@ function PayrollReportsContent() {
             </CardHeader>
             <CardContent>
               <p className="text-sand-ink mb-3 text-xs">
-                Net pay = Gross - no-pay + advances - employee EPF, per employee.
+                Net pay = Gross - (no-pay + advances) - employee EPF, per employee.
               </p>
               <div className="overflow-x-auto">
                 <Table>
