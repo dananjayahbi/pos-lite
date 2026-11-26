@@ -215,6 +215,9 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
           <div className="space-y-1.5">
             <Label htmlFor="codAmount">Goods value (COD)</Label>
             <Input id="codAmount" type="number" step="0.01" {...register('codAmount')} placeholder="0.00" />
+            {errors.codAmount && (
+              <p className="text-sm text-terracotta">{errors.codAmount.message}</p>
+            )}
             <p className="text-xs text-espresso/60">
               Value of the goods. The shipping fee is added and collected on delivery.
             </p>
@@ -237,6 +240,9 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
                 {...register('totalWeightKg')}
                 placeholder="0.00"
               />
+              {errors.totalWeightKg && (
+                <p className="text-sm text-terracotta">{errors.totalWeightKg.message}</p>
+              )}
             </div>
           </div>
 
@@ -305,6 +311,9 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
               placeholder="Any additional notes..."
               rows={3}
             />
+            {errors.notes && (
+              <p className="text-sm text-terracotta">{errors.notes.message}</p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-4">
