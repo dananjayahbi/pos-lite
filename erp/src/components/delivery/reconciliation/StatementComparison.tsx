@@ -214,7 +214,10 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
       'Explanation',
     ];
     const lines = [header.map(csvCell).join(',')];
-    for (const row of report.rows) {
+    // ARGUS #1263: export exactly the rows the filters leave on screen
+    // (`rows`), not the unfiltered statement. The summary above already
+    // describes the comparison, so the file must match what the operator sees.
+    for (const row of rows) {
       lines.push(
         [
           row.status,
