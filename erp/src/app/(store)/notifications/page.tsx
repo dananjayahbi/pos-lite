@@ -112,7 +112,7 @@ export default function NotificationsPage() {
           </CardHeader>
           <CardContent>
             <p className="font-display text-3xl text-espresso">
-              {isError ? '—' : unreadCount}
+              {isError ? '–' : unreadCount}
             </p>
           </CardContent>
         </Card>
@@ -122,7 +122,7 @@ export default function NotificationsPage() {
           </CardHeader>
           <CardContent>
             <p className="font-display text-3xl text-espresso">
-              {isError || isLoading ? '—' : notifications.length}
+              {isError || isLoading ? '–' : notifications.length}
             </p>
           </CardContent>
         </Card>

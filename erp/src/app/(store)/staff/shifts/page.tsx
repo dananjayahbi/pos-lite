@@ -234,7 +234,7 @@ export default function StaffShiftsPage() {
           </CardHeader>
           <CardContent>
             <p className="font-display text-3xl text-espresso">
-              {listError ? '—' : openCount}
+              {listError ? '-' : openCount}
             </p>
           </CardContent>
         </Card>
@@ -244,7 +244,7 @@ export default function StaffShiftsPage() {
           </CardHeader>
           <CardContent>
             <p className="font-display text-3xl text-espresso">
-              {listError ? '—' : closedCount}
+              {listError ? '-' : closedCount}
             </p>
           </CardContent>
         </Card>
