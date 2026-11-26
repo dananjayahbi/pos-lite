@@ -150,7 +150,10 @@ export function calculatePayroll(input: PayrollCalculationInput): PayrollCalcula
   const netSalary = money(
     Decimal.max(grossSalary.minus(totalDeductions).minus(employeeEpf), 0),
   );
-  const totalCompanyCost = money(grossSalary.plus(employerEpf).plus(employerEtf));
+  // ARGUS #1241: the company's cost is the earnings it actually owes — the
+  // no-pay portion is not paid out, so it must not inflate the total (nor the
+  // employer EPF/ETF already derived from the no-pay-adjusted base).
+  const totalCompanyCost = money(statutoryBase.plus(employerEpf).plus(employerEtf));
 
   return {
     basicSalary: basicSalary.toFixed(MONEY_SCALE),

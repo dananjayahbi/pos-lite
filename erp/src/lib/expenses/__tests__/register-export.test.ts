@@ -113,9 +113,10 @@ describe('expense register export (ARGUS #396)', () => {
     );
   });
 
-  it('names the download after the register', () => {
+  it('names the download after the register in Asia/Colombo (ARGUS #1249)', () => {
+    // 23:00 UTC is already the next calendar day in Colombo.
     expect(expenseRegisterFilename(new Date('2026-09-16T23:00:00.000Z'))).toBe(
-      'expense-register-2026-09-16.csv',
+      'expense-register-2026-09-17.csv',
     );
   });
 });

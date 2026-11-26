@@ -47,6 +47,7 @@ import { formatRupee } from '@/lib/format';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ReceiptUploader } from '@/components/expenses/ReceiptUploader';
+import { formatExpenseDayYmd } from '@/lib/expenses/expense-date';
 import { PettyCashFundPicker } from '@/components/expenses/PettyCashFundPicker';
 import { ExpenseExportButton } from '@/components/expenses/ExpenseExportButton';
 import { ExpenseAccountCell } from '@/components/expenses/ExpenseAccountCell';
@@ -259,7 +260,7 @@ export default function ExpensesPageClient({
       // seeding 0 (which the form would immediately reject).
       amount: '' as unknown as number,
       description: '',
-      expenseDate: new Date().toISOString().slice(0, 10),
+      expenseDate: formatExpenseDayYmd(),
       pettyCashFundId: initialFundId ?? undefined,
       paymentAccountId: undefined,
     },

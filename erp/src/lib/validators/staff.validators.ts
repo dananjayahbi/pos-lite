@@ -39,6 +39,16 @@ const CommissionRateSchema = z
     message: COMMISSION_RATE_BOUND_MESSAGE,
   });
 
+/**
+ * ARGUS #1222: a blank commission rate means "no commission" (5 of 7 live
+ * staff have none). The number input submits `''` when left empty, which the
+ * shape regex rejected, blocking staff creation. Normalize blank to undefined.
+ */
+const OptionalCommissionRateSchema = z
+  .union([z.literal(''), CommissionRateSchema])
+  .transform((value) => (value === '' ? undefined : value))
+  .optional();
+
 /** Optional free-text field. Empty strings are normalized by the service. */
 const optionalText = (max: number) => z.string().trim().max(max).optional();
 
@@ -88,7 +98,7 @@ const staffProfileFields = {
 export const CreateStaffSchema = z.object({
   email: z.string().email('Invalid email address'),
   role: StaffRole,
-  commissionRate: CommissionRateSchema.optional(),
+  commissionRate: OptionalCommissionRateSchema,
   ...staffProfileFields,
 });
 
@@ -96,7 +106,7 @@ export const UpdateStaffSchema = z.object({
   email: z.string().email('Invalid email address').optional(),
   role: StaffRole.optional(),
   isActive: z.boolean().optional(),
-  commissionRate: CommissionRateSchema.optional(),
+  commissionRate: OptionalCommissionRateSchema,
   permissions: z.array(PermissionValueSchema).optional(),
   ...staffProfileFields,
 });

@@ -28,7 +28,11 @@ import {
   resolveWorkingDays,
   type PayrollSettings,
 } from '@/lib/payroll/payroll-settings';
-import { parseAttendanceCalendar } from '@/lib/attendance/attendanceCalendar.core';
+import {
+  isCalendarHoliday,
+  isWorkingDay,
+  parseAttendanceCalendar,
+} from '@/lib/attendance/attendanceCalendar.core';
 import { assessPayrollRunReadiness } from '@/lib/payroll/run-readiness';
 import { validatePayrollAdvance } from '@/lib/payroll/advance-validation.core';
 import {
@@ -123,7 +127,19 @@ export async function buildPayrollPreview(
       ]);
 
       const override = overrideByUser.get(member.id);
-      const derivedNoPayDays = deriveNoPayDays(attendance.daysAbsent, attendance.daysHalfDay);
+      // ARGUS #1242: only scheduled working days can be no-pay. A weekend or
+      // holiday punch (e.g. the owner's short Saturday punch) is never a day the
+      // company could have docked, even when a stale status says otherwise.
+      const scheduledDays = attendance.rows.filter(
+        (day) =>
+          isWorkingDay(day.date, attendanceCalendar) &&
+          !isCalendarHoliday(day.date, attendanceCalendar),
+      );
+      const derivedNoPayDays = deriveNoPayDays(
+        scheduledDays.filter((day) => day.status === 'ABSENT' || day.status === 'INSUFFICIENT')
+          .length,
+        scheduledDays.filter((day) => day.status === 'HALF_DAY').length,
+      );
       const noPayDays =
         override?.noPayDays !== undefined && Number.isFinite(override.noPayDays)
           ? new Decimal(Math.max(0, override.noPayDays)).toDecimalPlaces(1)

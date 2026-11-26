@@ -52,6 +52,8 @@ interface CommissionSummary {
   email: string;
   fullName: string | null;
   role: string;
+  /** False when the staff member has been deactivated (ARGUS #1234). */
+  isActive?: boolean;
   totalEarned: string;
   totalPaid: string;
   unpaid: string;
@@ -178,7 +180,15 @@ export default function CommissionReportsClient() {
     setPayoutPage(1);
   }, [periodStart, periodEnd]);
 
-  const { data: accountsData } = useQuery<{ accounts: PaymentAccountOption[] }>({
+  // ARGUS #1235: a failed account load must not look like "no accounts" — the
+  // owner could not tell it apart from not having selected one.
+  const {
+    data: accountsData,
+    isError: accountsError,
+    error: accountsErrorObject,
+    isLoading: accountsLoading,
+    refetch: refetchAccounts,
+  } = useQuery<{ accounts: PaymentAccountOption[] }>({
     queryKey: ['payment-accounts', 'active'],
     queryFn: () =>
       fetchCommissionEnvelope<{ accounts: PaymentAccountOption[] }>(
@@ -400,7 +410,14 @@ export default function CommissionReportsClient() {
                 {summaries.map((s) => (
                   <TableRow key={s.userId}>
                     <TableCell className="text-espresso">
-                      {s.fullName ?? staffDisplayName(s.email)}
+                      <span className="inline-flex items-center gap-2">
+                        {s.fullName ?? staffDisplayName(s.email)}
+                        {s.isActive === false ? (
+                          <Badge variant="secondary" className="text-xs">
+                            Deactivated
+                          </Badge>
+                        ) : null}
+                      </span>
                     </TableCell>
                     <TableCell>
                       <Badge className={`${ROLE_COLORS[s.role] ?? 'bg-mist text-espresso'} hover:opacity-90`}>
@@ -602,13 +619,17 @@ export default function CommissionReportsClient() {
                 <div className="space-y-2">
                   <Label htmlFor="payment-account">Payment Account</Label>
                   <Select value={paymentAccountId} onValueChange={setPaymentAccountId}>
-                    <SelectTrigger id="payment-account">
+                    <SelectTrigger id="payment-account" disabled={accountsError || accountsLoading}>
                       <SelectValue placeholder="Select the account to pay from" />
                     </SelectTrigger>
                     <SelectContent>
                       {paymentAccounts.length === 0 ? (
                         <SelectItem value="__none" disabled>
-                          No active payment accounts
+                          {accountsLoading
+                            ? 'Loading accounts…'
+                            : accountsError
+                              ? 'Payment accounts could not be loaded'
+                              : 'No active payment accounts'}
                         </SelectItem>
                       ) : (
                         paymentAccounts.map((account) => (
@@ -619,6 +640,27 @@ export default function CommissionReportsClient() {
                       )}
                     </SelectContent>
                   </Select>
+                  {accountsError ? (
+                    <div className="flex items-center gap-2 text-xs text-[#9B2226]">
+                      <span>
+                        Payment accounts could not be loaded
+                        {accountsErrorObject instanceof Error
+                          ? `: ${accountsErrorObject.message}`
+                          : '.'}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        onClick={() => {
+                          void refetchAccounts();
+                        }}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  ) : null}
                   <p className="text-xs text-sand-ink">
                     {selectedAccount
                       ? `Available: ${formatRupee(selectedAccount.balance)}. The payout is deducted from this account.`
@@ -662,7 +704,13 @@ export default function CommissionReportsClient() {
                 </Button>
                 <Button
                   onClick={() => payoutMutation.mutate(payoutTarget)}
-                  disabled={payoutMutation.isPending || !payoutValid || !canPay}
+                  disabled={
+                    payoutMutation.isPending ||
+                    !payoutValid ||
+                    !canPay ||
+                    accountsError ||
+                    accountsLoading
+                  }
                 >
                   {payoutMutation.isPending ? 'Processing...' : 'Confirm Payout'}
                 </Button>

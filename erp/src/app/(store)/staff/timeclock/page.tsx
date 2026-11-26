@@ -42,6 +42,7 @@ import {
   type AttendanceDisplayStatus,
 } from '@/lib/attendance/attendanceCalendar.core';
 import { summarizeDailyAttendance } from '@/lib/attendance/attendanceSummary.core';
+import { resolveAttendanceDateRange } from '@/lib/attendance/attendanceRange.core';
 import { summarizePunchIntervals } from '@/lib/attendance/punchIntervals.core';
 import {
   AttendanceStatusDialog,
@@ -160,6 +161,8 @@ export default function TimeclockPage() {
   const [bulkStatus, setBulkStatus] = useState<AttendanceStatusValue>('LEAVE');
   const [exportFrom, setExportFrom] = useState('');
   const [exportTo, setExportTo] = useState('');
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery<{
     success: boolean;
@@ -197,7 +200,15 @@ export default function TimeclockPage() {
 
   // ARGUS #359: the global header has a clock widget, but the Attendance page
   // should let the person clock in/out where they review their own day.
-  const { data: selfStatus } = useQuery<{
+  // ARGUS #1228: a failed status request must not look like "Not clocked in" —
+  // that invites a duplicate clock-in. Track the query error explicitly and
+  // keep the clock buttons out of reach until the real status is known.
+  const {
+    data: selfStatus,
+    error: selfStatusError,
+    isLoading: selfStatusLoading,
+    refetch: refetchSelfStatus,
+  } = useQuery<{
     success: boolean;
     data: {
       clockedInAt: string | null;
@@ -345,6 +356,53 @@ export default function TimeclockPage() {
     ? summarizePunchIntervals(punchesRow.records)
     : null;
 
+  // ARGUS #1229: validate the range before requesting, and download via a blob
+  // so a 4xx/5xx JSON error is shown inline instead of saved as a CSV file.
+  const handleExport = async () => {
+    const range = resolveAttendanceDateRange({
+      from: exportFrom || date,
+      to: exportTo || date,
+    });
+    if (!range.ok) {
+      setExportError(range.message);
+      return;
+    }
+    setExportError(null);
+    setExporting(true);
+    try {
+      const res = await fetch(
+        `/api/store/timeclock/attendance/export?from=${encodeURIComponent(
+          range.from,
+        )}&to=${encodeURIComponent(range.to)}`,
+      );
+      if (!res.ok) {
+        const parsed = await readJsonBody<{ error?: { message?: string } }>(res);
+        setExportError(
+          parsed.ok
+            ? parsed.value?.error?.message ?? 'Attendance export failed'
+            : 'Attendance export failed',
+        );
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download =
+        range.from === range.to
+          ? `attendance-${range.from}.csv`
+          : `attendance-${range.from}-to-${range.to}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportError('Attendance export failed');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const allSelected = rows.length > 0 && selectedUserIds.length === rows.length;
   const toggleAllRows = () =>
     setSelectedUserIds(allSelected ? [] : rows.map((row) => row.userId));
@@ -413,14 +471,28 @@ export default function TimeclockPage() {
           <div className="mr-auto">
             <p className="text-espresso text-sm font-semibold">My clock</p>
             <p className="text-sand-ink mt-1 text-xs">
-              {selfStatus?.data.clockedInAt
-                ? `Clocked in at ${formatTime(selfStatus.data.clockedInAt)}${
-                    selfStatus.data.needsReview ? ' - open beyond the maximum shift' : ''
-                  }.`
-                : 'Not clocked in.'}
+              {selfStatusError
+                ? 'Clock status could not be loaded.'
+                : selfStatusLoading
+                  ? 'Checking clock status…'
+                  : selfStatus?.data.clockedInAt
+                    ? `Clocked in at ${formatTime(selfStatus.data.clockedInAt)}${
+                        selfStatus.data.needsReview ? ' - open beyond the maximum shift' : ''
+                      }.`
+                    : 'Not clocked in.'}
             </p>
           </div>
-          {selfStatus?.data.clockedInAt ? (
+          {selfStatusError ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                void refetchSelfStatus();
+              }}
+            >
+              Retry
+            </Button>
+          ) : selfStatusLoading ? null : selfStatus?.data.clockedInAt ? (
             <Button
               type="button"
               variant="outline"
@@ -449,7 +521,10 @@ export default function TimeclockPage() {
               id="attendance-export-from"
               type="date"
               value={exportFrom || date}
-              onChange={(event) => setExportFrom(event.target.value)}
+              onChange={(event) => {
+                setExportFrom(event.target.value);
+                setExportError(null);
+              }}
               className="mt-1 w-40 border-mist"
             />
           </div>
@@ -461,21 +536,29 @@ export default function TimeclockPage() {
               id="attendance-export-to"
               type="date"
               value={exportTo || date}
-              onChange={(event) => setExportTo(event.target.value)}
+              onChange={(event) => {
+                setExportTo(event.target.value);
+                setExportError(null);
+              }}
               className="mt-1 w-40 border-mist"
             />
           </div>
-          <Button variant="outline" asChild>
-            <a
-              href={`/api/store/timeclock/attendance/export?from=${encodeURIComponent(
-                exportFrom || date,
-              )}&to=${encodeURIComponent(exportTo || date)}`}
-              download
-            >
-              <Download className="mr-2 h-4 w-4" />
-              Export CSV
-            </a>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              void handleExport();
+            }}
+            disabled={exporting}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            {exporting ? 'Exporting…' : 'Export CSV'}
           </Button>
+          {exportError ? (
+            <p className="w-full text-sm text-[#9B2226]" role="alert">
+              {exportError}
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 
