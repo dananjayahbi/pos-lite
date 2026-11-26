@@ -36,6 +36,63 @@ const CHANNEL_CLASS: Record<BroadcastHistoryItem['channel'], string> = {
   WHATSAPP: 'border border-emerald-200 bg-emerald-50 text-emerald-700',
 };
 
+const CRITERIA_MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function criteriaAmount(value: unknown): string | null {
+  const amount = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(amount)) return null;
+  return `Rs. ${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * ARGUS #1216 — turn the stored targeting blob into the rules it actually
+ * describes. Handles both the current keys and the legacy `tag`/`spendMin`
+ * shape written by the first WhatsApp composer.
+ */
+function describeBroadcastCriteria(
+  criteria: Record<string, unknown>,
+  channel: BroadcastHistoryItem['channel'],
+): string[] {
+  const parts: string[] = [];
+
+  const tags =
+    typeof criteria.tags === 'string'
+      ? criteria.tags.trim()
+      : typeof criteria.tag === 'string'
+        ? criteria.tag.trim()
+        : '';
+  if (tags) parts.push(`Tags: ${tags}`);
+
+  if (typeof criteria.gender === 'string' && criteria.gender && criteria.gender !== 'ALL') {
+    const gender = criteria.gender.charAt(0) + criteria.gender.slice(1).toLowerCase();
+    parts.push(`Gender: ${gender}`);
+  }
+
+  const minSpend = criteriaAmount(criteria.minSpend ?? criteria.spendMin);
+  if (minSpend) parts.push(`Min spend ${minSpend}`);
+
+  const maxSpend = criteriaAmount(criteria.maxSpend ?? criteria.spendMax);
+  if (maxSpend) parts.push(`Max spend ${maxSpend}`);
+
+  const month = Number(criteria.birthdayMonth);
+  if (Number.isInteger(month) && month >= 1 && month <= 12) {
+    parts.push(`Birthday ${CRITERIA_MONTHS[month - 1]}`);
+  }
+
+  if (parts.length === 0) {
+    parts.push(
+      channel === 'EMAIL'
+        ? 'All customers with a valid email address'
+        : 'All customers with a phone number',
+    );
+  }
+
+  return parts;
+}
+
 function n(value: unknown, fallback = 0) {
   return typeof value === 'number' ? value : fallback;
 }
@@ -191,8 +248,13 @@ export function BroadcastHistoryClient() {
 
                 <Card className="border-mist">
                   <CardHeader><CardTitle className="text-base text-espresso">Targeting snapshot</CardTitle></CardHeader>
-                  <CardContent className="font-mono text-xs text-sand-ink break-all">
-                    {JSON.stringify(selected.criteria ?? {}, null, 2)}
+                  <CardContent className="text-sm text-sand-ink">
+                    <p>
+                      {describeBroadcastCriteria(
+                        selected.criteria ?? {},
+                        selected.channel,
+                      ).join(' · ')}
+                    </p>
                   </CardContent>
                 </Card>
 
