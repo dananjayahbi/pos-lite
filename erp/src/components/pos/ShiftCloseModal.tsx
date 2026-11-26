@@ -16,6 +16,10 @@ import { Label } from '@/components/ui/label';
 import { formatRupee } from '@/lib/format';
 import { useCartStore } from '@/stores/cartStore';
 import { clearCartSnapshotsForShift } from '@/lib/idb-store';
+import {
+  CASH_COUNT_CONFIRMATION_THRESHOLD,
+  cashCountNeedsConfirmation,
+} from '@/lib/shifts/cash-count-confirmation';
 
 interface ShiftCloseModalProps {
   shiftId: string;
@@ -57,6 +61,9 @@ export function ShiftCloseModal({
   const [summary, setSummary] = useState<ShiftSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [heldSalesCount, setHeldSalesCount] = useState(0);
+  // ARGUS #1137: a large counted/expected gap must be acknowledged once before
+  // the shift closes.
+  const [pendingConfirm, setPendingConfirm] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -66,6 +73,7 @@ export function ShiftCloseModal({
     setError('');
     setSummary(null);
     setHeldSalesCount(0);
+    setPendingConfirm(false);
 
     async function fetchSummary() {
       setSummaryLoading(true);
@@ -110,15 +118,35 @@ export function ShiftCloseModal({
     e.preventDefault();
     setError('');
 
-    const value = parseFloat(closingCash);
-    if (isNaN(value) || value < 0) {
-      setError('Please enter a valid amount.');
+    const raw = closingCash.trim();
+    if (!raw) {
+      setError('Enter the counted cash (0.00 if the drawer is empty).');
+      return;
+    }
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 0) {
+      setError('Closing cash count must be a non-negative amount.');
+      return;
+    }
+
+    // ARGUS #1137: confirm a large discrepancy once, locally, before posting.
+    // The server repeats the check, so a stale summary still cannot bypass it.
+    if (
+      summary &&
+      cashCountNeedsConfirmation(value - summary.expectedCash) &&
+      !pendingConfirm
+    ) {
+      setPendingConfirm(true);
+      setError('');
       return;
     }
 
     setLoading(true);
     try {
-      const body: Record<string, unknown> = { closingCashCount: value };
+      const body: Record<string, unknown> = {
+        closingCashCount: value,
+        ...(pendingConfirm ? { confirmDiscrepancy: true } : {}),
+      };
       if (notes.trim()) {
         body.notes = notes.trim();
       }
@@ -131,6 +159,9 @@ export function ShiftCloseModal({
 
       if (!res.ok) {
         const data = await res.json().catch(() => null);
+        if (data?.error?.code === 'CASH_COUNT_CONFIRMATION_REQUIRED') {
+          setPendingConfirm(true);
+        }
         setError(
           data?.error?.message ?? `Failed to close shift (${res.status})`,
         );
@@ -189,8 +220,14 @@ export function ShiftCloseModal({
                 inputMode="decimal"
                 step="0.01"
                 min="0"
+                required
+                aria-invalid={error ? true : undefined}
                 value={closingCash}
-                onChange={(e) => setClosingCash(e.target.value)}
+                onChange={(e) => {
+                  setClosingCash(e.target.value);
+                  // Editing the count invalidates a previous confirmation.
+                  setPendingConfirm(false);
+                }}
                 placeholder="0.00"
                 disabled={loading}
                 autoFocus
@@ -246,6 +283,16 @@ export function ShiftCloseModal({
               )}
             </div>
           )}
+          {pendingConfirm && (
+            <div
+              role="alert"
+              className="rounded-lg border border-amber-300 bg-amber-50 p-3 font-body text-sm text-amber-900"
+            >
+              The counted cash differs from the expected drawer total by more
+              than Rs. {formatRupee(CASH_COUNT_CONFIRMATION_THRESHOLD)}. Check the
+              amount, then press “Confirm &amp; Close Shift” to record it anyway.
+            </div>
+          )}
 
           <div>
             <Label htmlFor="shift-notes" className="font-body">
@@ -272,7 +319,11 @@ export function ShiftCloseModal({
             disabled={loading}
             className="w-full bg-espresso text-pearl hover:bg-espresso/90"
           >
-            {loading ? 'Closing…' : 'Close Shift & Reconcile'}
+            {loading
+              ? 'Closing…'
+              : pendingConfirm
+                ? 'Confirm & Close Shift'
+                : 'Close Shift & Reconcile'}
           </Button>
 
           {error && (

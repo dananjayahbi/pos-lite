@@ -20,6 +20,7 @@ import {
 import { buildZReportTopItems } from '@/lib/shifts/z-report-top-items';
 import { toShiftStatusCounts } from '@/lib/shifts/shift-status-counts';
 import { netRevenueOnSameTaxBasis } from '@/lib/shifts/z-report-net-revenue';
+import { cashCountNeedsConfirmation } from '@/lib/shifts/cash-count-confirmation';
 
 // ── Open Shift ───────────────────────────────────────────────────────────────
 
@@ -150,8 +151,23 @@ export async function closeShift(
   tenantId: string,
   shiftId: string,
   actorId: string,
-  input: { closingCashCount: number; notes?: string },
+  input: { closingCashCount: number; confirmDiscrepancy?: boolean; notes?: string },
 ) {
+  // ARGUS #1137: an empty/NaN/negative count cannot close a drawer. The route
+  // validator covers HTTP callers; this guard covers internal ones.
+  if (
+    typeof input.closingCashCount !== 'number' ||
+    !Number.isFinite(input.closingCashCount) ||
+    input.closingCashCount < 0
+  ) {
+    throw new ApiError(
+      400,
+      'INVALID_CLOSING_CASH_COUNT',
+      'Enter a real, non-negative closing cash count to close the shift',
+      { path: ['closingCashCount'] },
+    );
+  }
+
   const shift = await prisma.shift.findFirst({
     where: { id: shiftId, tenantId },
   });
@@ -243,6 +259,24 @@ export async function closeShift(
   });
   const closingCashCountDec = new Decimal(input.closingCashCount);
   const cashDifference = closingCashCountDec.minus(expectedCash);
+
+  // ARGUS #1137: a large difference is confirmed explicitly instead of being
+  // silently recorded (usually a mistyped count, not a real shortfall).
+  if (
+    cashCountNeedsConfirmation(cashDifference.toNumber()) &&
+    input.confirmDiscrepancy !== true
+  ) {
+    throw new ApiError(
+      409,
+      'CASH_COUNT_CONFIRMATION_REQUIRED',
+      `The counted cash (${closingCashCountDec.toFixed(2)}) differs from the expected drawer total (${expectedCash.toFixed(2)}) by ${cashDifference.toFixed(2)}. Confirm the count to close the shift.`,
+      {
+        expectedCash: expectedCash.toFixed(2),
+        closingCashCount: closingCashCountDec.toFixed(2),
+        cashDifference: cashDifference.toFixed(2),
+      },
+    );
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     const closure = await tx.shiftClosure.create({
