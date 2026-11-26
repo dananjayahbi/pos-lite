@@ -329,6 +329,19 @@ had no source defect: routes and methods verified, live HTML 404 is the stale
 **Wave 2 (49 tasks + #15 already done):** claimed and split stock 10,
 purchasing/delivery 10, payroll 10, reports/admin 11, customers/promotions 8.
 
+**Wave 2 (49 tasks):** implemented by 5 agents (stock 10, purchasing/delivery 10,
+payroll 10, reports/admin 11, customers/promotions 8). Merged into `argus_qa`;
+`tsc` clean, **3212 tests / 431 files** green. All 49 submitted.
+Integration notes: two cosmetic merge conflicts (pagination rows where the
+responsive pass added `flex-wrap` and the agents added an `isError` guard) were
+resolved keeping both. Four tests pinned the old behaviour the tasks changed on
+purpose (blank commission rate, zero-value void copy, batch source link) and were
+updated with the behaviour change.
+
+**Wave 3 (50 tasks, priority-25 polish):** claimed and split 10 per agent across
+reports/stock-movements/P&L, catalog/stock/factory, delivery/rates, customers/
+waybill/broadcast, staff/POS/sales.
+
 ## Guardrails
 
 - Enforce security/money rules server-side, not only in UI.
