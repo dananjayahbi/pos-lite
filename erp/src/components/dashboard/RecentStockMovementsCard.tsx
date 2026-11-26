@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { RefreshCw } from 'lucide-react';
 import { useRecentMovements } from '@/hooks/useRecentMovements';
 import { stockActorLabel } from '@/lib/stock/actor-label';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatDashboardDateTime } from '@/lib/dashboard/dateFormat';
 import { movementReasonBadge } from './movementReasonBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,8 +19,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 
+// ARGUS #1107: the movement card must use the dashboard's single day-first,
+// 24-hour timestamp style, not its own 12-hour formatter.
 function formatDateTime(value: string) {
-  return formatStockMovementTimestamp(value);
+  return formatDashboardDateTime(value);
 }
 
 export function RecentStockMovementsCard() {
