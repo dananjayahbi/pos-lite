@@ -340,7 +340,7 @@ export default function TimeclockPage() {
       return json;
     },
     onSuccess: () => {
-      toast.success(`${formatAttendanceDayLabel(holidayDate)} is now a holiday  -  no absences were recorded.`);
+      toast.success(`${formatAttendanceDayLabel(date)} is now a holiday  -  no absences were recorded.`);
       queryClient.invalidateQueries({ queryKey: ['attendance'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-settings'] });
     },
