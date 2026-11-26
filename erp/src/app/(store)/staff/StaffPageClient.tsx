@@ -405,7 +405,12 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
                       min="0"
                       max="100"
                       placeholder="e.g. 5.00"
-                      {...form.register('commissionRate')}
+                      {...form.register('commissionRate', {
+                        setValueAs: (value) =>
+                          value === '' || value === null || value === undefined
+                            ? undefined
+                            : String(value),
+                      })}
                     />
                     <p className="text-xs text-sand-ink">
                       Applies to sales this staff member handles; 0 or blank means no commission.
