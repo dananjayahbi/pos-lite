@@ -11,6 +11,23 @@ function formatDate(value: string) {
   return formatShortDateTime(value);
 }
 
+/**
+ * ARGUS #1187: the timeline printed internal event sources (`INTERNAL`,
+ * `USER`, `CARRIER`). Show the same human wording the rest of the detail uses.
+ */
+function sourceLabel(source: string): string {
+  switch (source.trim().toUpperCase()) {
+    case 'INTERNAL':
+      return 'System';
+    case 'USER':
+      return 'Staff';
+    case 'CARRIER':
+      return 'Courier';
+    default:
+      return source.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  }
+}
+
 export function StatusTimeline({ events }: StatusTimelineProps) {
   if (!events || events.length === 0) {
     return <p className="py-4 text-sm text-espresso/50">No status updates yet.</p>;
@@ -35,7 +52,7 @@ export function StatusTimeline({ events }: StatusTimelineProps) {
           )}
           <p className="text-xs text-espresso/40">
             {formatDate(event.eventAt)}
-            {event.source && ` · ${event.source}`}
+            {event.source && ` · ${sourceLabel(event.source)}`}
           </p>
         </li>
       ))}
