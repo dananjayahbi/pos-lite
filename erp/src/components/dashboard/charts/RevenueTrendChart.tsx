@@ -25,6 +25,13 @@ export function RevenueTrendChart({ data }: RevenueTrendChartProps) {
     label: formatDashboardDay(d.date),
   }));
 
+  // ARGUS #1113: the 7-day range is always fully bucketed, so a zero-data
+  // tenant still produced a chart (a flat degenerate area). Show the empty
+  // state whenever no day carries any sales, refund or revenue activity.
+  const hasActivity = data.some(
+    (d) => d.salesCount > 0 || d.revenue !== 0 || (d.refunds ?? 0) !== 0,
+  );
+
   return (
     <Card>
       <CardHeader>
@@ -34,10 +41,13 @@ export function RevenueTrendChart({ data }: RevenueTrendChartProps) {
         <p className="text-xs text-sand-ink">Last 7 days · excl. tax, net of refunds</p>
       </CardHeader>
       <CardContent>
-        {data.length === 0 ? (
-          <p className="py-8 text-center text-sm text-sand-ink">
-            No sales data yet.
-          </p>
+        {!hasActivity ? (
+          <div className="flex h-[260px] flex-col items-center justify-center rounded-lg border border-dashed border-mist bg-linen/20 px-4 text-center">
+            <p className="text-sm font-medium text-espresso">No revenue in the last 7 days</p>
+            <p className="mt-1 text-xs text-sand-ink">
+              Completed sales will appear here as a daily trend.
+            </p>
+          </div>
         ) : (
           <ResponsiveContainer width="100%" height={260}>
             <AreaChart data={formatted}>
