@@ -1,4 +1,7 @@
-﻿import { auth } from '@/lib/auth';
+﻿import { redirect } from 'next/navigation';
+
+import { auth } from '@/lib/auth';
+import { denialRouteFor } from '@/lib/auth/page-guards';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { PurchaseOrderDetailClient } from '@/components/purchase-order/PurchaseOrderDetailClient';
@@ -14,8 +17,16 @@ export default async function PurchaseOrderDetailPage({
 }) {
   const { poId } = await params;
   const session = await auth();
-  const canApprove =
-    !!session?.user && hasPermission(session.user, PERMISSIONS.SUPPLIER.approvePurchaseOrder);
+  if (!session?.user) redirect('/login');
+  if (!session.user.tenantId) redirect(denialRouteFor(session.user));
+
+  // ARGUS #1174: the detail shell rendered for roles the API refuses. Gate it
+  // on the same permission the detail API requires.
+  if (!hasPermission(session.user, PERMISSIONS.SUPPLIER.viewSupplier)) {
+    redirect('/dashboard');
+  }
+
+  const canApprove = hasPermission(session.user, PERMISSIONS.SUPPLIER.approvePurchaseOrder);
 
   return <PurchaseOrderDetailClient poId={poId} canApprove={canApprove} />;
 }
