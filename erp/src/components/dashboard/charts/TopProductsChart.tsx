@@ -18,11 +18,36 @@ interface TopProductsChartProps {
   data: TopProduct[];
 }
 
+interface ProductTickProps {
+  x?: number;
+  y?: number;
+  payload?: { value?: string | number } | undefined;
+}
+
 export function TopProductsChart({ data }: TopProductsChartProps) {
   const truncated = data.map((d) => ({
     ...d,
-    shortName: d.name.length > 18 ? `${d.name.slice(0, 16)}…` : d.name,
+    shortName: d.name.length > 22 ? `${d.name.slice(0, 20)}…` : d.name,
   }));
+
+  /**
+   * ARGUS #1112: a truncated bar label could not be identified. The tick keeps
+   * the compact label but carries the full product name in a native SVG tooltip
+   * and the axis is wider, so hovering the label reveals the product.
+   */
+  const renderProductTick = ({ x = 0, y = 0, payload }: ProductTickProps) => {
+    const shortName = String(payload?.value ?? '');
+    const fullName =
+      truncated.find((item) => item.shortName === shortName)?.name ?? shortName;
+    return (
+      <g transform={`translate(${x},${y})`}>
+        <title>{fullName}</title>
+        <text x={0} y={0} dy={4} textAnchor="end" fill="#3A2D28" fontSize={11}>
+          {shortName}
+        </text>
+      </g>
+    );
+  };
 
   return (
     <Card>
@@ -55,8 +80,8 @@ export function TopProductsChart({ data }: TopProductsChartProps) {
               <YAxis
                 type="category"
                 dataKey="shortName"
-                width={120}
-                tick={{ fontSize: 11, fill: '#3A2D28' }}
+                width={160}
+                tick={renderProductTick}
                 axisLine={false}
                 tickLine={false}
               />
