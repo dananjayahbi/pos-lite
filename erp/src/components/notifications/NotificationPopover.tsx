@@ -54,7 +54,16 @@ export function NotificationPopover() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          aria-label={
+            unreadCount > 0 && !isError
+              ? `Notifications, ${unreadCount} unread`
+              : 'Notifications'
+          }
+        >
           <Bell className="h-5 w-5 text-espresso" />
           {unreadCount > 0 && !isError && (
             <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#9B2226] px-1 font-mono text-[10px] font-bold text-white">
@@ -152,6 +161,7 @@ export function NotificationPopover() {
                     !n.isRead ? 'bg-pearl/60' : ''
                   }`}
                 >
+                  {!n.isRead && <span className="sr-only">Unread. </span>}
                   <div className="mt-0.5 shrink-0">
                     <Icon className="h-4 w-4 text-terracotta" />
                   </div>
