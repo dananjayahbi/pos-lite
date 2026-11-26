@@ -7,10 +7,14 @@ import type { DeliveryListItem } from '@/types/delivery';
 
 export interface DeliveryFilters {
   status?: DeliveryStatus | null | undefined;
+  /** Comma-separated statuses for multi-status queues (e.g. FAILED,RETURNED). */
+  statuses?: string | undefined;
   source?: DeliverySource | null | undefined;
   search?: string | undefined;
   dateFrom?: string | undefined;
   dateTo?: string | undefined;
+  /** Whole-queue failed/returned totals for the recovery KPIs (ARGUS #1207). */
+  includeRecoverySummary?: '0' | '1' | undefined;
   page?: number | undefined;
   limit?: number | undefined;
 }
@@ -32,6 +36,12 @@ export function useDeliveries(filters: DeliveryFilters = {}) {
         total: number;
         page: number;
         limit: number;
+        recoverySummary?: {
+          total: number;
+          failed: number;
+          returned: number;
+          codTotal: number;
+        };
       };
     },
     staleTime: 30_000,

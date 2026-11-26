@@ -9,7 +9,7 @@
  */
 import Decimal from 'decimal.js';
 
-export type PurchaseOrderPaymentState = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
+export type PurchaseOrderPaymentState = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
 
 export interface PurchaseOrderPaymentSummary {
   paidTotal: number;
@@ -34,9 +34,18 @@ function money(value: number | string): number {
 export function computePurchaseOrderPaymentState(
   payable: number | string,
   paidTotal: number | string,
+  status?: string | undefined,
 ): PurchaseOrderPaymentSummary {
-  const owed = money(payable);
   const paid = money(paidTotal);
+
+  // ARGUS #1172: a cancelled order is not a payable. It must not carry an
+  // outstanding balance or be aged as overdue even though it still stores the
+  // order total and any money applied before the cancellation.
+  if (status === 'CANCELLED') {
+    return { paidTotal: paid, payable: 0, outstanding: 0, state: 'CANCELLED' };
+  }
+
+  const owed = money(payable);
   const outstanding = Math.max(0, money(owed - paid));
 
   let state: PurchaseOrderPaymentState;

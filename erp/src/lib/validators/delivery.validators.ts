@@ -57,8 +57,13 @@ export const CreateDeliverySchema = z.object({
   codAmount: z.coerce.number().nonnegative('COD amount cannot be negative').optional(),
   declaredValue: z.coerce.number().nonnegative().optional(),
   itemCount: z.coerce.number().int().min(1).default(1),
-  totalWeightKg: z.coerce.number().nonnegative().optional(),
-  notes: z.string().max(1000).optional(),
+  // ARGUS #1189: these three rejections were never rendered, so the submit
+  // looked dead. Explicit messages make the surfaced field error readable.
+  totalWeightKg: z.coerce
+    .number()
+    .nonnegative('Weight cannot be negative')
+    .optional(),
+  notes: z.string().max(1000, 'Notes must be 1,000 characters or fewer').optional(),
   assignedStaffId: z.string().cuid().optional(),
   address: ShippingAddressSchema,
 });
@@ -102,6 +107,8 @@ export const DeliveryFiltersSchema = z.object({
   dateTo: z.string().datetime().optional(),
   /** Include per-status workload counts for the dispatch summary. */
   includeCounts: z.enum(['0', '1']).optional(),
+  /** Include whole-queue failed/returned totals for the recovery KPIs (ARGUS #1207). */
+  includeRecoverySummary: z.enum(['0', '1']).optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),
 });

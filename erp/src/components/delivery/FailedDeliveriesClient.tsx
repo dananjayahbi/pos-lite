@@ -1,7 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,13 +16,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useDeliveries } from '@/hooks/delivery';
-import {
-  mergeFailedDeliveries,
-  summarizeFailedDeliveries,
-} from '@/lib/delivery/failedQueue';
+import { summarizeFailedDeliveries } from '@/lib/delivery/failedQueue';
 import { formatRupee } from '@/lib/format';
 
-const QUEUE_LIMIT = 200;
+/** Rows per page; the queue itself is paginated, never truncated (ARGUS #1207). */
+const PAGE_SIZE = 50;
 
 function formatDate(value?: string | null) {
   if (!value) return '-';
@@ -33,18 +32,25 @@ function formatDate(value?: string | null) {
 }
 
 export function FailedDeliveriesClient() {
-  const failed = useDeliveries({ status: 'FAILED', limit: QUEUE_LIMIT });
-  const returned = useDeliveries({ status: 'RETURNED', limit: QUEUE_LIMIT });
+  const [page, setPage] = useState(1);
+  // One paginated query over both recoverable statuses. The KPI totals come
+  // from the server aggregate for the whole queue, not this page (ARGUS #1207).
+  const queue = useDeliveries({
+    statuses: 'FAILED,RETURNED',
+    includeRecoverySummary: '1',
+    page,
+    limit: PAGE_SIZE,
+  });
 
-  const rows = mergeFailedDeliveries(
-    failed.data?.items ?? [],
-    returned.data?.items ?? [],
-  );
-  const summary = summarizeFailedDeliveries(rows);
-  const isLoading = failed.isLoading || returned.isLoading;
-  const isError = failed.isError || returned.isError;
-  const error = failed.error ?? returned.error;
-  const totalFetched = (failed.data?.total ?? 0) + (returned.data?.total ?? 0);
+  const rows = queue.data?.items ?? [];
+  const summary = queue.data?.recoverySummary ?? summarizeFailedDeliveries(rows);
+  const isLoading = queue.isLoading;
+  const isError = queue.isError;
+  const error = queue.error;
+  const total = queue.data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const firstRow = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const lastRow = Math.min(page * PAGE_SIZE, total);
 
   return (
     <div className="space-y-4">
@@ -73,9 +79,9 @@ export function FailedDeliveriesClient() {
         <StatCard label="COD at risk" value={formatRupee(summary.codTotal)} />
       </div>
 
-      {totalFetched > rows.length && (
+      {total > 0 && (
         <p className="font-body text-xs text-sand-ink">
-          Showing the first {QUEUE_LIMIT} failed and {QUEUE_LIMIT} returned deliveries.
+          Showing deliveries {firstRow}-{lastRow} of {total}.
         </p>
       )}
 
@@ -161,6 +167,36 @@ export function FailedDeliveriesClient() {
             </Table>
           </CardContent>
         </Card>
+      )}
+
+      {!isLoading && !isError && totalPages > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="font-body text-sm text-sand-ink">
+            Page {page} of {totalPages}
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-mist"
+              disabled={page <= 1}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+            >
+              <ChevronLeft className="mr-1 h-4 w-4" />
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-mist"
+              disabled={page >= totalPages}
+              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+            >
+              Next
+              <ChevronRight className="ml-1 h-4 w-4" />
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );

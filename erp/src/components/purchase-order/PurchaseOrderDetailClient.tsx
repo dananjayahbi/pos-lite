@@ -275,6 +275,7 @@ export function PurchaseOrderDetailClient({ poId, canApprove }: { poId: string; 
         total={po.totalAmount}
         receivedValue={po.receivedValue}
         payable={po.payableAmount}
+        cancelled={status === 'CANCELLED'}
       />
 
       {po.notes ? (
