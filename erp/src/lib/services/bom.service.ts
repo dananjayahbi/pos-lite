@@ -141,7 +141,8 @@ const bomInclude = {
     select: {
       id: true,
       sku: true,
-      product: { select: { name: true, productSource: true } },
+      deletedAt: true,
+      product: { select: { name: true, productSource: true, deletedAt: true } },
     },
   },
   items: {
@@ -169,6 +170,19 @@ async function findOwnedBom(tx: TxClient, tenantId: string, id: string) {
   return bom;
 }
 
+/**
+ * ARGUS #1183: production used to keep writing stock into a finished variant
+ * whose product (or variant) had been soft-deleted. Refuse the run instead of
+ * resurrecting a deleted catalogue row.
+ */
+function assertFinishedGoodsLive(
+  bom: Awaited<ReturnType<typeof findOwnedBom>>,
+): void {
+  if (bom.variant.deletedAt || bom.variant.product.deletedAt) {
+    throw new Error('FINISHED_GOODS_DELETED');
+  }
+}
+
 // ── List ─────────────────────────────────────────────────────────────────────
 
 export interface ListBomsFilters {
@@ -184,11 +198,19 @@ export async function listBoms(tenantId: string, filters: ListBomsFilters = {}) 
   const where: Prisma.BillOfMaterialsWhereInput = {
     tenantId,
     deletedAt: null,
+    // ARGUS #1183: a recipe whose finished variant/product was deleted is a
+    // ghost. Hide it from the BOM list (and therefore the production picker)
+    // instead of advertising a recipe that can never run.
+    variant: { deletedAt: null, product: { deletedAt: null } },
   };
   if (variantId) where.variantId = variantId;
   if (search) {
     where.variant = {
-      product: { name: { contains: search, mode: 'insensitive' } },
+      deletedAt: null,
+      product: {
+        deletedAt: null,
+        name: { contains: search, mode: 'insensitive' },
+      },
     };
   }
 
@@ -526,6 +548,7 @@ export interface ProductionPlanView {
  */
 export async function planProduction(tenantId: string, bomId: string, quantity: number) {
   const bom = await findOwnedBom(prisma, tenantId, bomId);
+  assertFinishedGoodsLive(bom);
   const [ingredients, unitCatalog] = await Promise.all([
     Promise.resolve(bom.items.map(toBomIngredient)),
     listRawMaterialUnitCatalog(tenantId),
@@ -557,6 +580,7 @@ export async function produceGoods(
 ) {
   return prisma.$transaction(async (tx) => {
     const bom = await findOwnedBom(tx, tenantId, bomId);
+    assertFinishedGoodsLive(bom);
     if (!bom.isActive) throw new Error('BOM_INACTIVE');
     if (!isSourceEligibleForProduction(bom.variant.product.productSource)) {
       throw new Error('TRADED_NOT_MANUFACTURED');

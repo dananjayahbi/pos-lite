@@ -71,6 +71,19 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
+    if (message === 'FINISHED_GOODS_DELETED') {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'FINISHED_GOODS_DELETED',
+            message:
+              'This recipe belongs to a deleted product or variant and can no longer be produced.',
+          },
+        },
+        { status: 409 },
+      );
+    }
     if (message === 'NOT_FOUND') {
       return NextResponse.json(
         { success: false, error: { code: 'NOT_FOUND', message: 'Bill of materials not found' } },
