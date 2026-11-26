@@ -44,10 +44,10 @@ const CommissionRateSchema = z
  * staff have none). The number input submits `''` when left empty, which the
  * shape regex rejected, blocking staff creation. Normalize blank to undefined.
  */
-const OptionalCommissionRateSchema = z.preprocess(
-  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
-  CommissionRateSchema.optional(),
-);
+const OptionalCommissionRateSchema = z
+  .union([z.literal(''), CommissionRateSchema])
+  .transform((value) => (value === '' ? undefined : value))
+  .optional();
 
 /** Optional free-text field. Empty strings are normalized by the service. */
 const optionalText = (max: number) => z.string().trim().max(max).optional();
