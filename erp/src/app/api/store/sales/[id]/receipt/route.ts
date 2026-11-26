@@ -1,5 +1,7 @@
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { hasPermission } from '@/lib/utils/permissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
 import { getSaleById } from '@/lib/services/sale.service';
 import { buildThermalReceiptHtml } from '@/lib/receipt-renderer';
 import { isReprintRequest } from '@/lib/receipt-identity.core';
@@ -20,6 +22,16 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
     }
 
     const tenantId = session.user.tenantId;
+    // ARGUS #1127: the receipt exposes the same sale data as the detail
+    // route, so it requires the same `sale:view` key. Being signed in to the
+    // tenant is not enough to read an arbitrary sale's receipt.
+    if (!hasPermission(session.user, PERMISSIONS.SALE.viewSale)) {
+      return new Response(htmlPage('Forbidden', 'You do not have permission to view this receipt.'), {
+        status: 403,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    }
+
     const { id } = await props.params;
 
     let sale;
