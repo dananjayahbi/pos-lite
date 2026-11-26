@@ -668,7 +668,11 @@ export default function TimeclockPage() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-normal text-sand-ink">Overtime Today</CardTitle>
+            <CardTitle className="text-sm font-normal text-sand-ink">
+              {date === todayYmd()
+                ? 'Overtime Today'
+                : `Overtime (${formatAttendanceDayLabel(date)})`}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="font-display text-3xl font-bold text-terracotta">
