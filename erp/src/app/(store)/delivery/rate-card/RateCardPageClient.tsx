@@ -195,6 +195,10 @@ export function RateCardPageClient() {
     if (submittingRef.current) return;
     submittingRef.current = true;
     const body: Record<string, unknown> = { ...formData };
+    // ARGUS #1202: an emptied percentage used to be omitted by JSON.stringify,
+    // so the server kept the old value. Send null to clear it explicitly.
+    if (formData.coddCommissionPct === undefined) body.coddCommissionPct = null;
+    if (formData.vatRatePct === undefined) body.vatRatePct = null;
     // The API creates the first card when none exists; that is only valid in
     // the explicit not-found state (loadState === 'not-found').
     save.mutate(body, { onSettled: () => { submittingRef.current = false; } });
@@ -342,7 +346,7 @@ export function RateCardPageClient() {
                     placeholder="0.00"
                   />
                   <p className="text-espresso/50 text-xs">
-                    Charged on the cash collected (gross COD).
+                    Charged on the cash collected (gross COD). Clearing the field saves it as 0%.
                   </p>
                   {errors.coddCommissionPct && (
                     <p className="text-sm text-terracotta">{errors.coddCommissionPct.message}</p>
@@ -360,6 +364,7 @@ export function RateCardPageClient() {
                   />
                   <p className="text-espresso/50 text-xs">
                     Applied to the delivery fee + COD commission, not to the cash collected.
+                    Clearing the field saves it as 0%.
                   </p>
                   {errors.vatRatePct && (
                     <p className="text-sm text-terracotta">{errors.vatRatePct.message}</p>
