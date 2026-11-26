@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReportContext } from "@/lib/reports/ReportContext";
-import { formatRupee } from "@/lib/format";
+import { formatSignedRupee } from "@/lib/format";
 import { expenseCategoryLabel, reportMonthLabel } from "@/lib/reports/labels";
 import { resolveReportErrorMessage } from "@/lib/reports/reportError";
 import { buildProfitLossExportRows } from "@/lib/reports/reportRows";
@@ -33,8 +33,10 @@ function toYMD(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+// ARGUS #1161: keep the minus in front of the currency symbol and drop the
+// negative zero ("Rs. -0.00") that plain formatRupee produced.
 function fmtCurrency(val: string): string {
-  return formatRupee(val);
+  return formatSignedRupee(val);
 }
 
 // ── Types ────────────────────────────────────────────────────────
