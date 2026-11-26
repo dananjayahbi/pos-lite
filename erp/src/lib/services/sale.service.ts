@@ -330,7 +330,15 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
       serverPromoTotal: evaluation.totalDiscountAmount,
       ...(input.manualCartDiscountAmount !== undefined
         ? { manualDiscount: input.manualCartDiscountAmount }
-        : {}),
+        : // ARGUS #1218: a sale that omits the promotion payload cannot prove
+          // its submitted cart discount already covers the promotion, so treat
+          // the submitted amount as the manual discount and let the server's
+          // automatic promotions apply on top (previously the server subtracted
+          // its own promotion total from a client total that never included it,
+          // silently swallowing the promotion).
+          !clientSentPromotionSnapshot
+          ? { manualDiscount: input.cartDiscountAmount }
+          : {}),
     });
     cartDiscount = reconciled.cartDiscount;
     const serverPromotions: unknown = clampPromotionDiscounts(
