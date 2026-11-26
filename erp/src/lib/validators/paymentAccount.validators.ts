@@ -23,6 +23,17 @@ const details = z
   .max(20)
   .optional();
 
+/** `YYYY-MM-DD`, and a real calendar day (rejects `2026-02-31`). */
+function isValidIsoDay(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+  );
+}
+
 export const PaymentAccountTypeSchema = z.nativeEnum(PaymentAccountType);
 export const PaymentAccountStatusSchema = z.nativeEnum(PaymentAccountStatus);
 
@@ -117,17 +128,46 @@ export const PaymentAccountListQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
 });
 
-export const AccountBookQuerySchema = z.object({
-  dateFrom: z.string().optional(),
-  dateTo: z.string().optional(),
-  // SALE_VOID is a derived display/filter source for void reversals, which
-  // share the SALE_REFUND enum value in the database (ARGUS #430).
-  source: z
-    .union([z.nativeEnum(PaymentEntrySource), z.literal('SALE_VOID')])
-    .optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(200).default(50),
-});
+export const AccountBookQuerySchema = z
+  .object({
+    dateFrom: z.string().optional(),
+    dateTo: z.string().optional(),
+    // SALE_VOID is a derived display/filter source for void reversals, which
+    // share the SALE_REFUND enum value in the database (ARGUS #430).
+    source: z
+      .union([z.nativeEnum(PaymentEntrySource), z.literal('SALE_VOID')])
+      .optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(200).default(50),
+  })
+  // ARGUS #1259: reversed and malformed ranges used to reach the ledger as an
+  // empty or all-time book. Reject them here so the route answers 400 and the
+  // sheet can show the reason instead of a valid-looking empty statement.
+  .superRefine((value, ctx) => {
+    const from = value.dateFrom ?? '';
+    const to = value.dateTo ?? '';
+    if (from !== '' && !isValidIsoDay(from)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dateFrom'],
+        message: 'From date must be a valid YYYY-MM-DD date',
+      });
+    }
+    if (to !== '' && !isValidIsoDay(to)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dateTo'],
+        message: 'To date must be a valid YYYY-MM-DD date',
+      });
+    }
+    if (from !== '' && to !== '' && isValidIsoDay(from) && isValidIsoDay(to) && from > to) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dateFrom'],
+        message: 'From date must be on or before the To date',
+      });
+    }
+  });
 
 export type CreatePaymentAccountInput = z.infer<typeof CreatePaymentAccountSchema>;
 export type UpdatePaymentAccountInput = z.infer<typeof UpdatePaymentAccountSchema>;

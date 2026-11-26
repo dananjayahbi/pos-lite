@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRupee } from '@/lib/format';
+import { deliveryStatusLabel } from './reconciliationLabels';
 
 type ComparisonStatus =
   | 'MATCHED'
@@ -548,9 +549,13 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
                           <td className="px-3 py-2 text-right font-mono">{money(row.system?.fees ?? null)}</td>
                           <td className="px-3 py-2 text-right font-mono">{money(row.statement?.fees ?? null)}</td>
                           <td className="px-3 py-2">
-                            <span className="text-espresso/70">{row.system?.status ?? '-'}</span>
+                            <span className="text-espresso/70">
+                              {deliveryStatusLabel(row.system?.status)}
+                            </span>
                             <span className="mx-1 text-espresso/30">/</span>
-                            <span className="text-espresso/70">{row.statement?.status ?? '-'}</span>
+                            <span className="text-espresso/70">
+                              {deliveryStatusLabel(row.statement?.status)}
+                            </span>
                           </td>
                           <td className="max-w-[360px] px-3 py-2">
                             <span className="flex items-start gap-1.5">
@@ -653,7 +658,9 @@ function ComparisonRowCard({
         <ComparisonField label="Sheet fee" value={money(row.statement?.fees ?? null)} />
         <ComparisonField
           label="Status found"
-          value={`${row.system?.status ?? '-'} / ${row.statement?.status ?? '-'}`}
+          value={`${deliveryStatusLabel(row.system?.status)} / ${deliveryStatusLabel(
+            row.statement?.status,
+          )}`}
         />
       </dl>
 

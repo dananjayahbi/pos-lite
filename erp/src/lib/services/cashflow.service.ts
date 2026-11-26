@@ -3,12 +3,15 @@ import Decimal from 'decimal.js';
 import {
   buildIncomeStatementBridge,
   classifySaleRefundEntries,
+  describeCashPosition,
   reconcileCash,
   reconcilePaymentMethods,
   splitCashRefunds,
   splitCashSales,
   summarizeAccountLedger,
   summarizeShiftCashMovements,
+  type CashBridgeLineInput,
+  type CashPositionInsight,
   type IncomeStatementBridge,
   type LedgerBreakdownLine,
   type PaymentMethodReconciliation,
@@ -85,7 +88,13 @@ export interface CashFlowResult {
    * never posted to a payment account (e.g. petty-cash out of the drawer).
    */
   closingCash: string;
-  /** Ledger net movement in the window; excludes shift cash (ARGUS #1253). */
+  /**
+   * Whether the closing cash is negative and why (ARGUS #1256). A window that
+   * predates the store's first ledger entry has an incomplete opening balance,
+   * so a negative closing must be explained rather than presented as truth.
+   */
+  cashPosition: CashPositionInsight;
+  /** closingCash - openingCash; ledger net excludes shift cash (ARGUS #1253). */
   netCashFlow: string;
   /** Net movement per ledger source in the window (debit - credit). */
   cashBridge: { source: string; debit: string; credit: string; net: string }[];
@@ -132,6 +141,7 @@ export async function getCashFlowStatement(
     ledgerBySource,
     saleRefundEntries,
     accounts,
+    earliestLedgerEntry,
   ] = await Promise.all([
     prisma.sale.aggregate({
       where: { tenantId, status: 'COMPLETED', completedAt: { gte: dateFrom, lte: dateTo } },
@@ -202,6 +212,10 @@ export async function getCashFlowStatement(
         status: true,
         balance: true,
       },
+    }),
+    prisma.paymentAccountEntry.aggregate({
+      where: { tenantId },
+      _min: { entryDate: true },
     }),
   ]);
 
@@ -311,16 +325,50 @@ export async function getCashFlowStatement(
   const openingCashDecimal = new Decimal(openingLedger._sum.debit?.toString() ?? '0').minus(
     openingLedger._sum.credit?.toString() ?? '0',
   );
-  const reconciliation = reconcileCash(
-    openingCashDecimal,
-    ledgerBySource.map((row) => ({
-      source: String(row.source),
-      debit: row._sum.debit?.toString() ?? '0',
-      credit: row._sum.credit?.toString() ?? '0',
-    })),
+  // ARGUS #1255: SALE_REFUND is shared by return refunds and void reversals, so
+  // a single "sale refund" bridge line labelled a mostly-void population as
+  // refunds. Expand it with the same classification the breakdown uses; the
+  // totals are unchanged, only the populations are separated.
+  const cashBridgeRows: CashBridgeLineInput[] = ledgerBySource.flatMap(
+    (row): CashBridgeLineInput[] => {
+      if (String(row.source) !== 'SALE_REFUND') {
+        return [
+          {
+            source: String(row.source),
+            debit: row._sum.debit?.toString() ?? '0',
+            credit: row._sum.credit?.toString() ?? '0',
+          },
+        ];
+      }
+      return [
+        { source: 'SALE_REFUND_RETURN', debit: '0', credit: allRefundSplit.returnCredit },
+        {
+          source: 'SALE_REFUND_CANCELLATION',
+          debit: allRefundSplit.returnDebit,
+          credit: '0',
+        },
+        {
+          source: 'SALE_REFUND_VOID',
+          debit: allRefundSplit.voidDebit,
+          credit: allRefundSplit.voidCredit,
+        },
+        {
+          source: 'SALE_REFUND_UNMATCHED',
+          debit: allRefundSplit.unmatchedDebit,
+          credit: allRefundSplit.unmatchedCredit,
+        },
+      ].filter((line) => Number(line.debit) !== 0 || Number(line.credit) !== 0);
+    },
   );
+  const reconciliation = reconcileCash(openingCashDecimal, cashBridgeRows);
   const netCashFlow = new Decimal(reconciliation.netMovement);
   const cashBridge = reconciliation.bridge;
+  const cashPosition = describeCashPosition({
+    openingCash: openingCashDecimal,
+    closingCash,
+    windowStart: dateFrom,
+    ledgerStartDate: earliestLedgerEntry._min.entryDate ?? null,
+  });
   const shiftOperatingNet = new Decimal(shiftCash.operatingNet);
   const combinedNetCashFlow = netCashFlow.plus(shiftOperatingNet);
   // ARGUS #1253: shift petty-cash outflow never reaches the payment-account
@@ -430,6 +478,7 @@ export async function getCashFlowStatement(
     netMovement: netMovement.toFixed(2),
     openingCash: openingCashDecimal.toFixed(2),
     closingCash: closingCash.toFixed(2),
+    cashPosition,
     netCashFlow: netCashFlow.toFixed(2),
     cashBridge,
     ledgerBreakdown: ledgerSummary.breakdown,

@@ -32,6 +32,10 @@ const PAGE_SIZE = 25;
 const ALL_ACCOUNTS = 'ALL';
 
 interface CashFlowTableProps {
+  /**
+   * Every account, unfiltered. The Ledger selector and its KPIs must not
+   * inherit the Accounts-tab search/status (ARGUS #1260).
+   */
   accounts: PaymentAccount[];
 }
 

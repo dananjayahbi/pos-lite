@@ -72,3 +72,29 @@ export function parseMoney(value: string | number | null | undefined): number | 
   const num = typeof value === 'number' ? value : Number.parseFloat(value);
   return Number.isFinite(num) ? num : null;
 }
+
+function isIsoDay(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+  );
+}
+
+/**
+ * ARGUS #1259 - the Account Book sent reversed or malformed date filters to the
+ * API, which read them as an empty (reversed) or all-time (malformed) book.
+ * Returns an inline message, or `null` when the range is usable.
+ */
+export function validateBookDateRange(dateFrom: string, dateTo: string): string | null {
+  const from = dateFrom.trim();
+  const to = dateTo.trim();
+  if (from !== '' && !isIsoDay(from)) return 'Enter a valid From date.';
+  if (to !== '' && !isIsoDay(to)) return 'Enter a valid To date.';
+  if (from !== '' && to !== '' && from > to) {
+    return 'From date must be on or before the To date.';
+  }
+  return null;
+}
