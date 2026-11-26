@@ -28,8 +28,11 @@ describe('sale alert void copy', () => {
     expect(buildSaleVoidedCopy('sale', 'not-a-number').body).toContain('Rs. 0.00 reversed.');
   });
 
-  it('puts the minus before the currency for a negative amount', () => {
-    expect(buildSaleVoidedCopy('sale', -1156.7).body).toContain('-Rs. 1,156.70 reversed.');
+  it('treats a zero or negative total as a zero-value void (ARGUS #1118)', () => {
+    expect(buildSaleVoidedCopy('sale', 0).body).toContain('Zero-value sale - no amount was reversed.');
+    expect(buildSaleVoidedCopy('sale', -1156.7).body).toContain(
+      'Zero-value sale - no amount was reversed.',
+    );
   });
 
   it('only marks SALE_COMPLETED alerts whose linked sale is VOIDED', () => {
