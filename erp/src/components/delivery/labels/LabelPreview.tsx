@@ -40,7 +40,7 @@ export function LabelPreview({ template }: { template: DeliveryLabelTemplate }) 
       </div>
       {!canPrintSample && (
         <p role="status" className="text-xs text-amber-700">
-          Unfinished design — add the sender name and contact in the Store Profile to enable the
+          Unfinished design - add the sender name and contact in the Store Profile to enable the
           sample print.
         </p>
       )}
