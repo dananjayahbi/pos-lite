@@ -42,7 +42,19 @@ export interface AnalyticsRefund {
 }
 
 /**
- * Calendar date in the store's local timezone.
+ * Currency label for a chart axis (ARGUS #1106).
+ *
+ * The old `(v / 1000).toFixed(0) + 'k'` formatter rounded 500 up to "1k", so
+ * two different bar/area heights carried the same label and no unit was shown.
+ * Whole rupees with grouping keep every tick distinct and self-describing.
+ */
+export function formatChartAxisAmount(value: number): string {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return 'Rs. 0';
+  return `Rs. ${Math.round(amount).toLocaleString('en-US')}`;
+}
+
+/** Calendar date in the store's local timezone.
  *
  * Deliberately not `toISOString()`: that renders the UTC date, which is a day
  * behind for positive offsets (e.g. Sri Lanka, UTC+5:30), so the dashboard
