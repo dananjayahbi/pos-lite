@@ -45,6 +45,7 @@ import {
 import {
   getPermissionRisk,
   newHighRiskGrants,
+  newHighRiskRevocations,
 } from '@/lib/services/permissionRisk.core';
 import {
   filterPermissionGroups,
@@ -133,6 +134,8 @@ interface UserPermissionsSettingsClientProps {
   canAssignPermissions: boolean;
   canSave: boolean;
   actorRole: string;
+  /** The signed-in user; their own row cannot change role or status. */
+  currentUserId: string;
 }
 
 export default function UserPermissionsSettingsClient({
@@ -140,6 +143,7 @@ export default function UserPermissionsSettingsClient({
   canAssignPermissions,
   canSave,
   actorRole,
+  currentUserId,
 }: UserPermissionsSettingsClientProps) {
   const queryClient = useQueryClient();
   const [editingMember, setEditingMember] = useState<StaffMember | null>(null);
@@ -157,7 +161,7 @@ export default function UserPermissionsSettingsClient({
   const [permissionSearch, setPermissionSearch] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const [pendingHighRisk, setPendingHighRisk] = useState<
-    Array<{ permission: string; reason: string }>
+    Array<{ permission: string; reason: string; direction: 'grant' | 'revoke' }>
   >([]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery<{
@@ -197,6 +201,9 @@ export default function UserPermissionsSettingsClient({
 
   const grantable = grantablePermissions(actorRole);
   const assignableRoles = ASSIGNABLE_ROLES.filter((role) => canAssignRole(actorRole, role));
+  // ARGUS #1281: an owner editing their own row could demote or deactivate
+  // themselves with no guard. Role and status stay read-only for self-edits.
+  const editingSelf = editingMember !== null && editingMember.id === currentUserId;
 
   const updateMutation = useMutation({
     mutationFn: async () => {
@@ -352,6 +359,14 @@ export default function UserPermissionsSettingsClient({
   function requestSave() {
     if (!editingMember) return;
 
+    if (
+      editingSelf &&
+      (draftRole !== editingMember.role || draftIsActive !== editingMember.isActive)
+    ) {
+      toast.error('You cannot change your own role or account status');
+      return;
+    }
+
     // ARGUS #459: no-op saves must not PATCH (which bumps sessionVersion and
     // writes an audit row even when nothing changed).
     if (
@@ -381,7 +396,18 @@ export default function UserPermissionsSettingsClient({
       deniedPermissions(editingMember.permissions, editingMember.role),
     );
     const nextEffective = effectivePermissions(draftRole, draftPermissions, draftDenied);
-    const highRisk = newHighRiskGrants(existingEffective, nextEffective);
+    // ARGUS #1281: revoking a high-risk key (notably the permission-admin
+    // key) needs the same explicit confirmation as granting one.
+    const highRisk = [
+      ...newHighRiskGrants(existingEffective, nextEffective).map((entry) => ({
+        ...entry,
+        direction: 'grant' as const,
+      })),
+      ...newHighRiskRevocations(existingEffective, nextEffective).map((entry) => ({
+        ...entry,
+        direction: 'revoke' as const,
+      })),
+    ];
     if (highRisk.length > 0) {
       setPendingHighRisk(highRisk);
       return;
@@ -389,6 +415,11 @@ export default function UserPermissionsSettingsClient({
 
     updateMutation.mutate();
   }
+
+  const pendingGrantCount = pendingHighRisk.filter(
+    (entry) => entry.direction === 'grant',
+  ).length;
+  const pendingRevokeCount = pendingHighRisk.length - pendingGrantCount;
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6 p-6">
@@ -647,7 +678,11 @@ export default function UserPermissionsSettingsClient({
             <div className="space-y-4 rounded-lg border border-mist bg-pearl/50 p-4">
               <div className="space-y-2">
                 <Label>Role</Label>
-                <Select value={draftRole} onValueChange={(value) => setDraftRole(value as AssignableRole)}>
+                <Select
+                  value={draftRole}
+                  onValueChange={(value) => setDraftRole(value as AssignableRole)}
+                  disabled={editingSelf}
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -659,14 +694,28 @@ export default function UserPermissionsSettingsClient({
                     ))}
                   </SelectContent>
                 </Select>
+                {editingSelf && (
+                  <p className="text-[11px] text-sand-ink">
+                    You cannot change your own role. Ask another owner to do it.
+                  </p>
+                )}
               </div>
 
               <div className="flex items-center justify-between rounded-md border border-mist bg-white px-3 py-3">
                 <div>
                   <p className="text-sm font-medium text-espresso">Active account</p>
                   <p className="text-xs text-sand-ink">Inactive users cannot operate the store.</p>
+                  {editingSelf && (
+                    <p className="mt-1 text-[11px] text-sand-ink">
+                      You cannot deactivate your own account.
+                    </p>
+                  )}
                 </div>
-                <Switch checked={draftIsActive} onCheckedChange={setDraftIsActive} />
+                <Switch
+                  checked={draftIsActive}
+                  onCheckedChange={setDraftIsActive}
+                  disabled={editingSelf}
+                />
               </div>
 
               <div className="rounded-md border border-mist bg-white p-3 text-xs text-sand-ink">
@@ -879,21 +928,40 @@ export default function UserPermissionsSettingsClient({
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="font-display text-espresso">
-              Confirm high-risk permission{pendingHighRisk.length === 1 ? '' : 's'}
+              Confirm high-risk permission change{pendingHighRisk.length === 1 ? '' : 's'}
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-sand-ink">
-            You are about to grant {pendingHighRisk.length} high-risk permission
-            {pendingHighRisk.length === 1 ? '' : 's'} to {editingMember ? editingMember.email : 'this user'}:
+            You are about to change {pendingHighRisk.length} high-risk permission
+            {pendingHighRisk.length === 1 ? '' : 's'} for{' '}
+            {editingMember ? editingMember.email : 'this user'}:
           </p>
           <ul className="space-y-2">
             {pendingHighRisk.map((entry) => (
-              <li key={entry.permission} className="rounded-md border border-[#9B2226]/30 bg-[#9B2226]/5 p-3">
-                <p className="font-mono text-xs text-espresso">{entry.permission}</p>
+              <li key={`${entry.direction}-${entry.permission}`} className="rounded-md border border-[#9B2226]/30 bg-[#9B2226]/5 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    className={
+                      entry.direction === 'revoke'
+                        ? 'bg-terracotta text-pearl hover:bg-terracotta'
+                        : 'bg-[#9B2226] text-white hover:bg-[#9B2226]'
+                    }
+                  >
+                    {entry.direction === 'revoke' ? 'Revoke' : 'Grant'}
+                  </Badge>
+                  <p className="font-mono text-xs text-espresso">{entry.permission}</p>
+                </div>
                 <p className="mt-1 text-xs text-sand-ink">{entry.reason}</p>
               </li>
             ))}
           </ul>
+          {pendingRevokeCount > 0 && (
+            <p className="text-xs text-terracotta">
+              {pendingRevokeCount === 1 ? 'This key' : 'These keys'} will be removed from the
+              user. Revoking the permission-admin key can leave the team unmanageable, so the
+              API refuses to remove the last active administrator.
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setPendingHighRisk([])}>
               Cancel
@@ -906,7 +974,11 @@ export default function UserPermissionsSettingsClient({
               }}
               disabled={updateMutation.isPending}
             >
-              Grant and save
+              {pendingGrantCount > 0 && pendingRevokeCount === 0
+                ? 'Grant and save'
+                : pendingRevokeCount > 0 && pendingGrantCount === 0
+                  ? 'Revoke and save'
+                  : 'Save changes'}
             </Button>
           </div>
         </DialogContent>

@@ -8,9 +8,11 @@ import { mapPrismaError } from '@/lib/api/map-prisma-error';
 import { withUniqueGuard } from '@/lib/api/race-guard';
 import { ApiError } from '@/lib/api/errors';
 import {
+  effectivePermissions,
   permissionPayloadToSave,
   samePermissionSet,
 } from '@/lib/services/permissionSet.core';
+import { PERMISSIONS } from '@/lib/constants/permissions';
 import {
   assertLastOwnerRemains,
   assertPermissionsGrantable,
@@ -231,6 +233,16 @@ export async function updateStaff(
       'Managers cannot change their own role, status or permissions',
     );
   }
+  // ARGUS #1281: the UI disables self role/status controls; enforce the same
+  // rule in the API so a crafted PATCH cannot demote or deactivate the caller.
+  if (
+    actor.role !== 'SUPER_ADMIN' &&
+    id === actor.id &&
+    ((data.role !== undefined && data.role !== existing.role) ||
+      (data.isActive !== undefined && data.isActive !== existing.isActive))
+  ) {
+    throw new ApiError(403, 'FORBIDDEN', 'You cannot change your own role or account status');
+  }
   if (data.role !== undefined && !canAssignRole(actor.role, data.role)) {
     throw new ApiError(403, 'FORBIDDEN', 'You cannot assign this role');
   }
@@ -307,6 +319,35 @@ export async function updateStaff(
   const permissionsChanged =
     data.permissions !== undefined &&
     !samePermissionSet(beforePermissions, nextPermissions);
+
+  // ARGUS #1281: the permission-admin key is what lets a user manage the team
+  // and hand out keys. Revoking it (including from yourself) must leave at
+  // least one other active administrator, otherwise the store locks itself out
+  // of Team & Permissions. The UI confirms the revoke; this is the real guard.
+  const adminKey = PERMISSIONS.SETTINGS.manageUsers;
+  const wasPermissionAdmin =
+    existing.isActive &&
+    effectivePermissions(existing.role, existing.permissions).includes(adminKey);
+  const nextIsActive = data.isActive ?? existing.isActive;
+  const willBePermissionAdmin =
+    nextIsActive &&
+    effectivePermissions(nextRole, nextPermissions).includes(adminKey);
+  if (wasPermissionAdmin && !willBePermissionAdmin) {
+    const otherUsers = await prisma.user.findMany({
+      where: { tenantId, isActive: true, deletedAt: null, id: { not: id } },
+      select: { role: true, permissions: true },
+    });
+    const otherAdmins = otherUsers.filter((user) =>
+      effectivePermissions(user.role, user.permissions).includes(adminKey),
+    ).length;
+    if (otherAdmins === 0) {
+      throw new ApiError(
+        400,
+        'LAST_PERMISSION_ADMIN_REQUIRED',
+        'At least one active user must keep the permission-admin key (settings:users)',
+      );
+    }
+  }
 
   // Only write the permissions column when the normalized extras changed. A
   // legacy row that stores all inherited defaults is left untouched by a
