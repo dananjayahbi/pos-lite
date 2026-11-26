@@ -35,3 +35,26 @@ yarn dev:clean
 
 `dev:clean` removes both `.next-dev` and `.next` and then starts the dev server;
 `yarn dev` alone is enough once the directories exist.
+
+## Verified route families (ARGUS #1226, #1239, #1244)
+
+A second round of live HTML 404s on the running 3003 instance was checked against
+source. All of these exist at the exact paths the client calls, export the right
+HTTP methods, and return the JSON envelope (CSV for the attendance export):
+
+- `GET/POST /api/store/payroll/runs/[id]/exports/{preflight,bank-sheet,statutory,summary}`
+- `GET /api/store/payroll/runs/[id]/payslips/[userId]` and
+  `POST .../payslips/[userId]/email`
+- `POST /api/store/payroll/runs/[id]/pay`
+- `GET /api/store/staff/[id]/attendance/export`
+
+`next typegen` lists every one of them in `AppRouteHandlerRoutes`, so there is no
+missing route or method in the source. The live 404s are the stale dist/route
+manifest described above; restart with `yarn dev:clean`. The per-staff monthly
+download was additionally unreachable because the staff detail page crashed on a
+hook-order bug (ARGUS #1221, fixed), so after the restart both the page and the
+export work.
+
+Unmatched `/api/**` calls now also answer with the JSON `NOT_FOUND` envelope
+instead of a styled HTML 404 (ARGUS #1165), which keeps this class of failure
+diagnosable from the client.
