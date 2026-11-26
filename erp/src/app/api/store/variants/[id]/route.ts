@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
-import { getVariantById, updateProductVariant } from '@/lib/services/product.service';
+import { getVariantById, updateProductVariant, omitVariantCostFields } from '@/lib/services/product.service';
 import { UpdateVariantSchema } from '@/lib/validators/product.validators';
 import { barcodeEditError } from '@/lib/barcode';
 
@@ -34,8 +34,7 @@ export async function GET(
     const canViewCost = hasPermission(session.user, PERMISSIONS.PRODUCT.viewCostPrice);
 
     if (!canViewCost) {
-      const { costPrice: _cost, ...rest } = variant;
-      return NextResponse.json({ success: true, data: rest });
+      return NextResponse.json({ success: true, data: omitVariantCostFields(variant) });
     }
 
     return NextResponse.json({ success: true, data: variant });

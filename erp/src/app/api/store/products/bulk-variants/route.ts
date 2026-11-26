@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { hasPermission } from '@/lib/utils/permissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
+import { omitVariantCostFields } from '@/lib/services/product.service';
 
 export async function POST(req: NextRequest) {
   const session = await auth();
@@ -8,6 +11,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { success: false, error: { message: 'Unauthorized' } },
       { status: 401 },
+    );
+  }
+
+  // ARGUS #1146: this payload carries every variant scalar, so it may only be
+  // served to users who can edit products (the bulk price dialog) and the
+  // cost/wholesale fields are still gated by the cost-price permission.
+  if (!hasPermission(session.user, PERMISSIONS.PRODUCT.editProduct)) {
+    return NextResponse.json(
+      { success: false, error: { code: 'FORBIDDEN', message: 'Insufficient permissions' } },
+      { status: 403 },
     );
   }
 
@@ -39,5 +52,8 @@ export async function POST(req: NextRequest) {
     orderBy: [{ productId: 'asc' }, { sku: 'asc' }],
   });
 
-  return NextResponse.json({ success: true, data: variants });
+  const canViewCost = hasPermission(session.user, PERMISSIONS.PRODUCT.viewCostPrice);
+  const data = canViewCost ? variants : variants.map(omitVariantCostFields);
+
+  return NextResponse.json({ success: true, data });
 }

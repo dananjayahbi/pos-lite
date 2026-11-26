@@ -348,6 +348,18 @@ export async function getAllProducts(tenantId: string, filters: ProductFilters =
   return { products, total, variantTotal };
 }
 
+/**
+ * ARGUS #1146: purchase cost and wholesale price are commercially sensitive.
+ * Routes serving catalogue/POS payloads strip both unless the caller holds
+ * `product:view_cost_price`. Kept here so every product payload uses one rule.
+ */
+export function omitVariantCostFields<
+  T extends { costPrice?: unknown; wholesalePrice?: unknown },
+>(variant: T): Omit<T, 'costPrice' | 'wholesalePrice'> {
+  const { costPrice: _costPrice, wholesalePrice: _wholesalePrice, ...rest } = variant;
+  return rest;
+}
+
 export async function getProductById(tenantId: string, productId: string) {
   const product = await prisma.product.findUnique({
     where: { id: productId, deletedAt: null },

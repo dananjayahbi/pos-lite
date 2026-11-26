@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
-import { getAllProducts, createProduct, createProductVariants } from '@/lib/services/product.service';
+import { getAllProducts, createProduct, createProductVariants, omitVariantCostFields } from '@/lib/services/product.service';
 import { ProductListQuerySchema, CreateProductSchema } from '@/lib/validators/product.validators';
 import { revalidateTenantStorefront } from '@/lib/revalidate-website';
 import { toErrorResponse } from '@/lib/api/error-envelope';
@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
       : result.products.map((p) => ({
           ...p,
           variants: 'variants' in p && Array.isArray(p.variants)
-            ? p.variants.map(({ costPrice: _cost, ...rest }) => rest)
+            ? p.variants.map(omitVariantCostFields)
             : undefined,
         }));
 

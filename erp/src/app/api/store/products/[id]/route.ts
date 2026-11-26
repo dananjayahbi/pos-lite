@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
-import { getProductById, updateProduct, softDeleteProduct } from '@/lib/services/product.service';
+import { getProductById, updateProduct, softDeleteProduct, omitVariantCostFields } from '@/lib/services/product.service';
 import { UpdateProductSchema } from '@/lib/validators/product.validators';
 import { revalidateTenantStorefront } from '@/lib/revalidate-website';
 import { toErrorResponse } from '@/lib/api/error-envelope';
@@ -38,7 +38,7 @@ export async function GET(
       ? product
       : {
           ...product,
-          variants: product.variants.map(({ costPrice: _cost, ...rest }) => rest),
+          variants: product.variants.map(omitVariantCostFields),
         };
 
     return NextResponse.json({ success: true, data });
