@@ -20,6 +20,7 @@ import {
   formatRecoveryRate,
 } from '@/lib/reports/recoveryRate.core';
 import { staffDisplayName } from '@/lib/utils/staff-name';
+import { formatAuditRoleLabel } from '@/lib/audit/auditPresentation.core';
 
 function defaultFrom(): string {
   const d = new Date();
@@ -95,7 +96,7 @@ export default function RecoveryPerformanceClient() {
     // the API's unsorted staff list.
     const rows: Record<string, unknown>[] = sorted.map((s) => ({
       Staff: staffDisplayName(s.email),
-      Role: s.role,
+      Role: formatAuditRoleLabel(s.role),
       'Assigned Failed': s.assignedFailed,
       'Total Attempts': s.totalAttempts,
       'Follow-ups': s.followUpCalls,
@@ -194,7 +195,7 @@ export default function RecoveryPerformanceClient() {
                     <TableRow key={row.staffId}>
                       <TableCell className="font-medium">{staffDisplayName(row.email)}</TableCell>
                       <TableCell>
-                        <Badge variant="outline">{row.role.replace(/_/g, ' ')}</Badge>
+                        <Badge variant="outline">{formatAuditRoleLabel(row.role)}</Badge>
                       </TableCell>
                       <TableCell>{row.assignedFailed}</TableCell>
                       <TableCell>{row.totalAttempts}</TableCell>
