@@ -858,6 +858,9 @@ export async function getSaleById(tenantId: string, saleId: string) {
       // "Walk-in / Guest" label rather than a blank.
       customer: { select: { id: true, name: true, phone: true } },
       authorizingManager: { select: { id: true, email: true } },
+      // ARGUS #1128: the void is the only audit surface for a reversal, so the
+      // detail must name the actor and the time it happened.
+      voidedBy: { select: { id: true, email: true } },
       shift: { select: { id: true, openedAt: true, status: true } },
       payments: true,
     },

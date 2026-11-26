@@ -124,6 +124,19 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ sal
             <p className="text-espresso mt-1 text-sm font-medium">Management sale</p>
           )}
         </div>
+        {sale.status === 'VOIDED' && (
+          <>
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+              <p className="text-xs text-red-700">Voided by</p>
+              <p className="mt-1 truncate text-sm font-medium text-red-900">
+                {sale.voidedBy ? staffDisplayName(sale.voidedBy.email) : 'Not recorded'}
+              </p>
+              <p className="text-xs text-red-700/80">
+                {sale.voidedAt ? formatDateTime(sale.voidedAt) : 'Time not recorded'}
+              </p>
+            </div>
+          </>
+        )}
         {sale.authorizingManager && (
           <div className="border-mist rounded-xl border bg-white px-4 py-3">
             <p className="text-sand-ink text-xs">Authorized by</p>
