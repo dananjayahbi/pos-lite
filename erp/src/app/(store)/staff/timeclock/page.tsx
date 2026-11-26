@@ -197,7 +197,15 @@ export default function TimeclockPage() {
 
   // ARGUS #359: the global header has a clock widget, but the Attendance page
   // should let the person clock in/out where they review their own day.
-  const { data: selfStatus } = useQuery<{
+  // ARGUS #1228: a failed status request must not look like "Not clocked in" —
+  // that invites a duplicate clock-in. Track the query error explicitly and
+  // keep the clock buttons out of reach until the real status is known.
+  const {
+    data: selfStatus,
+    error: selfStatusError,
+    isLoading: selfStatusLoading,
+    refetch: refetchSelfStatus,
+  } = useQuery<{
     success: boolean;
     data: {
       clockedInAt: string | null;
@@ -413,14 +421,28 @@ export default function TimeclockPage() {
           <div className="mr-auto">
             <p className="text-espresso text-sm font-semibold">My clock</p>
             <p className="text-sand-ink mt-1 text-xs">
-              {selfStatus?.data.clockedInAt
-                ? `Clocked in at ${formatTime(selfStatus.data.clockedInAt)}${
-                    selfStatus.data.needsReview ? ' - open beyond the maximum shift' : ''
-                  }.`
-                : 'Not clocked in.'}
+              {selfStatusError
+                ? 'Clock status could not be loaded.'
+                : selfStatusLoading
+                  ? 'Checking clock status…'
+                  : selfStatus?.data.clockedInAt
+                    ? `Clocked in at ${formatTime(selfStatus.data.clockedInAt)}${
+                        selfStatus.data.needsReview ? ' - open beyond the maximum shift' : ''
+                      }.`
+                    : 'Not clocked in.'}
             </p>
           </div>
-          {selfStatus?.data.clockedInAt ? (
+          {selfStatusError ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                void refetchSelfStatus();
+              }}
+            >
+              Retry
+            </Button>
+          ) : selfStatusLoading ? null : selfStatus?.data.clockedInAt ? (
             <Button
               type="button"
               variant="outline"
