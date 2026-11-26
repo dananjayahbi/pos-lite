@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, Ban, ChevronLeft, ChevronRight, RotateCcw, Copy, Check, Pencil } from 'lucide-react';
+import { Eye, Ban, ChevronLeft, ChevronRight, RotateCcw, Copy, Check, Pencil, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatRupee, formatShortDate, formatShortTime } from '@/lib/format';
 import { copyTextToClipboard } from '@/lib/clipboard';
@@ -179,7 +179,7 @@ export function SaleHistoryTable() {
   const [voidLoading, setVoidLoading] = useState(false);
 
   // Fetch sales
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: [SALES_QUERY_KEY, status, paymentMethod, dateRange, page, limit],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -198,11 +198,13 @@ export function SaleHistoryTable() {
 
       const res = await fetch(`/api/store/sales?${params.toString()}`);
       if (!res.ok) throw new Error('Failed to fetch sales');
-      return res.json() as Promise<{
+      const json = (await res.json()) as {
         success: boolean;
         data: Sale[];
         meta: { page: number; limit: number; total: number; totalPages: number };
-      }>;
+      };
+      if (!json.success) throw new Error('Failed to fetch sales');
+      return json;
     },
   });
 
@@ -305,6 +307,28 @@ export function SaleHistoryTable() {
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-10 rounded bg-linen" />
           ))}
+        </div>
+      ) : isError ? (
+        // ARGUS #1129: a failed fetch must not read as "no sales". Show an
+        // explicit load-failure state with a retry, and keep the filters so
+        // the operator can retry the same view.
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-10 text-center"
+        >
+          <AlertTriangle className="h-8 w-8 text-red-700" />
+          <div>
+            <p className="font-body text-sm font-semibold text-red-800">
+              Sales could not be loaded
+            </p>
+            <p className="text-sand-ink mt-1 font-body text-xs">
+              The sales list is unavailable - this is a load failure, not an empty ledger.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+            <RotateCcw className="mr-2 h-3.5 w-3.5" />
+            {isFetching ? 'Retrying…' : 'Retry'}
+          </Button>
         </div>
       ) : filteredSales.length === 0 ? (
         <div className="py-8 text-center">
