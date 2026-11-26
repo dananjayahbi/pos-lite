@@ -291,13 +291,19 @@ export default function SuppliersPage() {
                 <TableRow key={s.id}>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={canEdit ? () => openEdit(s) : undefined}
-                        className="font-medium text-espresso hover:text-terracotta hover:underline"
-                      >
-                        {s.name}
-                      </button>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(s)}
+                          className="font-medium text-espresso hover:text-terracotta hover:underline"
+                        >
+                          {s.name}
+                        </button>
+                      ) : (
+                        // ARGUS #1178: read-only roles get plain text, not a
+                        // focusable button that does nothing.
+                        <span className="font-medium text-espresso">{s.name}</span>
+                      )}
                       {!s.isActive && (
                         <Badge variant="secondary" className="text-muted-foreground">
                           Archived
