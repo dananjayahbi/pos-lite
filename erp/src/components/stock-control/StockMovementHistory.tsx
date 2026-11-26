@@ -183,6 +183,17 @@ function StockMovementHistoryInner() {
   const meta = data?.meta;
   const actors = actorsData?.data ?? [];
 
+  // ARGUS #1156: an out-of-range ?page (e.g. a stale link to page 9 of 2)
+  // used to render "Showing 201-75 of 75" over an empty ledger. Clamp to the
+  // last real page - once the count is known, rewrite the URL so the next
+  // fetch returns that page's rows instead of an empty slice.
+  useEffect(() => {
+    if (!meta || dateRangeError) return;
+    if (meta.totalPages > 0 && page > meta.totalPages) {
+      updateParams({ page: String(meta.totalPages) });
+    }
+  }, [meta, page, dateRangeError, updateParams]);
+
   // ── CSV export ─────────────────────────────────────────────────────────────
   const [exporting, setExporting] = useState(false);
 
@@ -269,8 +280,13 @@ function StockMovementHistoryInner() {
   }, [router]);
 
   // ── Pagination helpers ─────────────────────────────────────────────────────
-  const startItem = meta ? (meta.page - 1) * meta.limit + 1 : 0;
-  const endItem = meta ? Math.min(meta.page * meta.limit, meta.total) : 0;
+  // ARGUS #1156: derive the range from a clamped page so a stale page number
+  // can never produce a negative span; the effect above then syncs the URL.
+  const currentPage = meta
+    ? Math.min(Math.max(1, meta.page), Math.max(1, meta.totalPages))
+    : page;
+  const startItem = meta && meta.total > 0 ? (currentPage - 1) * meta.limit + 1 : 0;
+  const endItem = meta && meta.total > 0 ? Math.min(currentPage * meta.limit, meta.total) : 0;
   const selectedActor = actors.find((actor) => actor.id === actorId);
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -698,20 +714,20 @@ function StockMovementHistoryInner() {
             <Button
               variant="outline"
               size="sm"
-              disabled={page <= 1}
-              onClick={() => updateParams({ page: String(page - 1) })}
+              disabled={currentPage <= 1}
+              onClick={() => updateParams({ page: String(currentPage - 1) })}
             >
               <ChevronLeft className="mr-1 h-4 w-4" />
               Previous
             </Button>
             <span className="text-espresso font-medium">
-              Page {meta.page} of {meta.totalPages}
+              Page {currentPage} of {meta.totalPages}
             </span>
             <Button
               variant="outline"
               size="sm"
-              disabled={page >= meta.totalPages}
-              onClick={() => updateParams({ page: String(page + 1) })}
+              disabled={currentPage >= meta.totalPages}
+              onClick={() => updateParams({ page: String(currentPage + 1) })}
             >
               Next
               <ChevronRight className="ml-1 h-4 w-4" />
