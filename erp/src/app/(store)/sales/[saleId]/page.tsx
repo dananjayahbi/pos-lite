@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/table';
 import { formatRupee, formatShortDateTime } from '@/lib/format';
 import { staffDisplayName } from '@/lib/utils/staff-name';
+import { paymentMethodLabel } from '@/lib/sales/payment-method-label';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -228,7 +229,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ sal
               {sale.payments.map((payment) => (
                 <TableRow key={payment.id}>
                   <TableCell className="text-espresso font-medium">
-                    {payment.method.replace(/_/g, ' ')}
+                    {paymentMethodLabel(payment.method)}
                     {sale.status === 'VOIDED' && (
                       <span className="ml-2 text-[10px] font-normal text-[#9B2226]">
                         reversed
