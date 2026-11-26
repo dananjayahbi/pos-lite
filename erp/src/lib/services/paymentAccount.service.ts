@@ -971,6 +971,31 @@ export async function getAccountBook(
     _sum: { debit: true, credit: true },
   });
 
+  // ARGUS #1257: the sheet paired the account's all-time cached balance with
+  // period-only debit/credit totals. Compute a real period statement instead:
+  // opening balance before From, movement in the window, closing balance.
+  const periodWhere: Prisma.PaymentAccountEntryWhereInput = { tenantId, accountId };
+  if (range.from || range.to) {
+    periodWhere.entryDate = {
+      ...(range.from ? { gte: range.from } : {}),
+      ...(range.to ? { lte: range.to } : {}),
+    };
+  }
+  const [openingAgg, periodAgg] = await Promise.all([
+    range.from
+      ? prisma.paymentAccountEntry.aggregate({
+          where: { tenantId, accountId, entryDate: { lt: range.from } },
+          _sum: { debit: true, credit: true },
+        })
+      : Promise.resolve(null),
+    prisma.paymentAccountEntry.aggregate({
+      where: periodWhere,
+      _sum: { debit: true, credit: true },
+    }),
+  ]);
+  const openingBalance = dec(openingAgg?._sum.debit).minus(dec(openingAgg?._sum.credit));
+  const periodMovement = dec(periodAgg._sum.debit).minus(dec(periodAgg._sum.credit));
+
   return {
     account,
     entries: entries.map((entry) => ({
@@ -984,6 +1009,12 @@ export async function getAccountBook(
     sums: {
       debit: toMoney(dec(totals._sum.debit ?? 0)),
       credit: toMoney(dec(totals._sum.credit ?? 0)),
+    },
+    balances: {
+      opening: toMoney(openingBalance),
+      movement: toMoney(periodMovement),
+      closing: toMoney(openingBalance.plus(periodMovement)),
+      hasDateFilter: Boolean(range.from || range.to),
     },
   };
 }
