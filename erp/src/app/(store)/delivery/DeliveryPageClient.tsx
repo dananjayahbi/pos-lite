@@ -44,7 +44,7 @@ export function DeliveryPageClient() {
   const { hasPermission } = usePermissions();
   const canCreate = hasPermission(PERMISSIONS.DELIVERY.createDelivery);
 
-  const { data, isLoading, isError, error } = useDeliveries({
+  const { data, isLoading, isError, error, isFetching, refetch } = useDeliveries({
     status: statusFilter as DeliveryStatus | null | undefined,
     search,
   });
@@ -104,8 +104,23 @@ export function DeliveryPageClient() {
 
       {/* Empty */}
       {!isLoading && isError && (
-        <div className="rounded-lg border border-terracotta/30 bg-terracotta/5 py-10 text-center text-sm text-terracotta">
-          Could not load deliveries: {error instanceof Error ? error.message : 'unknown error'}
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-lg border border-terracotta/30 bg-terracotta/5 px-4 py-10 text-center text-sm text-terracotta"
+        >
+          <p>
+            Could not load deliveries: {error instanceof Error ? error.message : 'unknown error'}
+          </p>
+          {/* ARGUS #1192: a failed list load must be retryable without a reload. */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+            data-testid="deliveries-retry"
+          >
+            {isFetching ? 'Retrying…' : 'Retry'}
+          </Button>
         </div>
       )}
 

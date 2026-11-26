@@ -47,5 +47,13 @@ export function useLocations() {
     },
   });
 
-  return { data: query.data, isLoading: query.isLoading, sync };
+  return {
+    data: query.data,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    error: query.error,
+    isFetching: query.isFetching,
+    refetch: query.refetch,
+    sync,
+  };
 }

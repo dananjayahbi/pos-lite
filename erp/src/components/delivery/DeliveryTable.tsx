@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { formatRupee } from '@/lib/format';
 import { formatShortDateTime } from '@/lib/format';
-import { collectableCodAmount } from '@/lib/delivery/cod';
+import { orderAmountSummary } from '@/components/orders/orderAmount';
 import { waitForPrintOverlayToClose } from '@/lib/print-session';
 import { StatusBadge } from './StatusBadge';
 import { FailureReasonTag } from './FailureReasonTag';
@@ -155,7 +155,7 @@ export function DeliveryTable({ deliveries }: DeliveryTableProps) {
               <th className="px-4 py-3 text-left text-xs font-medium text-espresso/60">Order Ref</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-espresso/60">Customer</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-espresso/60">City</th>
-              <th className="px-4 py-3 text-left text-xs font-medium text-espresso/60">COD</th>
+              <th className="px-4 py-3 text-left text-xs font-medium text-espresso/60">To collect</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-espresso/60">Shipping Fee</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-espresso/60">Status</th>
               <th className="px-4 py-3 text-left text-xs font-medium text-espresso/60">Waybill</th>
@@ -167,6 +167,10 @@ export function DeliveryTable({ deliveries }: DeliveryTableProps) {
             {deliveries.map((d) => {
               const shipment = d.shipments?.[0];
               const waybill = d.waybill ?? shipment?.waybillId;
+              // ARGUS #1190: "COD" was goods + shipping while the next column
+              // showed the fee again. Show the collectable total with the
+              // goods/shipping split, matching the Orders page.
+              const amount = orderAmountSummary(d);
               const isPending = canCancelDelivery(d.status);
               const waybillPrint = deliveryPrintButtonState(printing, 'waybill', d.id);
               const invoicePrint = deliveryPrintButtonState(printing, 'invoice', d.id);
@@ -184,7 +188,18 @@ export function DeliveryTable({ deliveries }: DeliveryTableProps) {
                     {d.address?.cityName ?? '-'}
                   </td>
                   <td className="px-4 py-3 text-sm text-espresso">
-                    {formatRupee(collectableCodAmount(d).toNumber())}
+                    {amount.isPrepaid ? (
+                      <p className="font-medium">Prepaid</p>
+                    ) : (
+                      <>
+                        <p>{formatRupee(amount.totalToCollect.toNumber())}</p>
+                        <p className="text-xs text-espresso/40">
+                          {amount.shippingFee.greaterThan(0)
+                            ? `Goods ${formatRupee(amount.goodsAmount.toNumber())} + shipping ${formatRupee(amount.shippingFee.toNumber())}`
+                            : 'Goods only'}
+                        </p>
+                      </>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-sm text-espresso/60">
                     {d.shippingFee != null ? formatRupee(d.shippingFee) : '-'}

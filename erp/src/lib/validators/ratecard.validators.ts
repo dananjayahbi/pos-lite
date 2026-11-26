@@ -6,7 +6,12 @@ const rateAmount = z.coerce
   .number()
   .nonnegative()
   .max(MAX_RATE_AMOUNT, `Rate cannot exceed ${MAX_RATE_AMOUNT}`);
-const percent = z.coerce.number().nonnegative().max(100, 'Percentage cannot exceed 100');
+// ARGUS #1202: null is an explicit clear (stored as no percentage = 0%).
+// Check null before coercion, otherwise `Number(null)` silently becomes 0.
+const percent = z.union([
+  z.null(),
+  z.coerce.number().nonnegative().max(100, 'Percentage cannot exceed 100'),
+]);
 
 export const UpsertRateCardSchema = z.object({
   name: z.string().min(1, 'Rate card name is required').max(120).optional(),

@@ -27,7 +27,7 @@ export type {
   PackagingDispatchOption,
 } from './usePackaging';
 export { useReconciliation } from './useReconciliation';
-export { useCourierSettings } from './useCourierSettings';
+export { CourierSettingsSaveError, useCourierSettings } from './useCourierSettings';
 export { useLabelTemplate } from './useLabelTemplate';
 export { useLocations } from './useLocations';
 export {

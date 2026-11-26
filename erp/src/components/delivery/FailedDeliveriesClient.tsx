@@ -94,7 +94,10 @@ export function FailedDeliveriesClient() {
       )}
 
       {!isLoading && isError && (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-terracotta/30 bg-terracotta/10 px-4 py-6 text-center font-body text-sm text-terracotta">
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-lg border border-terracotta/30 bg-terracotta/10 px-4 py-6 text-center font-body text-sm text-terracotta"
+        >
           <p>
             Could not load the recovery queue:{' '}
             {error instanceof Error ? error.message : 'unknown error'}
@@ -103,8 +106,9 @@ export function FailedDeliveriesClient() {
             variant="outline"
             size="sm"
             className="border-terracotta/30 bg-white text-terracotta hover:bg-terracotta/10"
-            onClick={() => queue.refetch()}
+            onClick={() => void queue.refetch()}
             disabled={queue.isFetching}
+            data-testid="failed-deliveries-retry"
           >
             <RefreshCw className={`mr-2 h-4 w-4 ${queue.isFetching ? 'animate-spin' : ''}`} />
             {queue.isFetching ? 'Retrying…' : 'Retry'}

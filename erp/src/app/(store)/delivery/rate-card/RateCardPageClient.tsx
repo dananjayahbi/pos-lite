@@ -125,6 +125,9 @@ export function RateCardPageClient() {
   const hydrated = useRef(false);
 
   const [entries, setEntries] = useState<RateEntry[]>(initialEntries);
+  // ARGUS #1203: the base form and the zone matrix save separately, so track a
+  // shared dirty state against the last loaded/saved zone snapshot.
+  const [zoneBaseline, setZoneBaseline] = useState('[]');
   const originSpecificCount = originSpecificEntryCount(entries);
   const zoneErrors = validateRateZoneEntries(entries);
   const hasZoneErrors = zoneErrors.length > 0;
@@ -137,8 +140,11 @@ export function RateCardPageClient() {
     if (hydrated.current) return;
     if (loadState !== 'ready' || !card) return;
     hydrated.current = true;
+    const loadedEntries = card.entries ?? [];
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setEntries(card.entries ?? []);
+    setEntries(loadedEntries);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setZoneBaseline(JSON.stringify(loadedEntries));
   }, [loadState, card]);
 
   const {
@@ -146,7 +152,7 @@ export function RateCardPageClient() {
     handleSubmit,
     reset,
     getValues,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<
     z.input<typeof RateCardFormSchema>,
     unknown,
@@ -163,6 +169,21 @@ export function RateCardPageClient() {
     if (loadState !== 'ready' || !card) return;
     reset(rateCardFormDefaults(card));
   }, [loadState, card, reset]);
+
+  const zonesDirty = JSON.stringify(entries) !== zoneBaseline;
+  const hasUnsavedChanges = isDirty || zonesDirty;
+
+  // ARGUS #1203: warn before a reload/close discards edits that were not saved
+  // in their own editor (base form vs zone matrix).
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   // M25-02: a synchronous latch (a ref, not React state) blocks the second
   // click of a double-click before the mutation's isPending state can react.
@@ -195,6 +216,10 @@ export function RateCardPageClient() {
     if (submittingRef.current) return;
     submittingRef.current = true;
     const body: Record<string, unknown> = { ...formData };
+    // ARGUS #1202: an emptied percentage used to be omitted by JSON.stringify,
+    // so the server kept the old value. Send null to clear it explicitly.
+    if (formData.coddCommissionPct === undefined) body.coddCommissionPct = null;
+    if (formData.vatRatePct === undefined) body.vatRatePct = null;
     // The API creates the first card when none exists; that is only valid in
     // the explicit not-found state (loadState === 'not-found').
     save.mutate(body, { onSettled: () => { submittingRef.current = false; } });
@@ -205,7 +230,11 @@ export function RateCardPageClient() {
     if (hasZoneErrors) return;
     if (submittingRef.current) return;
     submittingRef.current = true;
-    saveEntries.mutate(entries, { onSettled: () => { submittingRef.current = false; } });
+    const submitted = entries;
+    saveEntries.mutate(submitted, {
+      onSuccess: () => setZoneBaseline(JSON.stringify(submitted)),
+      onSettled: () => { submittingRef.current = false; },
+    });
   };
 
   return (
@@ -215,14 +244,37 @@ export function RateCardPageClient() {
         <p className="text-sm text-espresso/60">
           Base Trans Express pricing and zone-level overrides for COD deliveries.
         </p>
-        <p className="mt-1 text-xs text-espresso/50" data-testid="rate-card-meta">
-          {rateCardMetaSummary(meta)}
-        </p>
+        {/* ARGUS #1201: never claim the rates are unchanged while the card
+            failed to load (or has not loaded yet). */}
+        {loadState === 'ready' && (
+          <p className="mt-1 text-xs text-espresso/50" data-testid="rate-card-meta">
+            {rateCardMetaSummary(meta)}
+          </p>
+        )}
       </div>
+
+      {hasUnsavedChanges && (
+        <div
+          role="status"
+          data-testid="rate-card-unsaved"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 font-body text-sm text-amber-900"
+        >
+          <span className="font-medium">Unsaved changes.</span> Base rates and zone overrides save
+          separately - use the Save button in each section. Leaving this page discards edits that
+          were not saved.
+        </div>
+      )}
 
       <Card className="border-mist">
         <CardHeader>
-          <CardTitle className="font-display text-lg">Base Rate</CardTitle>
+          <CardTitle className="font-display text-lg">
+            Base Rate
+            {isDirty && (
+              <span className="ml-2 font-body text-xs font-normal text-amber-700">
+                Unsaved changes
+              </span>
+            )}
+          </CardTitle>
           <CardDescription>
             {isCreate
               ? 'No rate card is configured yet. Fill in every required field to create the first one.'
@@ -338,7 +390,7 @@ export function RateCardPageClient() {
                     placeholder="0.00"
                   />
                   <p className="text-espresso/50 text-xs">
-                    Charged on the cash collected (gross COD).
+                    Charged on the cash collected (gross COD). Clearing the field saves it as 0%.
                   </p>
                   {errors.coddCommissionPct && (
                     <p className="text-sm text-terracotta">{errors.coddCommissionPct.message}</p>
@@ -356,6 +408,7 @@ export function RateCardPageClient() {
                   />
                   <p className="text-espresso/50 text-xs">
                     Applied to the delivery fee + COD commission, not to the cash collected.
+                    Clearing the field saves it as 0%.
                   </p>
                   {errors.vatRatePct && (
                     <p className="text-sm text-terracotta">{errors.vatRatePct.message}</p>
@@ -437,7 +490,14 @@ export function RateCardPageClient() {
       {loadState === 'ready' && (
         <Card className="border-mist">
           <CardHeader>
-            <CardTitle className="font-display text-lg">Zone Overrides</CardTitle>
+            <CardTitle className="font-display text-lg">
+              Zone Overrides
+              {zonesDirty && (
+                <span className="ml-2 font-body text-xs font-normal text-amber-700">
+                  Unsaved changes
+                </span>
+              )}
+            </CardTitle>
             <CardDescription>
               Destination-specific rates. Leave a field empty to fall back to the base rate.
               Origin-based pricing is not supported.

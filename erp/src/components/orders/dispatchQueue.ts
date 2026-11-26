@@ -1,4 +1,5 @@
 import type { DeliveryStatus } from '@/generated/prisma/client';
+import { DELIVERY_STATUSES } from '@/lib/validators/delivery.validators';
 
 /**
  * ARGUS #269 - the Dispatch Orders page opened on "All statuses" over every
@@ -21,6 +22,20 @@ export function resolveDispatchStatuses(
   if (selection === 'queue') return [...DISPATCH_QUEUE_STATUSES];
   if (selection === null) return null;
   return [selection];
+}
+
+/**
+ * ARGUS #1188 - the queue filter lives in the URL so a reload or a Back
+ * navigation from a delivery returns to the same dispatcher view.
+ */
+export function parseDispatchStatusSelection(
+  value: string | null | undefined,
+): DispatchStatusSelection {
+  if (!value || value === 'queue') return DEFAULT_DISPATCH_STATUS_SELECTION;
+  if (value === 'all') return null;
+  return DELIVERY_STATUSES.includes(value as DeliveryStatus)
+    ? (value as DeliveryStatus)
+    : DEFAULT_DISPATCH_STATUS_SELECTION;
 }
 
 /** Chip label for the queue, used beside the per-status counts. */

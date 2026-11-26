@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRupee, formatShortDateTime } from '@/lib/format';
 import { collectableCodAmount } from '@/lib/delivery/cod';
 import { describePayment } from '@/lib/delivery/payment';
+import { deliverySourceLabel } from '@/components/orders/orderAmount';
 import {
   deliveryLinesTotal,
   toDeliveryLineRows,
@@ -34,7 +35,8 @@ function OrderInfoCard({ delivery }: { delivery: DeliveryDetail }) {
   const address: DeliveryAddress = delivery.address ?? ({} as DeliveryAddress);
   const rows = [
     { label: 'Order Ref', value: delivery.orderRef },
-    { label: 'Source', value: delivery.source ?? '-' },
+    // ARGUS #1187: reuse the Dispatch Orders wording instead of the raw enum.
+    { label: 'Source', value: deliverySourceLabel(delivery.source) },
     { label: 'COD (goods + shipping)', value: formatRupee(collectableCodAmount(delivery).toNumber()) },
     { label: 'Payment', value: describePayment(delivery.paymentMethod, delivery.paymentStatus) },
     { label: 'Goods Value', value: formatRupee(delivery.codAmount ?? 0) },

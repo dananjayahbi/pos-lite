@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useCourierSettings } from '@/hooks/delivery';
+import { CourierSettingsSaveError, useCourierSettings } from '@/hooks/delivery';
 import type { CourierEnv } from '@/generated/prisma/client';
 import {
   buildCourierSettingsPayload,
@@ -60,7 +60,29 @@ export function CourierSettingsForm() {
   const [isActive, setIsActive] = useState(false);
   const [syncingLocations, setSyncingLocations] = useState(false);
   const [testingConnection, setTestingConnection] = useState(false);
+  /** ARGUS #1199: server/client validation issues, keyed by form field. */
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const hydrated = useRef(false);
+
+  function clearFieldError(field: string) {
+    setFieldErrors((previous) => {
+      if (!(field in previous)) return previous;
+      const next = { ...previous };
+      delete next[field];
+      return next;
+    });
+  }
+
+  function displayFieldError(field: string): string | undefined {
+    const message = fieldErrors[field];
+    if (!message) return undefined;
+    // Swap zod's terse defaults for the copy the issue asked for.
+    if (message.toLowerCase() === 'invalid email') return 'Enter a valid email address';
+    if (/^String must contain at most \d+ character\(s\)$/i.test(message)) {
+      return 'This value is too long';
+    }
+    return message;
+  }
 
   // Hydrate local state once the account loads (never clobber in-progress edits).
   useEffect(() => {
@@ -104,14 +126,22 @@ export function CourierSettingsForm() {
   }
 
   async function handleSave() {
+    setFieldErrors({});
     if (isActive) {
-      const [issue] = activationIssues();
-      if (issue) {
-        toast.error(issue.message);
+      const issues = activationIssues();
+      if (issues.length > 0) {
+        // Map activation issues to the same inline fields the server uses.
+        setFieldErrors(
+          Object.fromEntries(issues.map((issue) => [issue.field, issue.message])),
+        );
         return;
       }
     }
-    save.mutate(buildPayload());
+    save.mutate(buildPayload(), {
+      onError: (error) => {
+        if (error instanceof CourierSettingsSaveError) setFieldErrors(error.fieldErrors);
+      },
+    });
   }
 
   /**
@@ -265,10 +295,17 @@ export function CourierSettingsForm() {
                 id="courier-email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clearFieldError('email');
+                }}
                 placeholder="account@example.com"
                 autoComplete="off"
+                aria-invalid={Boolean(displayFieldError('email'))}
               />
+              {displayFieldError('email') && (
+                <p className="text-sm text-terracotta">{displayFieldError('email')}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -277,10 +314,17 @@ export function CourierSettingsForm() {
                 id="courier-password"
                 type="password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clearFieldError('password');
+                }}
                 placeholder={account?.email ? '••••••••' : 'For staging login'}
                 autoComplete="new-password"
+                aria-invalid={Boolean(displayFieldError('password'))}
               />
+              {displayFieldError('password') && (
+                <p className="text-sm text-terracotta">{displayFieldError('password')}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -289,10 +333,17 @@ export function CourierSettingsForm() {
                 id="courier-apikey"
                 type="password"
                 value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                onChange={(e) => {
+                  setApiKey(e.target.value);
+                  clearFieldError('apiKey');
+                }}
                 placeholder={account?.apiKey ? '••••••••' : 'Production bearer token'}
                 autoComplete="new-password"
+                aria-invalid={Boolean(displayFieldError('apiKey'))}
               />
+              {displayFieldError('apiKey') && (
+                <p className="text-sm text-terracotta">{displayFieldError('apiKey')}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -301,9 +352,16 @@ export function CourierSettingsForm() {
                 id="courier-district"
                 type="number"
                 value={originDistrictId}
-                onChange={(e) => setOriginDistrictId(e.target.value)}
+                onChange={(e) => {
+                  setOriginDistrictId(e.target.value);
+                  clearFieldError('originDistrictId');
+                }}
                 placeholder="Courier district id"
+                aria-invalid={Boolean(displayFieldError('originDistrictId'))}
               />
+              {displayFieldError('originDistrictId') && (
+                <p className="text-sm text-terracotta">{displayFieldError('originDistrictId')}</p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -312,9 +370,16 @@ export function CourierSettingsForm() {
                 id="courier-city"
                 type="number"
                 value={originCityId}
-                onChange={(e) => setOriginCityId(e.target.value)}
+                onChange={(e) => {
+                  setOriginCityId(e.target.value);
+                  clearFieldError('originCityId');
+                }}
                 placeholder="Courier city id"
+                aria-invalid={Boolean(displayFieldError('originCityId'))}
               />
+              {displayFieldError('originCityId') && (
+                <p className="text-sm text-terracotta">{displayFieldError('originCityId')}</p>
+              )}
             </div>
 
             <div className="space-y-1.5 sm:col-span-2">
@@ -322,9 +387,16 @@ export function CourierSettingsForm() {
               <Input
                 id="courier-address"
                 value={pickupAddress}
-                onChange={(e) => setPickupAddress(e.target.value)}
+                onChange={(e) => {
+                  setPickupAddress(e.target.value);
+                  clearFieldError('pickupAddress');
+                }}
                 placeholder="Your pickup / origin address"
+                aria-invalid={Boolean(displayFieldError('pickupAddress'))}
               />
+              {displayFieldError('pickupAddress') && (
+                <p className="text-sm text-terracotta">{displayFieldError('pickupAddress')}</p>
+              )}
             </div>
 
             <p className="text-xs text-sand-ink sm:col-span-2">
