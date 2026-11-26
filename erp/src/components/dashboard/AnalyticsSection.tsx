@@ -56,14 +56,16 @@ async function fetchChartAnalytics(tenantId: string): Promise<ChartAnalytics> {
     },
     select: {
       refundAmount: true,
+      taxAmount: true,
       createdAt: true,
       originalSale: { select: { subtotal: true, discountAmount: true } },
     },
   });
 
   const refunds = returnRows.map((row) => ({
+    // Refund amounts include tax; revenue is reported excl. tax (#1105).
     amount: netRefundAmount(
-      row.refundAmount,
+      Number(row.refundAmount) - Number(row.taxAmount),
       row.originalSale.subtotal,
       row.originalSale.discountAmount,
     ),

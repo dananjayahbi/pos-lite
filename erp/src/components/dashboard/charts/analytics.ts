@@ -19,6 +19,8 @@ export interface AnalyticsTender {
 
 export interface AnalyticsSale {
   totalAmount: Decimalish;
+  /** Tax included in `totalAmount`; revenue is reported excl. tax (#1105). */
+  taxAmount?: Decimalish;
   paymentMethod: string | null;
   /** Accounting date entered for a backdated/missed sale, when present. */
   saleDate: Date | null;
@@ -74,6 +76,9 @@ export function endOfLocalDay(date: Date): Date {
  *
  * ARGUS #1104: completed refunds are deducted from the day they were issued,
  * so a day with a return no longer overstates net sales.
+ *
+ * ARGUS #1105: revenue is the same basis as the P&L / Top Products — excl.
+ * tax. `totalAmount` includes tax, so it is removed per sale.
  */
 export function buildDailyRevenue(
   sales: AnalyticsSale[],
@@ -94,7 +99,7 @@ export function buildDailyRevenue(
     // wrong day bucket (or outside the 7-day window entirely).
     const bucket = buckets.get(localDateKey(effectiveSaleDate(sale)));
     if (!bucket) continue;
-    bucket.revenue += Number(sale.totalAmount);
+    bucket.revenue += Number(sale.totalAmount) - Number(sale.taxAmount ?? 0);
     bucket.salesCount += 1;
   }
 

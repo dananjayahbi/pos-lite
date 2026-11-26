@@ -103,7 +103,7 @@ async function TodayStats({ tenantId }: { tenantId: string }) {
         // backdated sale counted on its own day and not on completion time.
         ...saleAccountingDateWhere(todayStart, todayEnd),
       },
-      select: { totalAmount: true },
+      select: { totalAmount: true, taxAmount: true },
     }),
     // ARGUS #1104: refunds issued today reduce today's net revenue.
     prisma.return.findMany({
@@ -114,6 +114,7 @@ async function TodayStats({ tenantId }: { tenantId: string }) {
       },
       select: {
         refundAmount: true,
+        taxAmount: true,
         originalSale: { select: { subtotal: true, discountAmount: true } },
       },
     }),
@@ -132,26 +133,30 @@ async function TodayStats({ tenantId }: { tenantId: string }) {
   ]);
 
   const grossRevenue = todaySales.reduce((sum, s) => sum + Number(s.totalAmount), 0);
+  // ARGUS #1105: one stated basis, matching the P&L / Top Products — revenue
+  // excl. tax. The tax portion is shown separately instead of being silently
+  // folded into "revenue".
+  const taxCollected = todaySales.reduce((sum, s) => sum + Number(s.taxAmount), 0);
   const todayRefunds = todayReturns.reduce(
     (sum, row) =>
       sum +
       netRefundAmount(
-        row.refundAmount,
+        Number(row.refundAmount) - Number(row.taxAmount),
         row.originalSale.subtotal,
         row.originalSale.discountAmount,
       ).toNumber(),
     0,
   );
-  const netRevenue = grossRevenue - todayRefunds;
+  const netRevenue = grossRevenue - taxCollected - todayRefunds;
   const lowStockCount = Number(lowStockResult[0]?.count ?? 0);
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <StatCard
-        label="Today's Revenue (net)"
+        label="Today's Revenue (excl. tax)"
         value={formatRupee(netRevenue)}
         icon={<TrendingUp className="h-6 w-6" />}
-        sub={`${todaySales.length} transaction${todaySales.length !== 1 ? 's' : ''} · ${formatRupee(todayRefunds)} refunded`}
+        sub={`${todaySales.length} transaction${todaySales.length !== 1 ? 's' : ''} · ${formatRupee(taxCollected)} tax · ${formatRupee(todayRefunds)} refunded`}
       />
       <StatCard
         label="Today's Sales"

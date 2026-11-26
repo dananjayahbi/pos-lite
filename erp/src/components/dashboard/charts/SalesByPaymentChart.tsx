@@ -28,7 +28,7 @@ export function SalesByPaymentChart({ data }: SalesByPaymentChartProps) {
         <CardTitle className="text-base font-semibold text-espresso">
           Sales by Payment
         </CardTitle>
-        <p className="text-xs text-sand-ink">Last 7 days</p>
+        <p className="text-xs text-sand-ink">Collected by tender, incl. tax · last 7 days</p>
       </CardHeader>
       <CardContent>
         {data.length === 0 ? (
