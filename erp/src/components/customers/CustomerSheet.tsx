@@ -321,7 +321,7 @@ export function CustomerSheet({ customer, open, onOpenChange, onSuccess }: Custo
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="city">City</Label>
                 {cityValue ? (
                   <button

@@ -74,7 +74,7 @@ function PackagingAdjustForm({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="border-espresso/10 bg-espresso/[0.03] flex items-center justify-between rounded-lg border px-3 py-2">
+          <div className="border-espresso/10 bg-espresso/[0.03] flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
             <span className="text-espresso/60 text-sm">Current stock</span>
             <span className="text-espresso text-sm font-semibold">
               {formatPackagingQuantity(current, item.unit)}

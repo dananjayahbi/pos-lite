@@ -118,7 +118,7 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="phone">Phone *</Label>
               <Input id="phone" {...register('address.phone')} placeholder="+94XXXXXXXXX" />
@@ -220,7 +220,7 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="itemCount">Item Count</Label>
               <Input id="itemCount" type="number" {...register('itemCount')} />

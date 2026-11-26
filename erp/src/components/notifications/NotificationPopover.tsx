@@ -64,7 +64,7 @@ export function NotificationPopover() {
       </PopoverTrigger>
       <PopoverContent className="w-[380px] p-0" align="end">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-sand/40 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand/40 px-4 py-3">
           <h3 className="font-display text-sm font-semibold text-espresso">
             Notifications
           </h3>

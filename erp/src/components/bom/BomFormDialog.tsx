@@ -286,7 +286,7 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label>Ingredients (per unit produced)</Label>
               <Button
                 type="button"

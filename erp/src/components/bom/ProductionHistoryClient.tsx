@@ -189,7 +189,7 @@ export function ProductionHistoryClient() {
             </table>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-body text-sm text-sand-ink">
               Page {page} of {totalPages} ({total} runs)
             </p>

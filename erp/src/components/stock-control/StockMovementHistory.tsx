@@ -286,7 +286,7 @@ function StockMovementHistoryInner() {
       </nav>
 
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-semibold text-espresso">Stock Movement History</h1>
           <p className="mt-1 font-body text-sm text-mist-ink">View and export all stock movements across your inventory.</p>
@@ -690,7 +690,7 @@ function StockMovementHistoryInner() {
 
       {/* Pagination */}
       {meta && !isError && !dateRangeError && meta.totalPages > 0 && (
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p className="text-mist-ink">
             Showing {startItem}–{endItem} of {meta.total}
           </p>

@@ -270,9 +270,9 @@ export function RawMaterialFormDialog({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="rm-category">Category</Label>
                 <div className="flex items-center gap-1">
                   <Button
@@ -337,7 +337,7 @@ export function RawMaterialFormDialog({
               ) : null}
             </div>
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="rm-unit">Unit</Label>
                 <Button
                   type="button"
@@ -415,7 +415,7 @@ export function RawMaterialFormDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               {isEdit ? (
                 <>
@@ -452,7 +452,7 @@ export function RawMaterialFormDialog({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="rm-unit-cost">Cost per unit (Rs)</Label>
               <Input

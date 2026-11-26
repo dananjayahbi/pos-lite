@@ -247,7 +247,7 @@ export default function TaxSettingsForm({
             </p>
             <div className="mt-3 space-y-2 text-sm text-sand-ink">
               {previewRules.map((rule) => (
-                <div key={rule.rule} className="flex items-center justify-between rounded-md bg-white px-3 py-2">
+                <div key={rule.rule} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-white px-3 py-2">
                   <span className="font-mono text-xs text-espresso">{rule.rule}</span>
                   <span>{rule.label} - {formatTaxRate(rule.rate)}%</span>
                 </div>

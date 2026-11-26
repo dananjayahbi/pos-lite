@@ -124,7 +124,7 @@ export function RawMaterialListClient({ permissions }: RawMaterialListClientProp
 
   return (
     <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-bold text-espresso">Raw Materials</h1>
           <p className="mt-1 font-body text-sm text-mist-ink">
@@ -208,7 +208,7 @@ export function RawMaterialListClient({ permissions }: RawMaterialListClientProp
         />
 
         {total > 0 && (
-          <div className="flex items-center justify-between border-t px-4 py-3 text-sm text-mist-ink">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-sm text-mist-ink">
             <span>
               Showing {showFrom}–{showTo} of {total}
             </span>

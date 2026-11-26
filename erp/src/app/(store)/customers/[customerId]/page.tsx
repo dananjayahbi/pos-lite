@@ -236,7 +236,7 @@ export default function CustomerDetailPage({
       <div className="space-y-6 p-6 md:p-8">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-32 w-full" />
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-24" />
           ))}
@@ -370,7 +370,7 @@ export default function CustomerDetailPage({
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-1">
             <CardTitle className="text-xs font-body text-sand-ink uppercase tracking-wide">
@@ -577,7 +577,7 @@ export default function CustomerDetailPage({
 
       {activeTab === 'about' && (
         <div className="rounded-lg border border-sand/30 bg-white p-6 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <p className="text-xs uppercase text-sand-ink tracking-wide mb-1">Gender</p>
               <p className="text-sm text-espresso">

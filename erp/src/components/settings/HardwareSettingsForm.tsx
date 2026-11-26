@@ -301,7 +301,7 @@ export default function HardwareSettingsForm({ initialValues }: Props) {
           </div>
 
           {/* Cash Drawer */}
-          <div className="flex items-center justify-between rounded-md border border-mist p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-mist p-4">
             <div className="space-y-0.5">
               <Label htmlFor="cashDrawer" className="text-sm font-medium">
                 Enable Cash Drawer
@@ -318,7 +318,7 @@ export default function HardwareSettingsForm({ initialValues }: Props) {
           </div>
 
           {/* Customer Facing Display */}
-          <div className="flex items-center justify-between rounded-md border border-mist p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-mist p-4">
             <div className="space-y-0.5">
               <Label htmlFor="cfd" className="text-sm font-medium">
                 Enable Customer Facing Display

@@ -521,7 +521,7 @@ export default function PettyCashDashboard({
                   {EXPENSE_CATEGORIES.map((cat) => (
                     <label
                       key={cat}
-                      className="flex items-center justify-between rounded-lg border border-mist px-3 py-2"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-mist px-3 py-2"
                     >
                       <span className="text-sm text-espresso">{CATEGORY_LABEL[cat] ?? cat}</span>
                       <Switch

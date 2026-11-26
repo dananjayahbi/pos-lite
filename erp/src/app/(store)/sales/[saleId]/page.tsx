@@ -89,7 +89,7 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ sal
       </div>
 
       {/* Meta */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-4">
         <div className="border-mist rounded-xl border bg-white px-4 py-3">
           <p className="text-sand-ink text-xs">Cashier</p>
           <p className="text-espresso mt-1 truncate text-sm font-medium">{staffDisplayName(sale.cashier.email)}</p>

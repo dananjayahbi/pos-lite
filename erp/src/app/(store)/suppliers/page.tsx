@@ -193,7 +193,7 @@ export default function SuppliersPage() {
       ) : (
         <>
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-semibold text-espresso">Suppliers</h1>
           <p className="text-sm text-muted-foreground">
@@ -390,7 +390,7 @@ export default function SuppliersPage() {
 
       {/* Pagination */}
       {listState !== 'error' && totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
             Page {page} of {totalPages}
           </p>

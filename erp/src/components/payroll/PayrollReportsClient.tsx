@@ -573,7 +573,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function CostRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className="border-mist/60 flex items-center justify-between rounded-md border px-3 py-2">
+    <div className="border-mist/60 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2">
       <span className="text-sand-ink">{label}</span>
       <span className={strong ? 'text-espresso font-mono font-bold' : 'text-espresso font-mono'}>
         {formatRupee(value)}

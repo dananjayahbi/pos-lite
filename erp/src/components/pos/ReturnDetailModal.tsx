@@ -161,7 +161,7 @@ export function ReturnDetailModal({
           </DialogHeader>
 
           {/* Summary grid */}
-          <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm font-body">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm font-body">
             <div>
               <span className="text-mist-ink text-xs">Original Sale</span>
               <p className="text-espresso font-mono text-xs">
@@ -246,7 +246,7 @@ export function ReturnDetailModal({
           </div>
 
           {/* Footer actions */}
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             <Button
               variant="outline"
               size="sm"

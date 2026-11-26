@@ -414,7 +414,7 @@ function PromotionForm({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="startsAt" className="font-body text-sm text-espresso">Start Date</Label>
           <Input id="startsAt" type="date" {...register('startsAt')} className="font-body" />
@@ -648,7 +648,7 @@ export default function PromotionsPage({
   return (
     <div className="space-y-6 p-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl text-espresso">Promotions</h1>
           <p className="font-body text-sm text-mist-ink">

@@ -313,7 +313,7 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
       {/* Session Header Card */}
       <Card className="border-sand/30">
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
               <ClipboardList className="h-6 w-6 text-espresso" />
               <CardTitle className="font-display text-xl text-espresso">
@@ -335,7 +335,7 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-4">
             <div>
               <p className="font-body text-xs text-mist-ink uppercase tracking-wider">Scope</p>
               <p className="font-body text-sm text-espresso mt-1">
@@ -547,7 +547,7 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-body text-sm text-mist-ink">
             Showing {(currentPage - 1) * PAGE_SIZE + 1}–
             {Math.min(currentPage * PAGE_SIZE, totalCount)} of {totalCount} items
@@ -579,7 +579,7 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
       )}
 
       {/* Footer */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="font-body text-xs text-mist-ink">
           {lastSaved && (
             <span>
@@ -623,7 +623,7 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
           </DialogHeader>
 
           <div className="space-y-4 py-4">
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="rounded-lg border border-sand/30 p-3 text-center">
                 <p className="font-body text-xs text-mist-ink">Items Counted</p>
                 <p className="font-display text-xl text-espresso mt-1">{countedCount}</p>

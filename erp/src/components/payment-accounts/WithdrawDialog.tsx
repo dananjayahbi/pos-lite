@@ -105,7 +105,7 @@ function WithdrawForm({ account, accounts, onSubmit, onCancel }: WithdrawFormPro
           <p className="font-body text-[11px] uppercase tracking-wide text-mist-ink">
             Source account
           </p>
-          <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 gap-2">
             <div className="min-w-0">
               <p className="truncate font-display text-sm font-semibold text-espresso">
                 {account.name}

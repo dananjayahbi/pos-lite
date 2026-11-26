@@ -232,7 +232,7 @@ export function StockTakeList({ permissions, userId }: StockTakeListProps) {
       </nav>
 
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <ClipboardList className="h-7 w-7 text-espresso" />
           <h1 className="font-display text-2xl font-semibold text-espresso">Stock Takes</h1>
@@ -261,7 +261,7 @@ export function StockTakeList({ permissions, userId }: StockTakeListProps) {
 
               <div className="space-y-4 py-4">
                 {/* Scope Selection */}
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setScopeType('all')}

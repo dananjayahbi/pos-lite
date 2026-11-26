@@ -109,7 +109,7 @@ export function AppointmentListView({ onAppointmentClick, onNewClick }: Appointm
     <div className="space-y-4">
       <AppointmentSummaryCards />
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <AppointmentFilters
           status={status}
           onStatusChange={(s) => { setStatus(s); setPage(1); }}

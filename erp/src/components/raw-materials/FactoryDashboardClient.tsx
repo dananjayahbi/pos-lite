@@ -335,7 +335,7 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
         <RawMaterialAlertsPanel permissions={permissions} />
         {permissions.includes('bom:view') && (
           <div className="rounded-lg border bg-white shadow-sm">
-            <div className="flex items-center justify-between border-b px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
               <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-espresso">
                 <FlaskConical className="h-4 w-4 text-mist-ink" />
                 Production
@@ -359,7 +359,7 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
       </div>
 
       <div id="low-stock-materials" className="rounded-lg border bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
           <div>
             <h2 className="font-display text-lg font-semibold text-espresso">
               Low stock materials
@@ -420,7 +420,7 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
             {stockPopulation.items.map((material) => (
               <li
                 key={material.rawMaterialId}
-                className="flex items-center justify-between px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
               >
                 <div>
                   <p className="font-medium text-espresso">{material.name}</p>

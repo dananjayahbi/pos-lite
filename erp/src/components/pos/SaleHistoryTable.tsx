@@ -525,7 +525,7 @@ export function SaleHistoryTable() {
 
       {/* Pagination */}
       {meta.totalPages > 1 && (
-        <div className="flex items-center justify-between pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <p className="font-body text-xs text-mist-ink">
             Page {meta.page} of {meta.totalPages} ({meta.total} sales)
           </p>

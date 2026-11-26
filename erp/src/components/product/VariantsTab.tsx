@@ -205,7 +205,7 @@ export function VariantsTab({ productId, variants, permissions, productName, bra
   return (
     <>
       {/* Toolbar */}
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 gap-2">
         {canCreate ? (
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="mr-1.5 h-4 w-4" />

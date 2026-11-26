@@ -205,7 +205,7 @@ export function AboutPageTab({ config, onChange }: AboutPageTabProps) {
         </div>
 
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Label className="text-sm font-semibold text-espresso">Values</Label>
             <Button variant="outline" size="sm" onClick={addValue} type="button">
               <Plus className="h-4 w-4 mr-1" />

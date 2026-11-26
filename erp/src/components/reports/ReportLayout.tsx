@@ -591,7 +591,7 @@ function ReportLayoutInner({
                         <Label className="font-body text-sm text-espresso">
                           Report Format
                         </Label>
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {(
                             [
                               { value: "pdf", label: "PDF", icon: FileTextIcon },

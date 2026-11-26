@@ -53,7 +53,7 @@ export function PettyCashFundPicker({
 
   return (
     <div className="space-y-2 rounded-md border border-mist bg-linen/20 p-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 gap-2">
         <Label>Petty Cash Fund</Label>
         <span className="text-sm font-medium text-espresso">{fund.name}</span>
       </div>

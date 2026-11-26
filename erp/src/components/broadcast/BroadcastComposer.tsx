@@ -141,7 +141,7 @@ export function BroadcastComposer({
   return (
     <div className="space-y-4">
       {/* Channel selector */}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <Button
           type="button"
           variant={isEmail ? 'default' : 'outline'}
@@ -211,7 +211,7 @@ export function BroadcastComposer({
           </div>
 
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="broadcast-html" className="text-sm font-semibold text-espresso">
                 HTML body
               </Label>
@@ -261,7 +261,7 @@ export function BroadcastComposer({
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label className="text-sm font-semibold text-espresso">
                 Images{' '}
                 <span className="text-xs font-normal text-sand-ink">({imageUrls.length}/10)</span>
@@ -296,7 +296,7 @@ export function BroadcastComposer({
                 Uploaded images are embedded in the email and also attached as files.
               </p>
             ) : (
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {imageUrls.map((url) => (
                   <div key={url} className="relative overflow-hidden rounded-md border border-mist">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -317,7 +317,7 @@ export function BroadcastComposer({
         </>
       ) : (
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <Label htmlFor="broadcast-sms" className="text-sm font-semibold text-espresso">
               SMS message
             </Label>

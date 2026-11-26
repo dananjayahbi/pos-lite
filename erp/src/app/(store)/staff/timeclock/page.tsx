@@ -816,7 +816,7 @@ export default function TimeclockPage() {
           </DialogHeader>
           {punchesSummary ? (
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                 <div className="rounded-lg border border-mist p-3">
                   <p className="text-xs uppercase tracking-wide text-sand-ink">Punches</p>
                   <p className="font-display text-xl text-espresso">{punchesSummary.count}</p>

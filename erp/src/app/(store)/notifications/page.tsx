@@ -247,7 +247,7 @@ export default function NotificationsPage() {
       </Card>
 
       {!isError && meta && meta.total > meta.limit && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-sand-ink">
             Page {meta.page} · {meta.total} total notifications
           </p>

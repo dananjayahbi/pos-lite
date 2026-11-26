@@ -291,7 +291,7 @@ export default function CommissionReportsClient() {
 
   return (
     <div className="space-y-6 p-6 md:p-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-display font-bold text-espresso">Commission Reports</h1>
           <p className="mt-1 text-sm text-sand-ink">Track unpaid balances, record proof of payout, and revisit payout receipts without leaving the commissions workflow.</p>

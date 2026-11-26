@@ -243,7 +243,7 @@ export function VariantSelectionModal({
 
             {/* SKU & Stock info */}
             {displayVariant && (
-              <div className="flex items-center justify-between text-[11px] mt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mt-1">
                 <span className="font-mono text-terracotta/60">SKU: {displayVariant.sku}</span>
                 <StockLabel stockQuantity={displayVariant.stockQuantity} />
               </div>

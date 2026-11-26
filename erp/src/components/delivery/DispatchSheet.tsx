@@ -180,7 +180,7 @@ export function DispatchSheet({ delivery, open, onClose }: DispatchSheetProps) {
         {delivery && (
           <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
             {/* ARGUS #278: show the collection context before dispatch. */}
-            <div className="grid grid-cols-2 gap-3 rounded-lg border border-mist/60 bg-linen/40 px-3 py-2.5 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-mist/60 bg-linen/40 px-3 py-2.5 text-sm">
               <div>
                 <p className="text-xs text-espresso/50">COD to collect</p>
                 <p className="font-medium text-espresso">
@@ -260,7 +260,7 @@ export function DispatchSheet({ delivery, open, onClose }: DispatchSheetProps) {
 
             {/* ARGUS #283: explicit packaging selection for this parcel. */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label>Packaging for this parcel</Label>
                 <span className="text-espresso/50 text-xs">
                   {selectionTotals.selectedCount} selected, {selectionTotals.unitsPerParcel} unit

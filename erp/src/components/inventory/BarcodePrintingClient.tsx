@@ -609,7 +609,7 @@ export function BarcodePrintingClient() {
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-sand/40 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 gap-2 border-t border-sand/40 px-3 py-2">
               <span
                 data-testid="barcode-products-range"
                 className="font-body text-xs text-mist-ink"
@@ -811,7 +811,7 @@ export function BarcodePrintingClient() {
               {copyNotice ?? ''}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-sand/40 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 gap-3 border-t border-sand/40 px-3 py-2.5">
               {isA4 ? (
                 <label
                   htmlFor="fill-last-sheet"
@@ -846,7 +846,7 @@ export function BarcodePrintingClient() {
 
         {/* ── Right: template preview ─────────────────────────────────────── */}
         <section className="rounded-lg border border-sand/40 bg-linen/40">
-          <div className="flex items-center justify-between border-b border-sand/40 px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand/40 px-4 py-2.5">
             <span className="font-body text-sm font-medium text-espresso">
               {template.name} preview
             </span>
@@ -878,7 +878,7 @@ export function BarcodePrintingClient() {
                 <div className="flex flex-col items-center gap-6">
                   {sheetPages.map((labels, index) => (
                     <div key={`preview-${index}`} className="w-full max-w-[560px]">
-                      <div className="mb-1.5 flex items-center justify-between font-body text-xs text-mist-ink">
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 font-body text-xs text-mist-ink">
                         <span>Page {index + 1}</span>
                         <span>
                           {labels.length} label{labels.length === 1 ? '' : 's'}

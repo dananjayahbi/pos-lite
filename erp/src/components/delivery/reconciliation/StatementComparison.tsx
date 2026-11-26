@@ -635,7 +635,7 @@ function ComparisonRowCard({
         </span>
       </div>
 
-      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
+      <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
         <ComparisonField label="System COD" value={money(row.system?.cod ?? null)} />
         <ComparisonField label="Statement COD" value={money(row.statement?.cod ?? null)} />
         <ComparisonField

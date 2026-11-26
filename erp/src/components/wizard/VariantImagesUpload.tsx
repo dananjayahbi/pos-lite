@@ -215,7 +215,7 @@ export function VariantImagesUpload({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 gap-2">
         <p className="text-xs text-mist-ink font-body">
           {pendingState.pending.length} / {maxImages} images · first image is
           the primary

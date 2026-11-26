@@ -220,7 +220,7 @@ export function ProductPicker({ selectedIds, onChange, max = 7 }: ProductPickerP
   return (
     <div ref={containerRef} className="relative">
       {/* Label + count */}
-      <div className="flex items-center justify-between mb-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
         <span className="text-xs text-sand-ink">Select Products</span>
         <span className="text-xs text-sand-ink">
           {selectedIds.length} / {max} selected

@@ -162,9 +162,9 @@ export function PackagingItemFormDialog({
         </DialogHeader>
 
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 gap-2">
                 <Label>Category</Label>
                 <Button
                   type="button"
@@ -250,7 +250,7 @@ export function PackagingItemFormDialog({
 
           {/* `items-end` keeps the three inputs on one baseline when a long
               unit suffix wraps one of the labels onto a second line. */}
-          <div className="grid grid-cols-3 items-end gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-4">
             <div className="space-y-1.5">
               <Label htmlFor={isEdit ? undefined : 'pkg-qty'}>
                 On Hand{suffix ? ` (${suffix})` : ''}

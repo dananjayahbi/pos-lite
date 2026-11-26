@@ -163,7 +163,7 @@ export function ColumnMappingTable({
       </div>
 
       {/* Validation bar */}
-      <div className="flex items-center justify-between rounded-lg border border-sand bg-pearl px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sand bg-pearl px-4 py-3">
         <p className="font-body text-sm">
           <span className="text-green-700">
             {mappedRequiredCount} required field{mappedRequiredCount !== 1 ? 's' : ''} mapped

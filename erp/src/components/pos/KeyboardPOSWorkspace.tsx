@@ -264,7 +264,7 @@ export function KeyboardPOSWorkspace({ shiftId, lankaQr }: KeyboardPOSWorkspaceP
         className="flex min-h-0 min-w-0 flex-1 flex-col bg-linen"
       >
         <div className="shrink-0 border-b border-mist/60 px-4 py-3 xl:px-6">
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-espresso text-pearl shadow-sm">
                 <Keyboard className="h-4 w-4" aria-hidden="true" />

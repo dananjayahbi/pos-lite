@@ -519,7 +519,7 @@ export default function StaffShiftsPage() {
       </ErrorBoundary>
 
       {meta.totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-sand-ink">
             Page {meta.page} of {meta.totalPages} · {meta.total} shifts
           </p>

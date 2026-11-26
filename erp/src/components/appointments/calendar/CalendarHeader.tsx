@@ -33,7 +33,7 @@ export function CalendarHeader({
   currentDate, calendarView, onPrevious, onNext, onToday, onViewChange, onNewClick,
 }: CalendarHeaderProps) {
   return (
-    <div className="flex items-center justify-between gap-4 flex-wrap">
+    <div className="flex flex-wrap items-center justify-between gap-2 gap-4 flex-wrap">
       <div className="flex items-center gap-2">
         <Button variant="outline" size="icon" onClick={onPrevious} aria-label="Previous period">
           <ChevronLeft className="h-4 w-4" />

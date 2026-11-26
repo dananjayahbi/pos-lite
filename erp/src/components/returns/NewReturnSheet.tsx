@@ -453,19 +453,19 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
                 </p>
               ) : (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm text-espresso">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-espresso">
                     <span>Goods (after discounts)</span>
                     <span className="font-mono">
                       {formatRupee(Number(refundPreview.goodsSubtotal))}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-sm text-espresso">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-espresso">
                     <span>Tax refunded</span>
                     <span className="font-mono">
                       {formatRupee(Number(refundPreview.taxTotal))}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-t border-mist/50 pt-1.5 text-sm font-semibold text-espresso">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mist/50 pt-1.5 text-sm font-semibold text-espresso">
                     <span>Total refund</span>
                     <span className="font-mono text-base">
                       {formatRupee(Number(refundPreview.totalRefund))}
@@ -485,7 +485,7 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
               {/* Refund method */}
               <div>
                 <Label className="mb-2 block text-xs font-semibold text-espresso">Refund Method</Label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {(['CASH', 'CARD_REVERSAL', 'STORE_CREDIT', 'EXCHANGE'] as const).map((m) => {
                     const unavailableReason =
                       m === 'STORE_CREDIT' && !storeCreditAvailable

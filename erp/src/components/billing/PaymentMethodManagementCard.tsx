@@ -23,7 +23,7 @@ export default function PaymentMethodManagementCard({
   return (
     <Card className="border-mist">
       <CardHeader>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 gap-3">
           <div>
             <CardTitle className="text-espresso">Payment Method Management</CardTitle>
             <CardDescription>

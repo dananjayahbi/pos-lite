@@ -513,7 +513,7 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
 
               {selectedProduct ? (
                 <div
-                  className={`flex items-center justify-between rounded-md border px-3 py-2 ${
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 ${
                     isLocked
                       ? 'border-sand/60 bg-sand/20'
                       : 'border-sand/40 bg-linen/50'

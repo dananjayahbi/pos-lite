@@ -219,7 +219,7 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
 
   return (
     <div className="space-y-6 p-6 md:p-8">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-semibold text-espresso">Purchase Orders</h1>
           <p className="mt-1 text-sm text-sand-ink">
@@ -458,7 +458,7 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
       </div>
 
       {totalPages > 1 ? (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-mist-ink">
             Page {page} of {totalPages}
           </p>

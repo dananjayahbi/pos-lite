@@ -151,7 +151,7 @@ export default function RecoveryPerformanceClient() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:grid-cols-5">
         <StatCard label="Staff With Recovery" value={String(data.staff.length)} />
         <StatCard label="Failed Orders Assigned" value={String(t.totalAssignedFailed)} />
         <StatCard label="Total Attempts" value={String(t.totalAttempts)} />

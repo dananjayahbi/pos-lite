@@ -228,7 +228,7 @@ export function InventoryListClient({ initialCount, permissions }: InventoryList
 
       {/* Pagination */}
       {displayCount > limit && (
-        <div className="flex items-center justify-between border-t border-sand/20 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sand/20 pt-4">
           <p className="font-body text-sm text-mist-ink">
             Showing {showFrom}–{showTo} of {displayCount} results
           </p>

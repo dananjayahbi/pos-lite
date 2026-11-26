@@ -70,7 +70,7 @@ export function CustomerPicker({
       </Label>
 
       {value ? (
-        <div className="border-mist bg-linen/40 flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+        <div className="border-mist bg-linen/40 flex flex-wrap items-center justify-between gap-2 gap-2 rounded-lg border px-3 py-2">
           <div className="min-w-0">
             <p className="text-espresso truncate text-sm font-medium">{value.name}</p>
             <p className="text-sand-ink font-mono text-xs">{value.phone}</p>

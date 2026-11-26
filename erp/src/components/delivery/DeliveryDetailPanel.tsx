@@ -72,7 +72,7 @@ function OrderInfoCard({ delivery }: { delivery: DeliveryDetail }) {
         </div>
         <dl className="space-y-2">
           {rows.map((row) => (
-            <div key={row.label} className="flex items-center justify-between">
+            <div key={row.label} className="flex flex-wrap items-center justify-between gap-2">
               <dt className="text-sm text-espresso/50">{row.label}</dt>
               <dd className="text-sm font-medium text-espresso">{row.value}</dd>
             </div>
@@ -164,7 +164,7 @@ function ShipmentStatusCard({
         <CardTitle className="text-espresso">Shipment</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <p className="text-xs text-espresso/50">Shipment status</p>
             <div className="mt-1">
@@ -189,7 +189,7 @@ function ShipmentStatusCard({
           </p>
         )}
 
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs text-espresso/50">Waybill</p>
             <p className="text-sm font-medium text-espresso">{waybill ?? '-'}</p>

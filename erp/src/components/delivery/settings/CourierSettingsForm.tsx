@@ -230,7 +230,7 @@ export function CourierSettingsForm() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-mist p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 gap-4 rounded-lg border border-mist p-4">
             <div>
               <Label htmlFor="courier-active">Account active</Label>
               <p className="text-sm text-sand-ink">Enable live dispatch against this courier account.</p>

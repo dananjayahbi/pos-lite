@@ -236,7 +236,7 @@ function CustomerPricingRuleForm({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="cp-starts">Valid from</Label>
           <Input
@@ -261,7 +261,7 @@ function CustomerPricingRuleForm({
         window is valid.
       </p>
 
-      <div className="flex items-center justify-between rounded-lg border border-mist/40 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-mist/40 px-3 py-2">
         <div>
           <Label htmlFor="cp-active" className="text-sm text-espresso">Active</Label>
           <p className="text-xs text-mist-ink">Inactive rules never apply to a cart.</p>

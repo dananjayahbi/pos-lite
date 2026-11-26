@@ -91,7 +91,7 @@ export function BatchListClient() {
         </Select>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:grid-cols-4">
         <SummaryCard title="Total batches" value={meta?.totalBatches ?? 0} />
         <SummaryCard title="Healthy" value={meta?.healthyCount ?? 0} variant="ok" />
         <SummaryCard title="Expiring soon" value={meta?.expiringSoonCount ?? 0} variant="warn" />

@@ -106,7 +106,7 @@ export function FormPickerModal({
         </div>
 
         <div className="flex-1 overflow-y-auto pr-1 -mr-1">
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 py-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 sm:grid-cols-3 gap-2 py-2">
             {filtered.map((f) => {
               const Icon = f.icon;
               const isSelected = selected.has(f.value);
@@ -132,7 +132,7 @@ export function FormPickerModal({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-mist pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 gap-2 border-t border-mist pt-3">
           <span className="text-xs text-mist-ink">
             {selected.size > 0 ? `${selected.size} selected` : 'Pick one or more'}
           </span>

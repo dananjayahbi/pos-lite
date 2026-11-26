@@ -79,7 +79,7 @@ function SectionHeader({
   const isExpanded = expandedSections[sectionKey] ?? true;
   return (
     <div
-      className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-cream/30"
+      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 cursor-pointer hover:bg-cream/30"
       onClick={() => onToggle(sectionKey)}
     >
       <div>
@@ -337,7 +337,7 @@ export function LandingPageTab({ config, onChange }: LandingPageTabProps) {
                   key={index}
                   className="border border-mist rounded-lg bg-white p-4 space-y-3"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-espresso">
                       Slide {index + 1}
                     </span>
@@ -1019,7 +1019,7 @@ export function LandingPageTab({ config, onChange }: LandingPageTabProps) {
                   key={index}
                   className="border border-mist rounded-lg bg-white p-4 space-y-3"
                 >
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-espresso">
                       Testimonial {index + 1}
                     </span>

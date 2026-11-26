@@ -48,7 +48,7 @@ export function CalendarView({ onAppointmentClick, onSlotClick, onNewClick }: Ca
   if (!mounted) {
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div className="flex flex-wrap items-center justify-between gap-2 gap-4 flex-wrap">
           <div className="flex items-center gap-2">
             <div className="h-9 w-9 rounded-md border border-espresso/10" />
             <div className="h-6 w-[200px] rounded bg-espresso/10 animate-pulse" />

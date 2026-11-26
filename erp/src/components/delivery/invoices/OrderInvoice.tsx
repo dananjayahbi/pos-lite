@@ -138,7 +138,7 @@ export function OrderInvoice({ data }: { data: OrderInvoiceData }) {
       </header>
 
       {/* Billing / shipping info */}
-      <div className="mt-5 grid grid-cols-2 gap-4">
+      <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="rounded border px-3 py-2" style={{ borderColor: data.borderColor }}>
           <p className="text-[10px] uppercase tracking-wider text-espresso/60">Bill To</p>
           <p className="text-base font-bold">{customerName}</p>
@@ -239,7 +239,7 @@ export function OrderInvoice({ data }: { data: OrderInvoiceData }) {
           )}
           <div
             className={cn(
-              'flex items-center justify-between border-t-2 pt-2 text-base font-bold',
+              'flex flex-wrap items-center justify-between gap-2 border-t-2 pt-2 text-base font-bold',
             )}
             style={{ borderColor: data.borderColor }}
           >

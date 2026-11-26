@@ -446,7 +446,7 @@ export function CartPanel({
   return (
     <div className="flex flex-col h-full bg-pearl">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 h-[52px] shrink-0 border-b border-mist/50">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 h-[52px] shrink-0 border-b border-mist/50">
         <div className="flex items-center gap-2">
           <h2 className="font-display text-base text-espresso">
             {showLineItems ? 'Cart' : 'Current sale'}
@@ -513,7 +513,7 @@ export function CartPanel({
           </div>
         ) : (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="font-body text-sm text-espresso font-medium">{linkedCustomerName}</p>
                 {linkedCustomerCreditBalance && new Decimal(linkedCustomerCreditBalance).greaterThan(0) && (
@@ -527,7 +527,7 @@ export function CartPanel({
               </button>
             </div>
             {linkedCustomerCreditBalance && new Decimal(linkedCustomerCreditBalance).greaterThan(0) && hasItems && (
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="font-body text-xs text-espresso">Use Store Credit</span>
                   <span className="font-body text-[10px] text-mist-ink ml-1">
@@ -572,7 +572,7 @@ export function CartPanel({
           discountSummary={discountSummary}
         >
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 gap-2">
               <span className="inline-flex items-center gap-1 font-body text-[11px] font-medium uppercase tracking-wide text-mist-ink">
                 <Tag className="h-3 w-3" aria-hidden="true" />
                 Promo code
@@ -703,7 +703,7 @@ export function CartPanel({
             {hasItems && !totalsReady && (
               <div
                 role="status"
-                className="flex items-center justify-between gap-2 rounded-md bg-linen px-3 py-2 font-body text-xs text-espresso/70"
+                className="flex flex-wrap items-center justify-between gap-2 gap-2 rounded-md bg-linen px-3 py-2 font-body text-xs text-espresso/70"
               >
                 <span>
                   {taxRatesError

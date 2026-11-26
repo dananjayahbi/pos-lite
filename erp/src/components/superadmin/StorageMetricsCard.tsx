@@ -37,7 +37,7 @@ export default function StorageMetricsCard({ metrics }: Props) {
               </div>
             </div>
 
-            <div className="flex items-center justify-between rounded-md border border-espresso/10 bg-linen/50 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-espresso/10 bg-linen/50 px-3 py-2">
               <span className="text-espresso/60">Bucket</span>
               <span className="font-mono text-espresso">{bucket}</span>
             </div>

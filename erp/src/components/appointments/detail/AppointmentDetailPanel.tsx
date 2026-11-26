@@ -78,7 +78,7 @@ export function AppointmentDetailPanel({ appointmentId, open, onClose }: Appoint
 
         {appointment && view && (
           <div className="mt-6 space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg font-semibold text-espresso">{appointment.title}</h2>
               <StatusBadge status={displayStatus ?? appointment.status} />
             </div>
@@ -94,7 +94,7 @@ export function AppointmentDetailPanel({ appointmentId, open, onClose }: Appoint
             <AppointmentStatusTimeline status={appointment.status} />
 
             <div className="space-y-3 text-sm">
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <span className="text-espresso/50">Date</span>
                   <p className="text-espresso font-medium">

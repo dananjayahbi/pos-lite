@@ -379,7 +379,7 @@ export default function CustomersPage() {
 
       {/* Pagination */}
       {listState === 'ready' && result && result.totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-sand-ink">
             Page {result.page} of {result.totalPages} · {result.total} customer{result.total !== 1 ? 's' : ''}
           </p>

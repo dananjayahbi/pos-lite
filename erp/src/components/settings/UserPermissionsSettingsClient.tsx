@@ -661,7 +661,7 @@ export default function UserPermissionsSettingsClient({
                 </Select>
               </div>
 
-              <div className="flex items-center justify-between rounded-md border border-mist bg-white px-3 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-mist bg-white px-3 py-3">
                 <div>
                   <p className="text-sm font-medium text-espresso">Active account</p>
                   <p className="text-xs text-sand-ink">Inactive users cannot operate the store.</p>

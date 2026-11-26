@@ -170,7 +170,7 @@ export function ReturnItemSelectionStep({
           {previewLines.map((pl) => (
             <div
               key={pl.name}
-              className="flex items-center justify-between font-body text-sm text-espresso"
+              className="flex flex-wrap items-center justify-between gap-2 font-body text-sm text-espresso"
             >
               <span>
                 {pl.name} ×{pl.qty}
@@ -180,7 +180,7 @@ export function ReturnItemSelectionStep({
               </span>
             </div>
           ))}
-          <div className="border-t border-mist/30 pt-2 flex items-center justify-between">
+          <div className="border-t border-mist/30 pt-2 flex flex-wrap items-center justify-between gap-2">
             <span className="font-body text-xs text-mist-ink uppercase tracking-wide">
               Estimated Refund Total
             </span>

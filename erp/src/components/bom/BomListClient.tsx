@@ -142,7 +142,7 @@ export function BomListClient({ permissions }: BomListClientProps) {
       )}
 
       {viewState === 'data' && totalPages > 1 && (
-        <div className="flex items-center justify-between text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p className="font-body text-mist-ink">
             Page {meta?.page ?? page} of {totalPages} ({meta?.total ?? items.length} recipes)
           </p>

@@ -295,7 +295,7 @@ function SummaryStrip({
           key={card.label}
           className="rounded-xl border border-mist/70 bg-white p-4 shadow-sm"
         >
-          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-mist-ink">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-mist-ink">
             <span>{card.label}</span>
             <span className="text-sand-ink" aria-hidden>
               {card.icon}

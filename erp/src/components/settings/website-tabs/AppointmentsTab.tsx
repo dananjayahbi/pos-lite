@@ -152,7 +152,7 @@ export function AppointmentsTab({ config, onChange, tenantSlug = '' }: Appointme
 
       {/* Enable / disable */}
       <div>
-        <div className="flex items-center justify-between rounded-lg border border-mist bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-mist bg-white p-4">
           <div>
             <p className="text-sm font-medium text-espresso">Show booking page</p>
             <p className="text-xs text-sand-ink mt-0.5">

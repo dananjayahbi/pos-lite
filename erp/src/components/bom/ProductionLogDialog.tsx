@@ -104,7 +104,7 @@ export function ProductionLogDialog({ bomId, onClose }: ProductionLogDialogProps
           {bomError ? (
             <div
               role="alert"
-              className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 p-3"
+              className="flex flex-wrap items-center justify-between gap-2 gap-2 rounded-lg border border-red-200 bg-red-50 p-3"
             >
               <div>
                 <p className="font-body text-sm font-medium text-red-800">
@@ -177,7 +177,7 @@ export function ProductionLogDialog({ bomId, onClose }: ProductionLogDialogProps
                 {plan.consumption.map((line) => (
                   <li
                     key={line.rawMaterialId}
-                    className="flex items-center justify-between text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 text-sm"
                   >
                     <span className="text-espresso">{line.rawMaterialName}</span>
                     <span

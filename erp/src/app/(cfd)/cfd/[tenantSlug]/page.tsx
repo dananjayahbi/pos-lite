@@ -76,7 +76,7 @@ function ActiveView({ cart }: { cart: CartState }) {
           {cart.items.map((item) => (
             <li
               key={item.id}
-              className="flex items-center justify-between border-b border-mist pb-3"
+              className="flex flex-wrap items-center justify-between gap-2 border-b border-mist pb-3"
             >
               <div className="flex items-center gap-4">
                 <span className="font-mono text-lg text-sand-ink">×{item.quantity}</span>
