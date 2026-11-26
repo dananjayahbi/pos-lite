@@ -269,7 +269,7 @@ export function LowStockList({ permissions }: LowStockListProps) {
               </TableHeader>
               <TableBody>
                 {variants.map((v) => {
-                  const isOutOfStock = v.stock_quantity === 0;
+                  const isOutOfStock = Number(v.stock_quantity) === 0;
                   // ARGUS #214: the list/shortfall predicate used the override;
                   // show that same effective threshold here.
                   const effectiveThreshold =

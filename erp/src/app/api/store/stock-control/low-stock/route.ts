@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
                 AND p."deletedAt" IS NULL
                 AND p."isArchived" = false
                 AND pv."lowStockThreshold" > 0
-                AND pv."stockQuantity" <= ${threshold}
+                AND pv."stockQuantity" <= ${threshold}::int
             `
           : await prisma.$queryRaw<[{ count: bigint }]>`
               SELECT COUNT(*) as count FROM product_variants pv
@@ -103,7 +103,7 @@ export async function GET(request: NextRequest) {
             AND p."deletedAt" IS NULL
             AND p."isArchived" = false
             AND pv."lowStockThreshold" > 0
-            AND pv."stockQuantity" <= ${threshold}
+            AND pv."stockQuantity" <= ${threshold}::int
         `
       : await prisma.$queryRaw<[{ count: bigint }]>`
           SELECT COUNT(*) as count FROM product_variants pv
@@ -126,10 +126,10 @@ export async function GET(request: NextRequest) {
       ? await prisma.$queryRaw<LowStockRow[]>`
           SELECT pv.id, pv.sku, pv.form, pv."packSize" as pack_size,
             pv."stockQuantity" as stock_quantity, pv."lowStockThreshold" as low_stock_threshold,
-            ${threshold} as effective_threshold,
+            ${threshold}::int as effective_threshold,
             pv."retailPrice"::text as retail_price,
             p.name as product_name, c.name as category_name,
-            (${threshold} - pv."stockQuantity") as shortfall
+            (${threshold}::int - pv."stockQuantity") as shortfall
           FROM product_variants pv
           JOIN products p ON pv."productId" = p.id
           JOIN categories c ON p."categoryId" = c.id
@@ -138,7 +138,7 @@ export async function GET(request: NextRequest) {
             AND p."deletedAt" IS NULL
             AND p."isArchived" = false
             AND pv."lowStockThreshold" > 0
-            AND pv."stockQuantity" <= ${threshold}
+            AND pv."stockQuantity" <= ${threshold}::int
           ORDER BY shortfall DESC
           LIMIT ${queryLimit} OFFSET ${queryOffset}
         `
