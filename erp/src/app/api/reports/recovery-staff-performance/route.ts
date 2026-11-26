@@ -53,6 +53,12 @@ export async function GET(request: NextRequest) {
       return errorJson('BAD_REQUEST', 'Invalid date parameters', 400);
     }
 
+    // ARGUS #1271: a reversed/rolled-over range is invalid input, not a
+    // valid-looking empty report.
+    if (from.getTime() > to.getTime()) {
+      return errorJson('VALIDATION_ERROR', 'From must be on or before To', 400);
+    }
+
     const data = await getRecoveryStaffPerformance(tenantId, from, to);
     return NextResponse.json({ success: true, data });
   } catch (error) {
