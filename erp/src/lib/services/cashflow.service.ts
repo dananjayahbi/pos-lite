@@ -1,6 +1,5 @@
 import { prisma } from '@/lib/prisma';
 import Decimal from 'decimal.js';
-import { formatRupee } from '@/lib/format';
 import {
   buildIncomeStatementBridge,
   classifySaleRefundEntries,
@@ -11,12 +10,13 @@ import {
   splitCashSales,
   summarizeAccountLedger,
   summarizeShiftCashMovements,
+  type CashBridgeLineInput,
+  type CashPositionInsight,
   type IncomeStatementBridge,
   type LedgerBreakdownLine,
   type PaymentMethodReconciliation,
   type SaleRefundLedgerEntry,
   type ShiftCashSummary,
-  type CashPositionInsight,
 } from '@/lib/services/cashflow.core';
 
 export interface PaymentAccountActivityRow {
@@ -326,35 +326,37 @@ export async function getCashFlowStatement(
   // a single "sale refund" bridge line labelled a mostly-void population as
   // refunds. Expand it with the same classification the breakdown uses; the
   // totals are unchanged, only the populations are separated.
-  const cashBridgeRows = ledgerBySource.flatMap((row) => {
-    if (String(row.source) !== 'SALE_REFUND') {
+  const cashBridgeRows: CashBridgeLineInput[] = ledgerBySource.flatMap(
+    (row): CashBridgeLineInput[] => {
+      if (String(row.source) !== 'SALE_REFUND') {
+        return [
+          {
+            source: String(row.source),
+            debit: row._sum.debit?.toString() ?? '0',
+            credit: row._sum.credit?.toString() ?? '0',
+          },
+        ];
+      }
       return [
+        { source: 'SALE_REFUND_RETURN', debit: '0', credit: allRefundSplit.returnCredit },
         {
-          source: String(row.source),
-          debit: row._sum.debit?.toString() ?? '0',
-          credit: row._sum.credit?.toString() ?? '0',
+          source: 'SALE_REFUND_CANCELLATION',
+          debit: allRefundSplit.returnDebit,
+          credit: '0',
         },
-      ];
-    }
-    return [
-      { source: 'SALE_REFUND_RETURN', debit: '0', credit: allRefundSplit.returnCredit },
-      {
-        source: 'SALE_REFUND_CANCELLATION',
-        debit: allRefundSplit.returnDebit,
-        credit: '0',
-      },
-      {
-        source: 'SALE_REFUND_VOID',
-        debit: allRefundSplit.voidDebit,
-        credit: allRefundSplit.voidCredit,
-      },
-      {
-        source: 'SALE_REFUND_UNMATCHED',
-        debit: allRefundSplit.unmatchedDebit,
-        credit: allRefundSplit.unmatchedCredit,
-      },
-    ].filter((line) => Number(line.debit) !== 0 || Number(line.credit) !== 0);
-  });
+        {
+          source: 'SALE_REFUND_VOID',
+          debit: allRefundSplit.voidDebit,
+          credit: allRefundSplit.voidCredit,
+        },
+        {
+          source: 'SALE_REFUND_UNMATCHED',
+          debit: allRefundSplit.unmatchedDebit,
+          credit: allRefundSplit.unmatchedCredit,
+        },
+      ].filter((line) => Number(line.debit) !== 0 || Number(line.credit) !== 0);
+    },
+  );
   const reconciliation = reconcileCash(openingCashDecimal, cashBridgeRows);
   const netCashFlow = new Decimal(reconciliation.netMovement);
   const closingCash = new Decimal(reconciliation.closingCash);

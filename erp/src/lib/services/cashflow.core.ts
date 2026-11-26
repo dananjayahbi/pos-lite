@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { formatRupee } from '@/lib/format';
 
 type Decimalish = number | string | { toString(): string };
 
