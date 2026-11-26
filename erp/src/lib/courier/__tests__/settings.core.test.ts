@@ -115,7 +115,7 @@ describe('validateCourierActivation', () => {
     ).toEqual([]);
   });
 
-  it('requires credentials, origin district, city and pickup when activating', () => {
+  it('requires credentials and pickup, not numeric origins, when activating', () => {
     const issues = validateCourierActivation({
       isActive: true,
       email: '',
@@ -125,12 +125,17 @@ describe('validateCourierActivation', () => {
       originCityId: null,
       pickupAddress: '  ',
     });
-    expect(issues.map((issue) => issue.field)).toEqual([
-      'password',
-      'originDistrictId',
-      'originCityId',
-      'pickupAddress',
-    ]);
+    expect(issues.map((issue) => issue.field)).toEqual(['password', 'pickupAddress']);
+  });
+
+  it('accepts an active account without origin ids (ARGUS #1198)', () => {
+    expect(
+      validateCourierActivation({
+        ...complete,
+        originDistrictId: null,
+        originCityId: null,
+      }),
+    ).toEqual([]);
   });
 });
 

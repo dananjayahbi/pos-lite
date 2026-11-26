@@ -137,8 +137,13 @@ export function resolveCourierSettingsUpdate(
 }
 
 /**
- * A courier account may only be activated with credentials AND an origin
- * (district, city, pickup address). Saving an inactive draft stays permissive.
+ * A courier account may only be activated with credentials and a pickup
+ * address. Saving an inactive draft stays permissive.
+ *
+ * ARGUS #1198: origin district/city are optional. They are stored for the
+ * courier integration but the settings page cannot reliably supply numeric
+ * courier ids, and requiring them blocked every save of the live account with
+ * a field that could never be filled.
  */
 export function validateCourierActivation(
   input: CourierActivationInput,
@@ -152,12 +157,6 @@ export function validateCourierActivation(
       field: 'password',
       message: 'An API key or an email + password is required to activate the account',
     });
-  }
-  if (!input.originDistrictId) {
-    issues.push({ field: 'originDistrictId', message: 'Origin district is required' });
-  }
-  if (!input.originCityId) {
-    issues.push({ field: 'originCityId', message: 'Origin city is required' });
   }
   if (!input.pickupAddress || input.pickupAddress.trim() === '') {
     issues.push({ field: 'pickupAddress', message: 'Pickup address is required' });

@@ -296,24 +296,24 @@ export function CourierSettingsForm() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="courier-district">Origin district ID</Label>
+              <Label htmlFor="courier-district">Origin district ID (optional)</Label>
               <Input
                 id="courier-district"
                 type="number"
                 value={originDistrictId}
                 onChange={(e) => setOriginDistrictId(e.target.value)}
-                placeholder="e.g. 1"
+                placeholder="Courier district id"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="courier-city">Origin city ID</Label>
+              <Label htmlFor="courier-city">Origin city ID (optional)</Label>
               <Input
                 id="courier-city"
                 type="number"
                 value={originCityId}
                 onChange={(e) => setOriginCityId(e.target.value)}
-                placeholder="e.g. 1"
+                placeholder="Courier city id"
               />
             </div>
 
@@ -326,6 +326,11 @@ export function CourierSettingsForm() {
                 placeholder="Your pickup / origin address"
               />
             </div>
+
+            <p className="text-xs text-sand-ink sm:col-span-2">
+              Origin district/city ids are optional and never block saving. Leave them blank unless
+              your Trans Express account specifically requires them.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 border-t border-mist pt-4">
