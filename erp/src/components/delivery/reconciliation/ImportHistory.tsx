@@ -145,7 +145,7 @@ export function ImportHistory({ imports }: { imports: StatementImportHistoryItem
                         </span>
                       ) : null}
                       {' · '}
-                      {item.rowCount} rows, {item.matchedCount} matched,{' '}
+                      {item.rowCount} row{item.rowCount === 1 ? '' : 's'}, {item.matchedCount} matched,{' '}
                       {item.discrepancyCount} discrepanc
                       {item.discrepancyCount === 1 ? 'y' : 'ies'}, {item.unmatchedCount} unmatched
                     </p>
