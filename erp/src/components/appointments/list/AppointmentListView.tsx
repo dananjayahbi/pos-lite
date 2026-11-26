@@ -93,7 +93,7 @@ export function AppointmentListView({ onAppointmentClick, onNewClick }: Appointm
     limit: 20,
   };
 
-  const { data, isLoading } = useAppointments(filters);
+  const { data, isLoading, isError, error, refetch } = useAppointments(filters);
   const appointments = ((data?.appointments ?? []) as AppointmentListRow[])
     .slice()
     .sort((a, b) =>
@@ -123,7 +123,27 @@ export function AppointmentListView({ onAppointmentClick, onNewClick }: Appointm
 
       {isLoading && <div className="py-8 text-center text-espresso/40">Loading...</div>}
 
-      {!isLoading && appointments.length === 0 && (
+      {/* ARGUS #1142: a failed fetch must never look like an empty book. */}
+      {!isLoading && isError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center">
+          <p className="font-medium text-red-800">Appointments could not be loaded</p>
+          <p className="mt-1 text-sm text-red-700">
+            {error instanceof Error ? error.message : 'Please try again.'}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3"
+            onClick={() => {
+              void refetch();
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {!isLoading && !isError && appointments.length === 0 && (
         <EmptyState
           icon={<CalendarDays className="h-12 w-12" />}
           title="No appointments found"
@@ -132,7 +152,7 @@ export function AppointmentListView({ onAppointmentClick, onNewClick }: Appointm
         />
       )}
 
-      {!isLoading && appointments.length > 0 && (
+      {!isLoading && !isError && appointments.length > 0 && (
         <>
           <div className="rounded-lg border border-espresso/10">
             <table className="w-full">

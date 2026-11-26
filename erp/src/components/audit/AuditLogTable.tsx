@@ -283,7 +283,7 @@ export default function AuditLogTable({ filters }: AuditLogTableProps) {
                   {auditChangeSummary(entry.before, entry.after)}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-sm text-sand-ink">
-                  {formatAuditDateTime(entry.createdAt)}
+                  {formatAuditDateTime(entry.createdAt, 'Asia/Colombo')}
                 </TableCell>
               </TableRow>
             ))}

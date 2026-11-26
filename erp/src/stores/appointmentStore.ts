@@ -24,7 +24,8 @@ interface AppointmentStore {
   /** Prefill for a NEW booking (e.g. Rebook from a NO_SHOW row). */
   formInitialData: Record<string, unknown> | null;
   openCreateForm: (initialData?: Record<string, unknown>) => void;
-  openEditForm: (id: string) => void;
+  /** ARGUS #1140: opens the same form in edit mode for an existing booking. */
+  openEditForm: (id: string, initialData?: Record<string, unknown>) => void;
   openDetail: (id: string) => void;
   closeForm: () => void;
   closeDetail: () => void;
@@ -65,11 +66,11 @@ export const useAppointmentStore = create<AppointmentStore>((set, get) => ({
       formInitialData: initialData ?? null,
       isDetailOpen: false,
     }),
-  openEditForm: (id) =>
+  openEditForm: (id, initialData) =>
     set({
       isFormOpen: true,
       editingAppointmentId: id,
-      formInitialData: null,
+      formInitialData: initialData ?? null,
       isDetailOpen: false,
     }),
   openDetail: (id) => set({ isDetailOpen: true, selectedAppointmentId: id, isFormOpen: false }),

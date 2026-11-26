@@ -23,6 +23,20 @@ export const UpdateAppointmentServiceSchema = AppointmentServiceSchema.partial()
 
 // ── Appointment ───────────────────────────────────────────────────────────────
 
+/**
+ * ARGUS #1141: the title is optional — a blank field must not fail validation
+ * silently. Empty/whitespace becomes `undefined`, and the service falls back to
+ * the service name (or the walk-in name) when creating.
+ */
+const OptionalAppointmentTitle = z
+  .string()
+  .max(200)
+  .optional()
+  .transform((value) => {
+    const trimmed = value?.trim() ?? '';
+    return trimmed === '' ? undefined : trimmed;
+  });
+
 export const CreateAppointmentSchema = z
   .object({
     customerId: z.string().optional().nullable(),
@@ -35,7 +49,7 @@ export const CreateAppointmentSchema = z
     durationMins: z.number().int().min(5),
     price: z.number().min(0).max(99999999.99),
     depositAmount: z.number().min(0).optional().nullable(),
-    title: z.string().min(1).max(200).optional(),
+    title: OptionalAppointmentTitle,
     description: z.string().max(1000).optional().nullable(),
     notes: z.string().max(1000).optional().nullable(),
     customerNotes: z.string().max(1000).optional().nullable(),
@@ -63,7 +77,7 @@ export const UpdateAppointmentSchema = z
     durationMins: z.number().int().min(5).optional(),
     price: z.number().min(0).max(99999999.99).optional(),
     depositAmount: z.number().min(0).optional().nullable(),
-    title: z.string().min(1).max(200).optional(),
+    title: OptionalAppointmentTitle,
     description: z.string().max(1000).optional().nullable(),
     notes: z.string().max(1000).optional().nullable(),
     customerNotes: z.string().max(1000).optional().nullable(),
