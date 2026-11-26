@@ -28,14 +28,20 @@ function roundTo2(value: number): number {
 }
 
 export function resolveLowStockShortfall(
-  stockQuantity: number,
-  threshold: number,
+  stockQuantity: number | string,
+  threshold: number | string,
 ): LowStockShortfall {
-  if (!Number.isFinite(stockQuantity) || !Number.isFinite(threshold)) {
+  // Raw SQL can hand back numeric/bigint columns as strings (or Prisma Decimal
+  // objects stringified by JSON), and `Number.isFinite('47')` is false - which
+  // used to paint every override row as "At threshold" (ARGUS #1170).
+  const stock = typeof stockQuantity === 'number' ? stockQuantity : Number(stockQuantity);
+  const limit = typeof threshold === 'number' ? threshold : Number(threshold);
+
+  if (!Number.isFinite(stock) || !Number.isFinite(limit)) {
     return { amount: 0, label: 'At threshold' };
   }
 
-  const gap = threshold - stockQuantity;
+  const gap = limit - stock;
   if (gap > 0) {
     const amount = roundTo2(gap);
     // A sub-0.01 gap is presentation noise; do not render "0 short".
@@ -47,6 +53,6 @@ export function resolveLowStockShortfall(
 
   return {
     amount: 0,
-    label: stockQuantity > threshold ? 'Above threshold' : 'At threshold',
+    label: stock > limit ? 'Above threshold' : 'At threshold',
   };
 }

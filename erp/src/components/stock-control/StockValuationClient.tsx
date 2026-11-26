@@ -20,7 +20,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useGetStockValuation } from '@/hooks/useGetStockValuation';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { formatRupee } from '@/lib/format';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 import { VALUATION_COST_BASIS_NOTE } from '@/lib/pricing/valuationBasis';
 import {
   buildValuationCsv,
@@ -32,7 +32,7 @@ type SortColumn = 'categoryName' | 'variantCount' | 'retailValue' | 'costValue' 
 type SortDirection = 'asc' | 'desc';
 
 function formatTimestamp(iso: string): string {
-  return formatStockMovementTimestamp(iso);
+  return formatStockMovementDisplayTimestamp(iso);
 }
 
 function marginColor(percent: number): string {

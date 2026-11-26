@@ -50,6 +50,7 @@ export async function GET(request: Request) {
     }
 
     const variant = await getVariantById(tenantId, variantId);
+    const canViewCost = hasPermission(session.user, PERMISSIONS.PRODUCT.viewCostPrice);
 
     return NextResponse.json({
       success: true,
@@ -62,7 +63,13 @@ export async function GET(request: Request) {
           packSize: variant.packSize,
           stockQuantity: variant.stockQuantity,
           lowStockThreshold: variant.lowStockThreshold,
-          costPrice: String(variant.costPrice),
+          ...(canViewCost
+            ? {
+                costPrice: String(variant.costPrice),
+                wholesalePrice:
+                  variant.wholesalePrice === null ? null : String(variant.wholesalePrice),
+              }
+            : {}),
           retailPrice: String(variant.retailPrice),
         },
         product: {

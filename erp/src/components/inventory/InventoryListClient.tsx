@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Plus, Upload } from 'lucide-react';
@@ -37,8 +37,12 @@ export function InventoryListClient({ initialCount, permissions }: InventoryList
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const selectedCount = useInventorySelectionStore((s) => s.selectedProductIds.size);
 
-  const page = Number(searchParams.get('page') ?? '1');
-  const limit = Number(searchParams.get('limit') ?? '25');
+  // ARGUS #1145: a malformed page/limit in the URL must not become NaN (an
+  // empty catalogue). Non-positive or non-integer values fall back to page 1.
+  const pageParam = Number(searchParams.get('page') ?? '1');
+  const limitParam = Number(searchParams.get('limit') ?? '25');
+  const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
+  const limit = Number.isInteger(limitParam) && limitParam > 0 ? limitParam : 25;
   const search = searchParams.get('search') ?? undefined;
   const categories = searchParams.get('categories') ?? undefined;
   const brands = searchParams.get('brands') ?? undefined;
@@ -56,11 +60,21 @@ export function InventoryListClient({ initialCount, permissions }: InventoryList
   // action instead of the live row's Archive/Delete actions.
   const isDeletedView = status === 'deleted';
 
-  const { data, isLoading } = useProducts(filters);
+  const { data, isLoading, isFetching, isError, error, refetch } = useProducts(filters);
 
   const displayCount = data?.meta?.total ?? initialCount;
-  const totalPages = data?.meta?.totalPages ?? Math.ceil(initialCount / limit);
+  const totalPages = Math.max(1, data?.meta?.totalPages ?? Math.ceil(initialCount / limit));
   const products = data?.data ?? [];
+
+  // ARGUS #1145: the API clamps an out-of-range page to the last real page, so
+  // mirror that in the URL instead of leaving the pager pointing at nothing.
+  const serverPage = data?.meta?.page;
+  useEffect(() => {
+    if (!serverPage || serverPage === page) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('page', String(serverPage));
+    router.replace(`/inventory?${params.toString()}`);
+  }, [serverPage, page, router, searchParams]);
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -175,16 +189,42 @@ export function InventoryListClient({ initialCount, permissions }: InventoryList
       <ActiveFilterChips />
 
       {/* Table */}
-      <InventoryTable
-        products={products}
-        isLoading={isLoading}
-        permissions={permissions}
-        hasActiveFilters={hasActiveFilters}
-        isDeletedView={isDeletedView}
-        onClearFilters={handleClearFilters}
-        onArchive={handleArchive}
-        onDelete={handleDelete}
-      />
+      {isError ? (
+        <div
+          role="alert"
+          data-testid="inventory-load-error"
+          className="rounded-lg border border-red-200 bg-red-50 p-6 text-sm text-red-700"
+        >
+          <p className="font-medium">Products could not be loaded.</p>
+          <p className="mt-1">
+            {error instanceof Error
+              ? error.message
+              : 'The catalogue request failed. This is not an empty store.'}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3 border-red-300 text-red-700"
+            onClick={() => {
+              void refetch();
+            }}
+            disabled={isFetching}
+          >
+            {isFetching ? 'Retrying…' : 'Retry'}
+          </Button>
+        </div>
+      ) : (
+        <InventoryTable
+          products={products}
+          isLoading={isLoading}
+          permissions={permissions}
+          hasActiveFilters={hasActiveFilters}
+          isDeletedView={isDeletedView}
+          onClearFilters={handleClearFilters}
+          onArchive={handleArchive}
+          onDelete={handleDelete}
+        />
+      )}
 
       {/* Pagination */}
       {displayCount > limit && (

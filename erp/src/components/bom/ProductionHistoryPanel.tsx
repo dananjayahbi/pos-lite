@@ -4,7 +4,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useProductionLogs } from '@/hooks/useBom';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 import {
   factoryFeedErrorMessage,
   resolveFactoryFeedState,
@@ -17,7 +17,7 @@ interface ProductionHistoryPanelProps {
 // ARGUS #255: the history used the browser's default toLocaleString (US-style
 // on many machines) while the rest of the ERP renders en-GB timestamps.
 function formatDate(value: string): string {
-  return formatStockMovementTimestamp(value);
+  return formatStockMovementDisplayTimestamp(value);
 }
 
 export function ProductionHistoryPanel({ compact = false }: ProductionHistoryPanelProps) {

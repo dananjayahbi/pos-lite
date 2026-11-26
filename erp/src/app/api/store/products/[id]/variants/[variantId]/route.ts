@@ -5,6 +5,7 @@ import { PERMISSIONS } from '@/lib/constants/permissions';
 import { updateProductVariant, softDeleteVariant } from '@/lib/services/product.service';
 import { UpdateVariantSchema } from '@/lib/validators/product.validators';
 import { revalidateTenantStorefront } from '@/lib/revalidate-website';
+import { toErrorResponse } from '@/lib/api/error-envelope';
 
 export async function PATCH(
   request: Request,
@@ -123,19 +124,6 @@ export async function DELETE(
       message: 'Variant has been soft-deleted.',
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : '';
-
-    if (message.includes('not found')) {
-      return NextResponse.json(
-        { success: false, error: { code: 'NOT_FOUND', message } },
-        { status: 404 },
-      );
-    }
-
-    console.error('DELETE /api/store/products/[id]/variants/[variantId] error:', error);
-    return NextResponse.json(
-      { success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: 'An unexpected error occurred' } },
-      { status: 500 },
-    );
+    return toErrorResponse(error, 'DELETE /api/store/products/[id]/variants/[variantId]');
   }
 }

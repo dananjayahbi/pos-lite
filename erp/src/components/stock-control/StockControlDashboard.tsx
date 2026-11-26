@@ -18,7 +18,7 @@ import { useRecentMovements } from '@/hooks/useRecentMovements';
 import { stockActorLabel } from '@/lib/stock/actor-label';
 import { formatRupee } from '@/lib/format';
 import { stockMovementReasonLabel } from '@/lib/constants/stock-movement';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 
 interface StockControlDashboardProps {
@@ -40,7 +40,7 @@ const REASON_BADGE_CLASS: Record<string, string> = {
 };
 
 function formatDateTime(dateStr: string): string {
-  return formatStockMovementTimestamp(dateStr);
+  return formatStockMovementDisplayTimestamp(dateStr);
 }
 
 export function StockControlDashboard({ permissions }: StockControlDashboardProps) {

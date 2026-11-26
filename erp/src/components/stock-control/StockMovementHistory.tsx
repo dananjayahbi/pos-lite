@@ -34,7 +34,7 @@ import { useGlobalStockMovements } from '@/hooks/useGlobalStockMovements';
 import { useStockActors } from '@/hooks/useStockActors';
 import { stockActorLabel } from '@/lib/stock/actor-label';
 import { resolveStockMovementSource } from '@/lib/stock/movement-source';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 import { movementDateRangeError } from '@/lib/stock/movement-date-range';
 import { formatVariantLabel, VARIANT_LABEL_SEPARATOR } from '@/lib/products/variant-label';
 import { staffDisplayName } from '@/lib/utils/staff-name';
@@ -609,7 +609,7 @@ function StockMovementHistoryInner() {
                     return (
                       <TableRow key={m.id}>
                         <TableCell className="whitespace-nowrap text-sm">
-                          {formatStockMovementTimestamp(m.createdAt)}
+                          {formatStockMovementDisplayTimestamp(m.createdAt)}
                         </TableCell>
                         <TableCell>
                           <Link

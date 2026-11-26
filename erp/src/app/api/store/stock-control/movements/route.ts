@@ -12,8 +12,9 @@ import { neutralizeCsvFormula, toCsvLines } from '@/lib/export';
 import { stockMovementReasonLabel } from '@/lib/constants/stock-movement';
 import { resolveStockMovementSource } from '@/lib/stock/movement-source';
 import {
-  formatStockMovementTimestamp,
+  formatStockMovementDisplayTimestamp,
   stockMovementDisplayTimeZone,
+  stockMovementUtcIso,
 } from '@/lib/stock/movement-timestamp';
 
 const VALID_REASONS = new Set(Object.values(StockMovementReason));
@@ -142,9 +143,9 @@ export async function GET(request: NextRequest) {
         }),
       ]);
 
-      // ARGUS #200: render the same local timestamp the page shows. Use the
-      // tenant's configured zone when present, otherwise the server zone; the
-      // raw UTC instant stays available in its own column.
+      // ARGUS #200/#1154: render the store clock in the human column and keep
+      // a true UTC ISO instant (…Z) in `Timestamp (UTC)`. The UTC column must
+      // never carry the local wall clock.
       const settings = (tenant?.settings ?? {}) as { timezone?: string };
       const displayTimeZone = stockMovementDisplayTimeZone(settings.timezone);
 
@@ -176,7 +177,7 @@ export async function GET(request: NextRequest) {
         movements.map((m) => {
           const source = resolveStockMovementSource(m);
           return [
-            formatStockMovementTimestamp(m.createdAt, displayTimeZone),
+            formatStockMovementDisplayTimestamp(m.createdAt, displayTimeZone),
             // ARGUS #201: product name, SKU, variant text, actor and note are
             // user-entered. A leading = + - @ must not become a formula.
             neutralizeCsvFormula(m.variant.product.name),
@@ -196,7 +197,7 @@ export async function GET(request: NextRequest) {
             m.purchaseOrderId ?? '',
             m.stockTakeSessionId ?? '',
             m.batchId ?? '',
-            m.createdAt.toISOString(),
+            stockMovementUtcIso(m.createdAt),
           ];
         }),
       );

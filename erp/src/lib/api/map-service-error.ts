@@ -56,6 +56,12 @@ const RULES: Rule[] = [
   { match: exact('BOM_EXISTS'), status: 409, code: 'BOM_EXISTS', message: 'A bill of materials already exists for this variant.' },
   { match: exact('BOM_LOCKED'), status: 409, code: 'BOM_LOCKED', message: BOM_LOCKED_MESSAGE },
   { match: exact('BOM_INACTIVE'), status: 409, code: 'BOM_INACTIVE', message: 'The bill of materials is inactive.' },
+  {
+    match: exact('FINISHED_GOODS_DELETED'),
+    status: 409,
+    code: 'FINISHED_GOODS_DELETED',
+    message: 'This recipe belongs to a deleted product or variant and can no longer be produced.',
+  },
   { match: exact('NO_INGREDIENTS'), status: 400, code: 'NO_INGREDIENTS', message: 'The bill of materials has no ingredients.' },
   { match: exact('INGREDIENT_DUPLICATE'), status: 400, code: 'VALIDATION_ERROR', message: INGREDIENT_DUPLICATE_MESSAGE },
   { match: exact('ALREADY_CONVERTED'), status: 409, code: 'ALREADY_CONVERTED', message: 'This record has already been converted.' },
