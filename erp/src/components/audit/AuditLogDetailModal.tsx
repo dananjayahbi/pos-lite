@@ -11,6 +11,7 @@ import { auditDetailMode, auditSnapshotRows } from '@/lib/audit/auditDetail.core
 import {
   formatAuditActionLabel,
   formatAuditDateTime,
+  formatAuditEntityLabel,
   formatAuditRoleLabel,
 } from '@/lib/audit/auditPresentation.core';
 
@@ -73,7 +74,7 @@ export default function AuditLogDetailModal({ entry, open, onOpenChange }: Audit
         <div className="space-y-1 text-sm">
           <div className="flex gap-2">
             <span className="text-sand-ink">Entity Type:</span>
-            <span className="text-espresso">{entry.entityType}</span>
+            <span className="text-espresso">{formatAuditEntityLabel(entry.entityType)}</span>
           </div>
           <div className="flex gap-2">
             <span className="text-sand-ink">Entity ID:</span>

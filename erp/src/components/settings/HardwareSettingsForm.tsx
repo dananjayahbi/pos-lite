@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { unsavedHardwarePrompt } from '@/lib/settings/hardwareSettings.core';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -72,6 +73,40 @@ export default function HardwareSettingsForm({ initialValues }: Props) {
     values.printerType === 'NETWORK' && values.host.trim() === '';
 
   const canSave = isDirty && !isNetworkInvalid && !saving;
+
+  // ARGUS #1284: a typed host/port/flag edit was lost silently when the
+  // operator navigated to another settings section. Prompt on tab close /
+  // reload and on in-app link navigation while the form is dirty (the same
+  // guard as the store-profile and website settings forms).
+  useEffect(() => {
+    const prompt = unsavedHardwarePrompt(isDirty);
+    if (!prompt) return;
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = prompt;
+    };
+    const handleLinkClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const anchor = target?.closest('a');
+      if (!anchor) return;
+      const href = anchor.getAttribute('href');
+      if (!href || href.startsWith('#') || anchor.getAttribute('target') === '_blank') return;
+      if (!window.confirm(prompt)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    document.addEventListener('click', handleLinkClick, true);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      document.removeEventListener('click', handleLinkClick, true);
+    };
+  }, [isDirty]);
 
   const update = useCallback(
     <K extends keyof HardwareValues>(key: K, value: HardwareValues[K]) => {

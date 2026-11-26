@@ -11,6 +11,7 @@ import {
   auditChangeSummary,
   formatAuditActionLabel,
   formatAuditDateTime,
+  formatAuditEntityLabel,
   formatAuditRoleLabel,
 } from '@/lib/audit/auditPresentation.core';
 import {
@@ -255,7 +256,7 @@ export default function AuditLogTable({ filters }: AuditLogTableProps) {
                   <Badge
                     className={`${ENTITY_TYPE_COLORS[entry.entityType] ?? 'bg-pearl text-espresso border border-mist'} hover:opacity-90`}
                   >
-                    {entry.entityType.replace(/([a-z])([A-Z])/g, '$1 $2')}
+                    {formatAuditEntityLabel(entry.entityType)}
                   </Badge>
                 </TableCell>
                 <TableCell

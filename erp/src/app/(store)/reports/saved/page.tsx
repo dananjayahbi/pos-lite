@@ -204,7 +204,7 @@ export default function SavedReportsPage() {
                 {groupReports.map((report) => {
                   const snapshot = savedReportSnapshotMeta(report.filters);
                   const chips = savedReportFilterChips(report.filters);
-                  const dataAsOf = snapshot.asOf ?? report.updatedAt ?? report.createdAt;
+                  const artifactReady = hasSavedReportArtifact(report);
                   return (
                   <div key={report.id} className="flex flex-col gap-4 rounded-lg border border-mist bg-pearl/40 p-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="space-y-1">
@@ -218,12 +218,13 @@ export default function SavedReportsPage() {
                         Created {formatShortDateTime(report.createdAt)} · Updated{' '}
                         {formatShortDateTime(report.updatedAt)}
                       </p>
-                      <p className="text-xs text-amber-800">
-                        Data as of {formatShortDateTime(dataAsOf)}
-                        {snapshot.asOf
-                          ? ' (saved snapshot; Open in App shows current data)'
-                          : ' (artifact generation time)'}
-                      </p>
+                      {(snapshot.asOf || artifactReady) && (
+                        <p className="text-xs text-amber-800">
+                          {snapshot.asOf
+                            ? `Data as of ${formatShortDateTime(snapshot.asOf)} (saved snapshot; Open in App shows current data)`
+                            : `Data as of ${formatShortDateTime(report.updatedAt)} (artifact generation time)`}
+                        </p>
+                      )}
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {chips.length === 0 ? (
                           <span className="text-xs text-sand-ink">No filters saved</span>

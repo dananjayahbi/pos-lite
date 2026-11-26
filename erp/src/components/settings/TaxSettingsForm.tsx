@@ -210,13 +210,18 @@ export default function TaxSettingsForm({
             <Input
               id="taxEffectiveFrom"
               type="date"
+              lang="en-GB"
               value={form.effectiveFrom}
               min={today}
               onChange={(event) => update('effectiveFrom', event.target.value)}
             />
             <p className="text-xs text-sand-ink">
-              Sales recorded on or after this date use the new rates. Earlier sales and reprints
-              keep the amounts they were charged.
+              Effective from{' '}
+              <span className="font-medium text-espresso">
+                {formatDate(form.effectiveFrom)}
+              </span>
+              . Sales recorded on or after this date use the new rates. Earlier sales and
+              reprints keep the amounts they were charged.
             </p>
           </div>
 

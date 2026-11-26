@@ -31,6 +31,7 @@ import {
   ASSIGNABLE_ROLES,
   PERMISSIONS,
   ROLE_PERMISSIONS,
+  roleLabel,
   type AssignableRole,
   type PermissionKey,
 } from '@/lib/constants/permissions';
@@ -126,7 +127,22 @@ function formatPermissionLabel(permission: string) {
 }
 
 function RoleBadge({ role }: { role: AssignableRole }) {
-  return <Badge className={ROLE_COLORS[role]}>{role.replace(/_/g, ' ')}</Badge>;
+  return <Badge className={ROLE_COLORS[role]}>{roleLabel(role)}</Badge>;
+}
+
+/** Human permission labels for the roster override preview (ARGUS #1282). */
+function overrideSummary(
+  summary: ReturnType<typeof summarizePermissionOverrides>,
+): string {
+  if (summary.explicit.length === 0 && summary.revoked.length === 0) {
+    return 'Role defaults only';
+  }
+  const labels = [
+    ...summary.explicit.map((permission) => `+${formatPermissionLabel(permission)}`),
+    ...summary.revoked.map((permission) => `-${formatPermissionLabel(permission)}`),
+  ];
+  const shown = labels.slice(0, 3).join(', ');
+  return `${shown}${labels.length > 3 ? ` +${labels.length - 3} more` : ''}`;
 }
 
 interface UserPermissionsSettingsClientProps {
@@ -204,6 +220,26 @@ export default function UserPermissionsSettingsClient({
   // ARGUS #1281: an owner editing their own row could demote or deactivate
   // themselves with no guard. Role and status stay read-only for self-edits.
   const editingSelf = editingMember !== null && editingMember.id === currentUserId;
+  // ARGUS #1283: the last active owner can neither demote nor deactivate
+  // themselves (the API answers LAST_OWNER_REQUIRED). The editor explains the
+  // reason up front, and the same guard covers the permission-admin key: a
+  // last admin revoking it from themselves can only fail server-side.
+  const adminKey = PERMISSIONS.SETTINGS.manageUsers;
+  const activeOwners = staff.filter((member) => member.role === 'OWNER' && member.isActive);
+  const actorIsLastOwner =
+    actorRole === 'OWNER' &&
+    activeOwners.length === 1 &&
+    activeOwners[0]?.id === currentUserId;
+  const activeAdmins = staff.filter(
+    (member) =>
+      member.isActive &&
+      effectivePermissions(member.role, member.permissions).includes(adminKey),
+  );
+  const actorIsLastPermissionAdmin =
+    activeAdmins.length === 1 && activeAdmins[0]?.id === currentUserId;
+  const selfLockReason = actorIsLastOwner
+    ? 'You are the only active owner. Ask another owner to change your role or account status.'
+    : 'You cannot change your own role or account status. Ask another owner to do it.';
 
   const updateMutation = useMutation({
     mutationFn: async () => {
@@ -337,6 +373,12 @@ export default function UserPermissionsSettingsClient({
     if (!canAssignPermissions || !grantable.has(permission)) {
       return;
     }
+    if (editingSelf && actorIsLastPermissionAdmin && permission === adminKey) {
+      toast.error(
+        'You are the last permission admin. Grant the key to another active user before removing your own.',
+      );
+      return;
+    }
 
     if (inheritedPermissions.has(permission as PermissionKey)) {
       // Inherited by the role: toggling writes/clears a revoke instead of a
@@ -396,6 +438,14 @@ export default function UserPermissionsSettingsClient({
       deniedPermissions(editingMember.permissions, editingMember.role),
     );
     const nextEffective = effectivePermissions(draftRole, draftPermissions, draftDenied);
+    // ARGUS #1283: a bulk group action must not silently build a save that the
+    // server can only reject because it removes the last permission admin.
+    if (editingSelf && actorIsLastPermissionAdmin && !nextEffective.includes(adminKey)) {
+      toast.error(
+        'You are the last permission admin. Grant the key to another active user before removing your own.',
+      );
+      return;
+    }
     // ARGUS #1281: revoking a high-risk key (notably the permission-admin
     // key) needs the same explicit confirmation as granting one.
     const highRisk = [
@@ -470,7 +520,7 @@ export default function UserPermissionsSettingsClient({
               <SelectItem value="ALL">All roles</SelectItem>
               {ASSIGNABLE_ROLES.map((role) => (
                 <SelectItem key={role} value={role}>
-                  {role.replace(/_/g, ' ')}
+                  {roleLabel(role)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -565,11 +615,13 @@ export default function UserPermissionsSettingsClient({
                     </TableCell>
                     <TableCell
                       className="max-w-56 text-xs text-espresso"
-                      title={summarizePermissionOverrides(
-                        member.permissions,
-                        ROLE_PERMISSIONS[member.role],
-                        50,
-                      ).text}
+                      title={overrideSummary(
+                        summarizePermissionOverrides(
+                          member.permissions,
+                          ROLE_PERMISSIONS[member.role],
+                          50,
+                        ),
+                      )}
                     >
                       {(() => {
                         const summary = summarizePermissionOverrides(
@@ -588,7 +640,7 @@ export default function UserPermissionsSettingsClient({
                               )}
                             </span>
                             <p className="mt-0.5 line-clamp-2 text-[11px] text-sand-ink">
-                              {summary.text}
+                              {overrideSummary(summary)}
                             </p>
                           </>
                         );
@@ -689,15 +741,13 @@ export default function UserPermissionsSettingsClient({
                   <SelectContent>
                     {assignableRoles.map((role) => (
                       <SelectItem key={role} value={role}>
-                        {role.replace(/_/g, ' ')}
+                        {roleLabel(role)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 {editingSelf && (
-                  <p className="text-[11px] text-sand-ink">
-                    You cannot change your own role. Ask another owner to do it.
-                  </p>
+                  <p className="text-[11px] text-sand-ink">{selfLockReason}</p>
                 )}
               </div>
 
@@ -706,9 +756,7 @@ export default function UserPermissionsSettingsClient({
                   <p className="text-sm font-medium text-espresso">Active account</p>
                   <p className="text-xs text-sand-ink">Inactive users cannot operate the store.</p>
                   {editingSelf && (
-                    <p className="mt-1 text-[11px] text-sand-ink">
-                      You cannot deactivate your own account.
-                    </p>
+                    <p className="mt-1 text-[11px] text-sand-ink">{selfLockReason}</p>
                   )}
                 </div>
                 <Switch
@@ -828,7 +876,9 @@ export default function UserPermissionsSettingsClient({
                         const checked = inherited ? !revoked : explicit;
                         const risk = getPermissionRisk(permission);
                         const grantableHere = canAssignPermissions && grantable.has(permission);
-                        const disabled = !grantableHere;
+                        const lockedLastAdmin =
+                          editingSelf && actorIsLastPermissionAdmin && permission === adminKey;
+                        const disabled = !grantableHere || lockedLastAdmin;
 
                         return (
                           <label
@@ -847,7 +897,7 @@ export default function UserPermissionsSettingsClient({
                             <Checkbox
                               checked={checked}
                               disabled={disabled}
-                              aria-label={`${formatPermissionLabel(permission)} (${permission})`}
+                              aria-label={formatPermissionLabel(permission)}
                               onCheckedChange={() => togglePermission(permission)}
                             />
                             <div>
@@ -870,8 +920,10 @@ export default function UserPermissionsSettingsClient({
                                 {!grantableHere && (
                                   <Badge variant="secondary">Not grantable by your role</Badge>
                                 )}
+                                {lockedLastAdmin && (
+                                  <Badge variant="secondary">Last permission admin</Badge>
+                                )}
                               </div>
-                              <p className="mt-1 font-mono text-[11px] text-sand-ink">{permission}</p>
                               {inherited && !revoked && (
                                 <p className="mt-1 text-[11px] text-sand-ink">
                                   Inherited from the role - uncheck to revoke just this capability.
@@ -884,6 +936,12 @@ export default function UserPermissionsSettingsClient({
                               )}
                               {risk.highRisk && risk.reason && (
                                 <p className="mt-1 text-[11px] text-[#9B2226]">{risk.reason}</p>
+                              )}
+                              {lockedLastAdmin && (
+                                <p className="mt-1 text-[11px] text-terracotta">
+                                  You are the last active permission admin. Grant this key to
+                                  another active user before removing your own.
+                                </p>
                               )}
                             </div>
                           </label>
@@ -949,7 +1007,7 @@ export default function UserPermissionsSettingsClient({
                   >
                     {entry.direction === 'revoke' ? 'Revoke' : 'Grant'}
                   </Badge>
-                  <p className="font-mono text-xs text-espresso">{entry.permission}</p>
+                  <p className="text-xs text-espresso">{formatPermissionLabel(entry.permission)}</p>
                 </div>
                 <p className="mt-1 text-xs text-sand-ink">{entry.reason}</p>
               </li>
