@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ImageViewerModal } from '@/components/product/ImageViewerModal';
 import { taxRuleLabel } from '@/lib/constants/product-options';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 import { useTaxRates } from '@/hooks/useTaxRates';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -16,7 +16,7 @@ const SOURCE_LABELS: Record<string, string> = {
 };
 
 function formatDate(dateStr: string): string {
-  return formatStockMovementTimestamp(dateStr);
+  return formatStockMovementDisplayTimestamp(dateStr);
 }
 
 // ── Types ────────────────────────────────────────────────────────────────────

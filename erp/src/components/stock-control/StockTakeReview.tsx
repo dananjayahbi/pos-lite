@@ -41,7 +41,7 @@ import {
 import { useStockTakeSession, type StockTakeItemDetail } from '@/hooks/useStockTakeSession';
 import { StockTakeId } from '@/components/stock-control/StockTakeId';
 import { staffDisplayName } from '@/lib/utils/staff-name';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 
 interface StockTakeReviewProps {
   sessionId: string;
@@ -51,7 +51,7 @@ interface StockTakeReviewProps {
 type TabKey = 'all' | 'discrepancies' | 'matches';
 
 function formatDateTime(dateStr: string): string {
-  return formatStockMovementTimestamp(dateStr);
+  return formatStockMovementDisplayTimestamp(dateStr);
 }
 
 function DiscrepancyBadge({ value }: { value: number }) {
