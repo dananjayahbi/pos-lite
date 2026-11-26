@@ -159,10 +159,12 @@ describe('deriveAttendanceStatus', () => {
     expect(status(SUNDAY)).toBe('OFF');
   });
 
-  it('grades a weekend someone actually worked by hours', () => {
+  it('never grades a weekend someone actually worked (ARGUS #1227/#1242)', () => {
     const pastSaturday = '2026-11-14'; // Saturday before TODAY
-    expect(status(pastSaturday, { hasPunches: true, workedMinutes: 4 })).toBe('INSUFFICIENT');
-    expect(status(pastSaturday, { hasPunches: true, workedMinutes: 480 })).toBe('PRESENT');
+    // A short weekend punch used to grade INSUFFICIENT, which read as Absent
+    // and became a payroll no-pay day.
+    expect(status(pastSaturday, { hasPunches: true, workedMinutes: 4 })).toBe('OFF');
+    expect(status(pastSaturday, { hasPunches: true, workedMinutes: 480 })).toBe('OFF');
   });
 
   it('never marks future working days absent', () => {
