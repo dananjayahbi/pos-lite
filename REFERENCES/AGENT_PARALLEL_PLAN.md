@@ -288,6 +288,34 @@ column, which the agent is not allowed to add.
   agent owns, or serial cleanups.
 
 
+## Batch 14f - 184-task refill, autonomous waves of 50
+
+Operator policy for this run (updated): **5 concurrent agents maximum** (rate limits).
+Claim at most **50** tasks per wave. Subagents **never run tests** (no vitest, no
+build); the orchestrator runs `tsc` + the full suite once per wave and spawns a
+single fix agent if anything fails.
+
+Wave pipeline (repeat until the pending queue is empty):
+
+1. Claim up to 50 via Atlas MCP `claim_next_task`; save full details to
+   `C:\Users\Tuf\AppData\Local\Temp\opencode\poslite-batch\in_progress.json`
+   (read-only `GET /api/v1/projects/pos-lite/tasks/` + `/api/v1/tasks/<id>/`,
+   because the MCP search is capped at 5 rows with no pagination).
+2. Reset the 5 worktrees to `argus_qa`, split the 50 into 5 balanced module groups
+   (JSON packets under `...\poslite-batch\tasks\`), spawn 5 `general` subagents
+   with `AGENT_RULES.md`. One commit per task.
+3. Merge the 5 branches into `argus_qa` (`merge.py`), resolve conflicts.
+4. Orchestrator verification: `npx tsc --noEmit` + full `npx vitest run`. One fix
+   agent (or direct fix) for failures; re-run.
+5. `prep_submit.py` builds one patch per task + manifest, served over
+   `http://127.0.0.1:8765`; submit each task through Atlas MCP
+   (`log_task_progress` -> 3x `update_dod_item` -> `submit_for_review`).
+6. Log the wave result here and claim the next 50.
+
+Global UI task **Feature update #15 (mobile responsive)** is held by the
+orchestrator and done as one final pass on `argus_qa` after the last merge, so it
+cannot conflict with module branches.
+
 ## Guardrails
 
 - Enforce security/money rules server-side, not only in UI.
