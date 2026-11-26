@@ -339,7 +339,9 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
             <div>
               <p className="font-body text-xs text-mist-ink uppercase tracking-wider">Scope</p>
               <p className="font-body text-sm text-espresso mt-1">
-                {stockSession.categoryId ? 'Category Filter' : 'All Products'}
+                {stockSession.categoryId
+                  ? (stockSession.categoryName ?? 'Category Filter')
+                  : 'All Products'}
               </p>
             </div>
             <div>

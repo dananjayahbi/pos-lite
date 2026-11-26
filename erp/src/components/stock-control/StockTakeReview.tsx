@@ -387,7 +387,9 @@ export function StockTakeReview({ sessionId, permissions, userId }: StockTakeRev
                 Scope
               </dt>
               <dd className="text-sm text-espresso">
-                {sessionData.categoryId ? 'Category' : 'Full Store'}
+                {sessionData.categoryId
+                  ? (sessionData.categoryName ?? 'Category Filter')
+                  : 'Full Store'}
               </dd>
             </div>
             <div>
