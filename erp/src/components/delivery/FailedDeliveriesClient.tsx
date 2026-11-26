@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -94,16 +94,30 @@ export function FailedDeliveriesClient() {
       )}
 
       {!isLoading && isError && (
-        <div className="rounded-lg border border-terracotta/30 bg-terracotta/10 px-4 py-6 text-center font-body text-sm text-terracotta">
-          Could not load the recovery queue:{' '}
-          {error instanceof Error ? error.message : 'unknown error'}
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-terracotta/30 bg-terracotta/10 px-4 py-6 text-center font-body text-sm text-terracotta">
+          <p>
+            Could not load the recovery queue:{' '}
+            {error instanceof Error ? error.message : 'unknown error'}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-terracotta/30 bg-white text-terracotta hover:bg-terracotta/10"
+            onClick={() => queue.refetch()}
+            disabled={queue.isFetching}
+          >
+            <RefreshCw className={`mr-2 h-4 w-4 ${queue.isFetching ? 'animate-spin' : ''}`} />
+            {queue.isFetching ? 'Retrying…' : 'Retry'}
+          </Button>
         </div>
       )}
 
       {!isLoading && !isError && rows.length === 0 && (
         <div className="rounded-lg border border-dashed border-mist bg-pearl py-16 text-center">
           <AlertTriangle className="mx-auto h-8 w-8 text-mist-ink" />
-          <p className="mt-3 font-display text-base text-espresso">No failed deliveries</p>
+          <p className="mt-3 font-display text-base text-espresso">
+            No failed or returned deliveries
+          </p>
           <p className="mt-1 font-body text-sm text-sand-ink">
             Failed and returned parcels will appear here for recovery.
           </p>

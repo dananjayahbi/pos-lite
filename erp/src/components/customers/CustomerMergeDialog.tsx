@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatRupee } from '@/lib/format';
 import {
   Dialog,
   DialogContent,
@@ -20,13 +21,22 @@ interface MergeCandidate {
   name: string;
   phone: string;
   email?: string | null;
+  orderCount?: number;
+  totalSpend?: string | number;
+  creditBalance?: string | number;
 }
 
 interface CustomerMergeDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The customer that survives the merge. */
-  primary: { id: string; name: string };
+  primary: {
+    id: string;
+    name: string;
+    orderCount?: number;
+    totalSpend?: string | number;
+    creditBalance?: string | number;
+  };
   onMerged?: () => void;
 }
 
@@ -155,6 +165,28 @@ export function CustomerMergeDialog({
               ))
             )}
           </div>
+
+          {selected && (
+            <div
+              role="note"
+              className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+            >
+              <p className="font-medium">Review before merging (this cannot be undone)</p>
+              <dl className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-1 text-xs">
+                <dt className="font-medium">{primary.name} (kept)</dt>
+                <dd>{primary.orderCount ?? 0} orders</dd>
+                <dd className="text-right">{formatRupee(primary.totalSpend ?? 0)}</dd>
+                <dt className="font-medium">{selected.name} (archived)</dt>
+                <dd>{selected.orderCount ?? 0} orders</dd>
+                <dd className="text-right">{formatRupee(selected.totalSpend ?? 0)}</dd>
+              </dl>
+              <p className="text-xs">
+                {selected.orderCount ?? 0} orders and{' '}
+                {formatRupee(selected.creditBalance ?? 0)} store credit move to{' '}
+                {primary.name}. The duplicate record is archived, not deleted.
+              </p>
+            </div>
+          )}
         </div>
 
         <DialogFooter>
