@@ -32,6 +32,16 @@ export function todayIso(): string {
   return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
 }
 
+/**
+ * ARGUS #1258 - money movements cannot be dated in the future. Compares the
+ * picked ISO day with the browser's today so the form rejects it before saving;
+ * the API enforces the same rule against the store's Colombo day.
+ */
+export function isFutureEntryDate(value: string): boolean {
+  if (!value) return false;
+  return value > todayIso();
+}
+
 export function formatEntryDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';

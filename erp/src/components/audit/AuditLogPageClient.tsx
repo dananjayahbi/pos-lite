@@ -31,7 +31,12 @@ export default function AuditLogPageClient() {
   );
 
   // Populate the filter menus from the ledger's actual vocabulary (ARGUS #451).
-  const { data: facetsData } = useQuery<AuditFacetsResponse>({
+  const {
+    data: facetsData,
+    isLoading: facetsLoading,
+    isError: facetsError,
+    refetch: refetchFacets,
+  } = useQuery<AuditFacetsResponse>({
     queryKey: ['audit-log-facets'],
     queryFn: async () => {
       const res = await fetch('/api/audit-logs/facets');
@@ -58,6 +63,10 @@ export default function AuditLogPageClient() {
         onFilterChange={handleFilterChange}
         entityTypes={facetsData?.data.entityTypes}
         actions={facetsData?.data.actions}
+        facetsStatus={facetsError ? 'error' : facetsLoading ? 'loading' : 'ready'}
+        onRetryFacets={() => {
+          void refetchFacets();
+        }}
       />
       <AuditLogTable filters={filters} />
     </div>

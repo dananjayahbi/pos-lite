@@ -96,7 +96,9 @@ export function StockSummaryWidgets({ permissions }: StockSummaryWidgetsProps) {
       icon: <ClipboardList className="h-6 w-6" />,
     },
     {
-      label: 'Inventory Retail Value',
+      // ARGUS #1111: the valuation snapshot excludes tax, so say so instead of
+      // the ambiguous "Inventory Retail Value".
+      label: 'Retail value (excl. tax)',
       value:
         canViewValue && summary?.totalStockValue != null ? (
           formatRupee(summary.totalStockValue)

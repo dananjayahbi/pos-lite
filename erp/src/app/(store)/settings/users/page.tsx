@@ -29,6 +29,7 @@ export default async function UsersSettingsPage() {
       canAssignPermissions={access.canAssignPermissions}
       canSave={access.canSave}
       actorRole={session.user.role}
+      currentUserId={session.user.id}
     />
   );
 }

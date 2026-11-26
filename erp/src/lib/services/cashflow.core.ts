@@ -570,3 +570,55 @@ export function splitCashRefunds(refunds: RefundMethodTotal[]): {
     byMethod,
   };
 }
+
+// ── Cash vs accrual sales (ARGUS #1252) ──────────────────────────────────────
+
+/**
+ * Tender methods that settle a sale without money entering a cash or bank
+ * account. Store credit redeems a customer balance and exchange credit is the
+ * value of a returned item; neither is cash income.
+ */
+export const NON_CASH_TENDER_METHODS = new Set([
+  'STORE_CREDIT',
+  'EXCHANGE_CREDIT',
+  'NONE',
+]);
+
+export interface CashSalesSplit {
+  grossSales: number;
+  cashSales: number;
+  nonCashSales: number;
+  byMethod: Array<{ method: string; total: string }>;
+}
+
+/**
+ * Split sales income into cash-settled and credit-settled portions.
+ *
+ * "Net Cash Income" used to be gross sales minus cash refunds, so a sale fully
+ * paid with store credit was reported as cash income even though no money moved
+ * (ARGUS #1252). Payment rows identify the credit-settled part; the remainder
+ * (including sales with no payment rows) keeps its previous cash treatment, so
+ * grossSales = cashSales + nonCashSales always reconciles.
+ */
+export function splitCashSales(
+  grossSales: Decimalish,
+  methods: RefundMethodTotal[],
+): CashSalesSplit {
+  const gross = new Decimal(grossSales.toString());
+  let nonCash = new Decimal(0);
+  const byMethod = methods.map((row) => {
+    const amount = new Decimal(row.total.toString());
+    if (NON_CASH_TENDER_METHODS.has(row.method)) {
+      nonCash = nonCash.plus(amount);
+    }
+    return { method: row.method, total: amount.toFixed(2) };
+  });
+
+  nonCash = nonCash.toDecimalPlaces(2);
+  return {
+    grossSales: gross.toDecimalPlaces(2).toNumber(),
+    cashSales: Decimal.max(gross.minus(nonCash), 0).toDecimalPlaces(2).toNumber(),
+    nonCashSales: nonCash.toNumber(),
+    byMethod,
+  };
+}

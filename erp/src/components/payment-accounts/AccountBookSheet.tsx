@@ -100,6 +100,7 @@ function BookBody({ account }: { account: PaymentAccount }) {
   const header = data?.account ?? account;
   const entries = data?.entries ?? [];
   const sums = data?.sums ?? { debit: 0, credit: 0 };
+  const balances = data?.balances;
 
   const resetPage = () => setPage(1);
 
@@ -121,7 +122,7 @@ function BookBody({ account }: { account: PaymentAccount }) {
           )}
         </DialogDescription>
         <p className="font-body text-sm text-sand-ink">
-          Balance:{' '}
+          Current balance (all time):{' '}
           <span className="font-mono text-base font-semibold text-espresso">
             {formatRupee(header.balance)}
           </span>
@@ -262,6 +263,22 @@ function BookBody({ account }: { account: PaymentAccount }) {
 
         {!isLoading && !isError && (
           <div className="mt-3 rounded-lg border border-mist bg-linen/30 px-4 py-2">
+            {balances?.hasDateFilter && (
+              <div className="mb-2 flex flex-wrap items-center justify-end gap-6 border-b border-mist pb-2 font-body text-sm">
+                <span className="text-sand-ink">
+                  Opening balance:{' '}
+                  <span className="font-mono text-espresso">
+                    {formatRupee(balances.opening)}
+                  </span>
+                </span>
+                <span className="text-sand-ink">
+                  Closing balance:{' '}
+                  <span className="font-mono font-semibold text-espresso">
+                    {formatRupee(balances.closing)}
+                  </span>
+                </span>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-end gap-6 font-body text-sm">
               <span className="text-sand-ink">
                 Total debit:{' '}

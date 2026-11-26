@@ -27,7 +27,7 @@ import { StockSummaryWidgets } from '@/components/dashboard/StockSummaryWidgets'
 import { RecentStockMovementsCard } from '@/components/dashboard/RecentStockMovementsCard';
 import { QuickNav } from '@/components/dashboard/QuickNav';
 import { AnalyticsSection } from '@/components/dashboard/AnalyticsSection';
-import { endOfLocalDay, startOfLocalDay } from '@/components/dashboard/charts/analytics';
+import { endOfZonedDay, startOfZonedDay, STORE_TIME_ZONE } from '@/lib/dashboard/dayRange';
 import { formatRecentSaleTimestamp } from '@/components/dashboard/recentSaleTime';
 import { formatVariantLabel } from '@/lib/products/variant-label';
 import {
@@ -100,8 +100,10 @@ async function TodayStats({
   showSales: boolean;
   showStock: boolean;
 }) {
-  const todayStart = startOfLocalDay(new Date());
-  const todayEnd = endOfLocalDay(todayStart);
+  // ARGUS #1114: "today" is the store's Colombo calendar day, independent of
+  // whatever timezone the dashboard server process runs in.
+  const todayStart = startOfZonedDay(new Date(), STORE_TIME_ZONE);
+  const todayEnd = endOfZonedDay(new Date(), STORE_TIME_ZONE);
 
   // ARGUS #1108: each panel is also a server-side data boundary. A stock-only
   // role must not receive management sales/customer totals at all, so the

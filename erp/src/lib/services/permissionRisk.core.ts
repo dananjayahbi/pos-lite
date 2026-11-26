@@ -112,3 +112,16 @@ export function newHighRiskGrants(
   const existing = new Set(existingPermissions);
   return highRiskGrants(nextPermissions).filter(({ permission }) => !existing.has(permission));
 }
+
+/**
+ * High-risk keys a draft would REMOVE (ARGUS #1281). Revoking the
+ * permission-admin key is as consequential as granting it, so the editor must
+ * confirm it before saving.
+ */
+export function newHighRiskRevocations(
+  existingPermissions: readonly string[],
+  nextPermissions: readonly string[],
+): Array<{ permission: string; reason: string }> {
+  const next = new Set(nextPermissions);
+  return highRiskGrants(existingPermissions).filter(({ permission }) => !next.has(permission));
+}

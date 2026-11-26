@@ -28,45 +28,10 @@ interface AuditLogFiltersProps {
   /** Distinct values actually present in the ledger (ARGUS #451). */
   entityTypes?: Array<{ value: string; count: number }> | undefined;
   actions?: Array<{ value: string; count: number }> | undefined;
+  /** Whether the facet vocabulary has loaded (ARGUS #1279). */
+  facetsStatus: 'loading' | 'error' | 'ready';
+  onRetryFacets?: (() => void) | undefined;
 }
-
-// ── Constants ────────────────────────────────────────────────────────────────
-
-const ENTITY_TYPES = [
-  'Sale',
-  'Return',
-  'Customer',
-  'StockAdjustment',
-  'Promotion',
-  'Staff',
-  'Expense',
-  'Shift',
-  'Settings',
-] as const;
-
-const ACTIONS = [
-  'SALE_COMPLETED',
-  'SALE_VOIDED',
-  'RETURN_COMPLETED',
-  'CUSTOMER_CREDIT_ADJUSTED',
-  'PO_STATUS_CHANGED',
-  'STAFF_CREATED',
-  'STAFF_UPDATED',
-  'STAFF_DEACTIVATED',
-  'STAFF_REACTIVATED',
-  'STAFF_COMMISSION_RATE_CHANGED',
-  'STAFF_ROLE_CHANGED',
-  'STAFF_PERMISSION_CHANGED',
-  'PROMOTION_CREATED',
-  'PROMOTION_UPDATED',
-  'PROMOTION_ARCHIVED',
-  'STOCK_ADJUSTED',
-  'EXPENSE_CREATED',
-  'EXPENSE_DELETED',
-  'SHIFT_CLOSED',
-  'COMMISSION_PAYOUT_CREATED',
-  'SETTINGS_CHANGED',
-] as const;
 
 // ── Component ────────────────────────────────────────────────────────────────
 
@@ -75,18 +40,18 @@ export default function AuditLogFilters({
   onFilterChange,
   entityTypes,
   actions,
+  facetsStatus,
+  onRetryFacets,
 }: AuditLogFiltersProps) {
   const [local, setLocal] = useState<AuditLogFilterState>(value);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const entityOptions =
-    entityTypes && entityTypes.length > 0
-      ? entityTypes
-      : ENTITY_TYPES.map((entityType) => ({ value: entityType, count: 0 }));
-  const actionOptions =
-    actions && actions.length > 0
-      ? actions
-      : ACTIONS.map((action) => ({ value: action, count: 0 }));
+  // ARGUS #1279: a failed facet request must not fall back to the stale
+  // hardcoded menus - they hid the live vocabulary. Until the real list loads
+  // the only safe option is "All"; the error is shown with a retry.
+  const facetsReady = facetsStatus === 'ready';
+  const entityOptions = facetsReady ? (entityTypes ?? []) : [];
+  const actionOptions = facetsReady ? (actions ?? []) : [];
 
   useEffect(() => {
     clearTimeout(timerRef.current);
@@ -115,12 +80,25 @@ export default function AuditLogFilters({
       </div>
 
       <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+      {/* ARGUS #1279: a failed facet load must be visible, not silently
+          replaced by a stale hardcoded vocabulary. */}
+      {facetsStatus === 'error' && (
+        <div className="flex w-full flex-wrap items-center gap-3 rounded-md border border-terracotta/30 bg-terracotta/10 px-3 py-2 font-body text-sm text-terracotta">
+          <span>Could not load the audit filter options.</span>
+          {onRetryFacets && (
+            <Button type="button" variant="outline" size="sm" onClick={onRetryFacets}>
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
       {/* Entity Type */}
       <div className="w-full sm:w-48">
         <Label className="text-sm text-sand-ink">Entity Type</Label>
         <Select
           value={local.entityType}
           onValueChange={(v) => setLocal((s) => ({ ...s, entityType: v }))}
+          disabled={!facetsReady}
         >
           <SelectTrigger className="border-mist">
             <SelectValue />
@@ -142,6 +120,7 @@ export default function AuditLogFilters({
         <Select
           value={local.action}
           onValueChange={(v) => setLocal((s) => ({ ...s, action: v }))}
+          disabled={!facetsReady}
         >
           <SelectTrigger className="border-mist">
             <SelectValue />
