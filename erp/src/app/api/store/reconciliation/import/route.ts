@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { requireDeliveryAuth, validationError, internalError, mapDeliveryError } from '@/lib/api/delivery-route';
 import { PERMISSIONS } from '@/lib/constants/permissions';
-import { importRemittanceStatement } from '@/lib/services/reconciliation.service';
+import { importRemittanceStatement, previewRemittanceStatement } from '@/lib/services/reconciliation.service';
 import { detectStatementFileType } from '@/lib/services/reconciliation-parser.service';
 
 export async function POST(request: Request) {
@@ -26,6 +26,12 @@ export async function POST(request: Request) {
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
+    // ARGUS #1264: a dry run only parses and returns a preview. Nothing is
+    // matched, settled or cleared until the operator confirms the import.
+    if (form.get('dryRun') === '1') {
+      const preview = previewRemittanceStatement(file.name, buffer);
+      return NextResponse.json({ success: true, data: preview });
+    }
     const statement = await importRemittanceStatement(guard.tenantId, guard.userId, file.name, buffer);
     return NextResponse.json({ success: true, data: statement });
   } catch (error) {

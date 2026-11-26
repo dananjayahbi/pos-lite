@@ -262,6 +262,7 @@ export function ReconciliationClient() {
         <>
           {canImport && (
             <RemittanceUpload
+              isImporting={importCsv.isPending}
               onImport={(file) => {
                 importCsv.mutate(file);
               }}
