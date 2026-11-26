@@ -215,9 +215,13 @@ export function RateCardPageClient() {
         <p className="text-sm text-espresso/60">
           Base Trans Express pricing and zone-level overrides for COD deliveries.
         </p>
-        <p className="mt-1 text-xs text-espresso/50" data-testid="rate-card-meta">
-          {rateCardMetaSummary(meta)}
-        </p>
+        {/* ARGUS #1201: never claim the rates are unchanged while the card
+            failed to load (or has not loaded yet). */}
+        {loadState === 'ready' && (
+          <p className="mt-1 text-xs text-espresso/50" data-testid="rate-card-meta">
+            {rateCardMetaSummary(meta)}
+          </p>
+        )}
       </div>
 
       <Card className="border-mist">
