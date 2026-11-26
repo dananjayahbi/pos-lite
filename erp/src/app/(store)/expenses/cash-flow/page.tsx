@@ -403,6 +403,15 @@ export default function CashFlowPage() {
                 <span className="text-espresso">Closing cash</span>
                 <span className="font-mono text-espresso">{formatRupee(data.closingCash)}</span>
               </div>
+              {data.cashPosition.message && (
+                <div
+                  role="status"
+                  className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>{data.cashPosition.message}</p>
+                </div>
+              )}
               {data.cashBridge.length > 0 && (
                 <div className="mt-3 space-y-1 border-t border-mist pt-3">
                   <p className="text-xs uppercase tracking-wide text-mist-ink">

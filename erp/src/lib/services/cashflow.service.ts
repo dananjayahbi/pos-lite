@@ -1,8 +1,10 @@
 import { prisma } from '@/lib/prisma';
 import Decimal from 'decimal.js';
+import { formatRupee } from '@/lib/format';
 import {
   buildIncomeStatementBridge,
   classifySaleRefundEntries,
+  describeCashPosition,
   reconcileCash,
   reconcilePaymentMethods,
   splitCashRefunds,
@@ -14,6 +16,7 @@ import {
   type PaymentMethodReconciliation,
   type SaleRefundLedgerEntry,
   type ShiftCashSummary,
+  type CashPositionInsight,
 } from '@/lib/services/cashflow.core';
 
 export interface PaymentAccountActivityRow {
@@ -82,6 +85,12 @@ export interface CashFlowResult {
   openingCash: string;
   /** Ledger-truth closing cash at dateTo (opening + net ledger movement). */
   closingCash: string;
+  /**
+   * Whether the closing cash is negative and why (ARGUS #1256). A window that
+   * predates the store's first ledger entry has an incomplete opening balance,
+   * so a negative closing must be explained rather than presented as truth.
+   */
+  cashPosition: CashPositionInsight;
   /** closingCash - openingCash. */
   netCashFlow: string;
   /** Net movement per ledger source in the window (debit - credit). */
@@ -129,6 +138,7 @@ export async function getCashFlowStatement(
     ledgerBySource,
     saleRefundEntries,
     accounts,
+    earliestLedgerEntry,
   ] = await Promise.all([
     prisma.sale.aggregate({
       where: { tenantId, status: 'COMPLETED', completedAt: { gte: dateFrom, lte: dateTo } },
@@ -199,6 +209,10 @@ export async function getCashFlowStatement(
         status: true,
         balance: true,
       },
+    }),
+    prisma.paymentAccountEntry.aggregate({
+      where: { tenantId },
+      _min: { entryDate: true },
     }),
   ]);
 
@@ -345,6 +359,12 @@ export async function getCashFlowStatement(
   const netCashFlow = new Decimal(reconciliation.netMovement);
   const closingCash = new Decimal(reconciliation.closingCash);
   const cashBridge = reconciliation.bridge;
+  const cashPosition = describeCashPosition({
+    openingCash: openingCashDecimal,
+    closingCash,
+    windowStart: dateFrom,
+    ledgerStartDate: earliestLedgerEntry._min.entryDate ?? null,
+  });
   const shiftOperatingNet = new Decimal(shiftCash.operatingNet);
   const combinedNetCashFlow = netCashFlow.plus(shiftOperatingNet);
 
@@ -450,6 +470,7 @@ export async function getCashFlowStatement(
     netMovement: netMovement.toFixed(2),
     openingCash: openingCashDecimal.toFixed(2),
     closingCash: closingCash.toFixed(2),
+    cashPosition,
     netCashFlow: netCashFlow.toFixed(2),
     cashBridge,
     ledgerBreakdown: ledgerSummary.breakdown,

@@ -53,6 +53,79 @@ export interface RefundMethodTotal {
   total: Decimalish;
 }
 
+// ── Negative closing cash (ARGUS #1256) ─────────────────────────────────────
+
+export interface CashPositionInput {
+  openingCash: Decimalish;
+  closingCash: Decimalish;
+  /** First day of the report window. */
+  windowStart: Date | string;
+  /** Earliest ledger entry for the tenant, when one exists. */
+  ledgerStartDate: Date | string | null;
+}
+
+export interface CashPositionInsight {
+  isNegative: boolean;
+  /** How far below zero the ledger closing falls (positive amount). */
+  shortfall: number;
+  /** The window starts before the tenant's first ledger entry. */
+  predatesLedgerStart: boolean;
+  /** First ledger entry date (`YYYY-MM-DD`), when known. */
+  ledgerStartDate: string | null;
+  message: string | null;
+}
+
+function dateKey(value: Date | string): string | null {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Explain a negative ledger closing cash instead of presenting it as truth.
+ *
+ * A historical window can start before the store's first ledger entry, so the
+ * "opening cash" is an incomplete history and the closing figure goes negative
+ * even though the payment accounts hold positive balances. The report must say
+ * that, rather than showing an unexplained negative balance (ARGUS #1256).
+ */
+export function describeCashPosition(input: CashPositionInput): CashPositionInsight {
+  const closing = new Decimal(input.closingCash.toString());
+  const isNegative = closing.lessThan(0);
+  const ledgerStart = input.ledgerStartDate ? dateKey(input.ledgerStartDate) : null;
+  const windowStart = dateKey(input.windowStart);
+  const predatesLedgerStart = Boolean(
+    isNegative && ledgerStart && windowStart && windowStart < ledgerStart,
+  );
+
+  if (!isNegative) {
+    return {
+      isNegative: false,
+      shortfall: 0,
+      predatesLedgerStart: false,
+      ledgerStartDate: ledgerStart,
+      message: null,
+    };
+  }
+
+  const shortfall = closing.abs().toDecimalPlaces(2).toNumber();
+  const opening = new Decimal(input.openingCash.toString()).toDecimalPlaces(2).toNumber();
+
+  const message = predatesLedgerStart
+    ? `Closing cash is negative (${formatRupee(-shortfall)}) because this period starts before the store's ledger begins (first entry ${ledgerStart}). The opening cash of ${formatRupee(opening)} is an incomplete history, so the negative closing is a bookkeeping gap, not an overdraft.`
+    : `Closing cash is negative (${formatRupee(-shortfall)}) even though the payment accounts report positive balances. The window records more credits than ledger-supported funding, so treat this as a data gap - check the opening balances and entries before relying on the closing figure.`;
+
+  return {
+    isNegative: true,
+    shortfall,
+    predatesLedgerStart,
+    ledgerStartDate: ledgerStart,
+    message,
+  };
+}
+
 // ── Ledger vs income-statement reconciliation (ARGUS #418) ──────────────────
 
 /**
