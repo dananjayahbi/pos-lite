@@ -162,11 +162,18 @@ export function CartPanel({
   // Tenant VAT/SSCL rates. The cart computes tax per line with the product's
   // tax rule, exactly like the sales API, so the Tax row and Total here match
   // what is persisted when the sale is charged.
-  const { data: tenantTaxRates } = useQuery({
+  const {
+    data: tenantTaxRates,
+    isPending: taxRatesPending,
+    isError: taxRatesError,
+    refetch: refetchTaxRates,
+  } = useQuery({
     queryKey: ['tax-rates'],
     queryFn: async () => {
       const res = await fetch('/api/settings/taxes');
-      if (!res.ok) return null;
+      // ARGUS #1122: a failed tax load must not silently fall back to 0% and
+      // let the terminal charge (and persist) a pre-tax total.
+      if (!res.ok) throw new Error('Failed to load tax rates');
       const json = await res.json();
       return (json.data ?? null) as { vatRate: number; ssclRate: number } | null;
     },
@@ -175,6 +182,9 @@ export function CartPanel({
   useEffect(() => {
     if (tenantTaxRates) setTaxRates(tenantTaxRates.vatRate, tenantTaxRates.ssclRate);
   }, [tenantTaxRates, setTaxRates]);
+  // Charge stays disabled until the tax rates have settled, so the tender
+  // screen can never quote a pre-tax total (ARGUS #1122).
+  const totalsReady = !taxRatesPending && !taxRatesError;
   const taxLabel =
     taxRatesApplied.length === 1 ? `Tax (${taxRatesApplied[0]}%)` : 'Tax';
 
@@ -239,6 +249,9 @@ export function CartPanel({
     // non-zero NONE tender, so both are folded into `cartDiscountAmount`.
     cartDiscountAmount: saleDiscount.toNumber(),
     manualCartDiscountAmount: discountEffective.toNumber(),
+    // ARGUS #1122: state the total the terminal is showing so the API can
+    // refuse a stale (pre-tax/pre-promotion) charge instead of persisting it.
+    expectedTotalAmount: total.toNumber(),
     ...(authorizingManagerId ? { authorizingManagerId } : {}),
     ...(linkedCustomerId ? { customerId: linkedCustomerId } : { isGuestSale: true }),
     ...(appliedCreditDec.greaterThan(0) ? { appliedStoreCredit } : {}),
@@ -323,6 +336,14 @@ export function CartPanel({
   const openPayment = () => {
     if (isPOSDialogOpen()) return;
     if (!hasItems || !hasValidCustomer) return;
+    if (!totalsReady) {
+      toast.error(
+        taxRatesError
+          ? 'Tax rates could not be loaded - retry before charging'
+          : 'Tax and promotions are still calculating',
+      );
+      return;
+    }
     if (isZeroValue) {
       setZeroValueOpen(true);
       return;
@@ -679,11 +700,32 @@ export function CartPanel({
                 a guest, or add a new customer.
               </p>
             )}
+            {hasItems && !totalsReady && (
+              <div
+                role="status"
+                className="flex items-center justify-between gap-2 rounded-md bg-linen px-3 py-2 font-body text-xs text-espresso/70"
+              >
+                <span>
+                  {taxRatesError
+                    ? 'Tax rates could not be loaded. Charging is disabled until they load.'
+                    : 'Calculating tax and promotions…'}
+                </span>
+                {taxRatesError && (
+                  <button
+                    type="button"
+                    onClick={() => void refetchTaxRates()}
+                    className="shrink-0 font-semibold text-terracotta underline underline-offset-2"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
+            )}
             <HoldSaleButton shiftId={shiftId} />
             {isZeroValue ? (
               <button
                 type="button"
-                disabled={!hasValidCustomer}
+                disabled={!hasValidCustomer || !totalsReady}
                 onClick={() => setZeroValueOpen(true)}
                 aria-keyshortcuts="F4"
                 className="min-h-12 w-full rounded-lg bg-terracotta py-3 font-body text-base font-bold text-pearl transition-colors hover:bg-terracotta/90 disabled:cursor-not-allowed disabled:opacity-40"
@@ -693,7 +735,7 @@ export function CartPanel({
             ) : isExchangeCovered ? (
               <button
                 type="button"
-                disabled={!hasItems || !hasValidCustomer}
+                disabled={!hasItems || !hasValidCustomer || !totalsReady}
                 onClick={() => setExchangeCreditOpen(true)}
                 aria-keyshortcuts="F4"
                 title="Complete the exchange (F4)"
@@ -704,7 +746,7 @@ export function CartPanel({
             ) : isCreditCovered ? (
               <button
                 type="button"
-                disabled={!hasItems || !hasValidCustomer}
+                disabled={!hasItems || !hasValidCustomer || !totalsReady}
                 onClick={() => setStoreCreditOpen(true)}
                 aria-keyshortcuts="F4"
                 title="Complete with store credit (F4)"
@@ -715,7 +757,7 @@ export function CartPanel({
             ) : (
               <button
                 type="button"
-                disabled={!hasItems || !hasValidCustomer}
+                disabled={!hasItems || !hasValidCustomer || !totalsReady}
                 onClick={() => setPaymentMethodOpen(true)}
                 aria-keyshortcuts="F4"
                 title="Charge / Pay (F4)"

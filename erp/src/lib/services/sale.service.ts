@@ -274,61 +274,59 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
     const canOverrideDiscounts = hasManagerRole || hasValidOverride;
 
     let cartDiscount: Decimal;
-    let serverPromotions: unknown;
-    if (input.appliedPromotions !== undefined || input.promoCode !== undefined) {
-      const cartLines = lineData.map((line) => {
-        const manualDiscount = line.discountPercent.greaterThan(0)
-          ? line.lineTotalBeforeDiscount
-              .mul(line.discountPercent)
-              .div(100)
-              .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
-          : new Decimal(0);
-        return {
-          variantId: line.variantId,
-          quantity: line.quantity,
-          unitPrice: line.unitPrice.toString(),
-          ...(manualDiscount.greaterThan(0)
-            ? { manualDiscountAmount: manualDiscount.toString() }
-            : {}),
-        };
-      });
-      const evaluation = await evaluatePromotions(
-        tenantId,
-        cartLines,
-        input.customerId,
-        input.promoCode,
-      );
-      const reconciled = reconcileSaleDiscount({
-        subtotal,
-        submittedDiscount: input.cartDiscountAmount,
-        clientPromoTotal: sumClientPromotionDiscount(input.appliedPromotions),
-        serverPromoTotal: evaluation.totalDiscountAmount,
-        ...(input.manualCartDiscountAmount !== undefined
-          ? { manualDiscount: input.manualCartDiscountAmount }
+    // ARGUS #1122: promotions are always re-evaluated server-side. The client's
+    // snapshot is evidence, not authority — if it is omitted (or stale) the
+    // server still finds and applies the active promotions instead of silently
+    // persisting a pre-promotion total.
+    const clientSentPromotionSnapshot =
+      input.appliedPromotions !== undefined || input.promoCode !== undefined;
+    const cartLines = lineData.map((line) => {
+      const manualDiscount = line.discountPercent.greaterThan(0)
+        ? line.lineTotalBeforeDiscount
+            .mul(line.discountPercent)
+            .div(100)
+            .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+        : new Decimal(0);
+      return {
+        variantId: line.variantId,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice.toString(),
+        ...(manualDiscount.greaterThan(0)
+          ? { manualDiscountAmount: manualDiscount.toString() }
           : {}),
-      });
-      cartDiscount = reconciled.cartDiscount;
-      serverPromotions = clampPromotionDiscounts(
-        evaluation.appliedDiscounts,
-        reconciled.appliedPromotionTotal,
-      );
+      };
+    });
+    const evaluation = await evaluatePromotions(
+      tenantId,
+      cartLines,
+      input.customerId,
+      input.promoCode,
+    );
+    const reconciled = reconcileSaleDiscount({
+      subtotal,
+      submittedDiscount: input.cartDiscountAmount,
+      // A client that sent no promotion snapshot cannot prove what it saw, so
+      // the server's re-evaluation is the claimed total. A client that did send
+      // one must match exactly or be rejected as stale (ARGUS #321).
+      clientPromoTotal: clientSentPromotionSnapshot
+        ? sumClientPromotionDiscount(input.appliedPromotions)
+        : evaluation.totalDiscountAmount,
+      serverPromoTotal: evaluation.totalDiscountAmount,
+      ...(input.manualCartDiscountAmount !== undefined
+        ? { manualDiscount: input.manualCartDiscountAmount }
+        : {}),
+    });
+    cartDiscount = reconciled.cartDiscount;
+    const serverPromotions = clampPromotionDiscounts(
+      evaluation.appliedDiscounts,
+      reconciled.appliedPromotionTotal,
+    );
 
-      assertDiscountsAuthorized({
-        canOverride: canOverrideDiscounts,
-        lineDiscountPercents: lineData.map((line) => line.discountPercent.toNumber()),
-        cartDiscountPercent: cartDiscountPercent(reconciled.manualDiscount, subtotal),
-      });
-    } else {
-      cartDiscount = new Decimal(input.cartDiscountAmount).toDecimalPlaces(
-        2,
-        Decimal.ROUND_HALF_UP,
-      );
-      assertDiscountsAuthorized({
-        canOverride: canOverrideDiscounts,
-        lineDiscountPercents: lineData.map((line) => line.discountPercent.toNumber()),
-        cartDiscountPercent: cartDiscountPercent(cartDiscount, subtotal),
-      });
-    }
+    assertDiscountsAuthorized({
+      canOverride: canOverrideDiscounts,
+      lineDiscountPercents: lineData.map((line) => line.discountPercent.toNumber()),
+      cartDiscountPercent: cartDiscountPercent(reconciled.manualDiscount, subtotal),
+    });
 
     if (cartDiscount.greaterThan(subtotal)) {
       throw new Error('Cart discount cannot exceed subtotal');
@@ -373,6 +371,26 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         .plus(deliveryCharge),
       0,
     ).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+    // ARGUS #1122: the terminal may only charge the total the server just
+    // computed from the submitted lines, discounts, tax and delivery. A stale
+    // tender screen can quote a pre-promotion/pre-tax figure; charging it (or
+    // persisting it) is an overcharge. The client now sends the total it
+    // displayed, and a mismatch aborts instead of writing the sale.
+    if (input.expectedTotalAmount !== undefined) {
+      const quotedTotal = new Decimal(input.expectedTotalAmount).toDecimalPlaces(
+        2,
+        Decimal.ROUND_HALF_UP,
+      );
+      if (quotedTotal.minus(totalAmount).abs().greaterThan(0.01)) {
+        throw new ApiError(
+          409,
+          'SALE_TOTAL_MISMATCH',
+          `The sale total changed to ${totalAmount.toFixed(2)} (the terminal quoted ${quotedTotal.toFixed(2)}). Re-price the cart and charge again.`,
+          { path: ['expectedTotalAmount'] },
+        );
+      }
+    }
 
     // ── Store credit (ARGUS #61) ─────────────────────────────────────────
     // Credit is a tender, not a display-only deduction: it settles part (or
