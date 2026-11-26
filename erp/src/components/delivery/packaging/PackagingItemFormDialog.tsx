@@ -246,6 +246,10 @@ export function PackagingItemFormDialog({
                 Auto-generate SKU
               </label>
             ) : null}
+            {/* ARGUS #1193: an over-long SKU was silently refused. */}
+            {form.formState.errors.sku && (
+              <p className="text-terracotta text-sm">{form.formState.errors.sku.message}</p>
+            )}
           </div>
 
           {/* `items-end` keeps the three inputs on one baseline when a long
@@ -283,6 +287,13 @@ export function PackagingItemFormDialog({
                   <p className="text-espresso/40 text-[11px]">
                     Opening stock - later changes use Adjust.
                   </p>
+                  {/* ARGUS #1193: a negative opening quantity used to be
+                      refused silently by the resolver. */}
+                  {form.formState.errors.quantityOnHand && (
+                    <p className="text-terracotta text-sm">
+                      {form.formState.errors.quantityOnHand.message}
+                    </p>
+                  )}
                 </>
               )}
             </div>
@@ -295,6 +306,11 @@ export function PackagingItemFormDialog({
                 min={0}
                 {...form.register('lowStockThreshold')}
               />
+              {form.formState.errors.lowStockThreshold && (
+                <p className="text-terracotta text-sm">
+                  {form.formState.errors.lowStockThreshold.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pkg-per-parcel">Per Parcel{suffix ? ` (${suffix})` : ''}</Label>
@@ -308,6 +324,11 @@ export function PackagingItemFormDialog({
                 })}
                 placeholder="1"
               />
+              {form.formState.errors.consumptionPerParcel && (
+                <p className="text-terracotta text-sm">
+                  {form.formState.errors.consumptionPerParcel.message}
+                </p>
+              )}
               {perParcelRate && perParcelRate.effective > 0 ? (
                 <p className="text-espresso/50 text-xs">
                   Dispatch deducts {formatPackagingQuantity(perParcelRate.effective, unit)} per
