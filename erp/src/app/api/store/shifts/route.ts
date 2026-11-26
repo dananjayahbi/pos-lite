@@ -44,11 +44,66 @@ export async function GET(request: NextRequest) {
 
     const url = request.nextUrl;
     const cashierId = url.searchParams.get('cashierId') ?? undefined;
-    const status = (url.searchParams.get('status') as ShiftStatus) ?? undefined;
-    const from = url.searchParams.get('from') ? new Date(url.searchParams.get('from')!) : undefined;
-    const to = url.searchParams.get('to') ? new Date(url.searchParams.get('to')!) : undefined;
-    const page = url.searchParams.get('page') ? Number(url.searchParams.get('page')) : 1;
-    const limit = url.searchParams.get('limit') ? Number(url.searchParams.get('limit')) : 20;
+    // ARGUS #1139: an unknown status used to be cast straight to the Prisma
+    // enum and surface as an unhandled 500. Validate it and name the offending
+    // value in a 400 instead.
+    const rawStatus = url.searchParams.get('status');
+    let status: ShiftStatus | undefined;
+    if (rawStatus !== null && rawStatus !== '') {
+      if (rawStatus !== 'OPEN' && rawStatus !== 'CLOSED') {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: `Invalid status "${rawStatus}". Expected OPEN or CLOSED.`,
+            },
+          },
+          { status: 400 },
+        );
+      }
+      status = rawStatus;
+    }
+    // Malformed dates/paging have the same failure mode: reject before the
+    // query instead of letting an Invalid Date or NaN reach Prisma.
+    const fromRaw = url.searchParams.get('from');
+    const toRaw = url.searchParams.get('to');
+    const from = fromRaw ? new Date(fromRaw) : undefined;
+    const to = toRaw ? new Date(toRaw) : undefined;
+    if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime()))) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'from and to must be valid ISO dates',
+          },
+        },
+        { status: 400 },
+      );
+    }
+    const pageRaw = url.searchParams.get('page');
+    const limitRaw = url.searchParams.get('limit');
+    const page = pageRaw ? Number(pageRaw) : 1;
+    const limit = limitRaw ? Number(limitRaw) : 20;
+    if (
+      !Number.isInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'page must be a positive integer and limit must be between 1 and 100',
+          },
+        },
+        { status: 400 },
+      );
+    }
 
     const result = await getShifts(
       tenantId,
