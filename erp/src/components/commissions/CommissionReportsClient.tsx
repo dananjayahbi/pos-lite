@@ -38,6 +38,7 @@ import { formatRupee } from '@/lib/format';
 import { formatLocalDateYmd } from '@/lib/utils/commission-period';
 import {
   commissionPayoutAmount,
+  formatCommissionDate,
   formatCommissionDateTime,
   formatCommissionWindow,
 } from '@/lib/services/commissionPayoutPresentation.core';
@@ -285,8 +286,8 @@ export default function CommissionReportsClient() {
         Number(s.totalEarned).toFixed(2),
         Number(s.totalPaid).toFixed(2),
         Number(s.unpaid).toFixed(2),
-        periodStart,
-        periodEnd,
+        formatCommissionDate(periodStart),
+        formatCommissionDate(periodEnd),
       ]),
     ];
     const csv = rows
@@ -494,7 +495,8 @@ export default function CommissionReportsClient() {
             </div>
           ) : payoutHistoryState === 'empty' ? (
             <div className="rounded-lg border border-dashed border-mist bg-pearl/50 px-4 py-8 text-center text-sm text-sand-ink">
-              No payouts recorded for commission period {periodStart} to {periodEnd}.
+              No payouts recorded for commission period{' '}
+              {formatCommissionWindow(periodStart, periodEnd)}.
             </div>
           ) : (
             <>
@@ -596,7 +598,7 @@ export default function CommissionReportsClient() {
                 <span className="font-semibold">
                   {payoutTarget.fullName ?? staffDisplayName(payoutTarget.email)}
                 </span>{' '}
-                for the period {periodStart} to {periodEnd}. Unpaid balance:{' '}
+                for the period {formatCommissionWindow(periodStart, periodEnd)}. Unpaid balance:{' '}
                 <span className="font-semibold">{formatRupee(payoutTarget.unpaid)}</span>.
               </p>
 
