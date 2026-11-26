@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
+import { RefreshCw } from 'lucide-react';
 import { useRecentMovements } from '@/hooks/useRecentMovements';
 import { stockActorLabel } from '@/lib/stock/actor-label';
 import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
 import { movementReasonBadge } from './movementReasonBadge';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -22,7 +24,7 @@ function formatDateTime(value: string) {
 }
 
 export function RecentStockMovementsCard() {
-  const { data, isLoading } = useRecentMovements();
+  const { data, isLoading, isError, isFetching, refetch } = useRecentMovements();
   const movements = data?.data ?? [];
 
   return (
@@ -48,7 +50,26 @@ export function RecentStockMovementsCard() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isLoading
+            {isError ? (
+              <TableRow>
+                <TableCell colSpan={5} className="py-10 text-center">
+                  <p className="font-medium text-red-700">Stock movements could not be loaded.</p>
+                  <p className="mt-1 text-sm text-red-600">
+                    This is a feed error, not an empty movement log.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3 border-red-300 text-red-700 hover:bg-red-50"
+                    onClick={() => void refetch()}
+                    disabled={isFetching}
+                  >
+                    <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+                    Retry
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ) : isLoading
               ? Array.from({ length: 5 }).map((_, index) => (
                   <TableRow key={index}>
                     <TableCell><Skeleton className="h-4 w-20" /></TableCell>
