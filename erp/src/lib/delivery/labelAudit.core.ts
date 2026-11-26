@@ -32,6 +32,15 @@ export function toLabelSenderSnapshot(value: unknown): LabelSenderSnapshot | nul
   };
 }
 
+/** True when an audit value actually carried any recorded sender field. */
+export function hasLabelSenderSnapshot(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const raw = value as Record<string, unknown>;
+  return (['brandName', 'fromContact', 'pickupAddress'] as const).some(
+    (key) => typeof raw[key] === 'string',
+  );
+}
+
 /** Only the sender fields that actually changed, in label order. */
 export function labelSenderChanges(
   before: LabelSenderSnapshot | null | undefined,
