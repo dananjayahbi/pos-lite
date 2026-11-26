@@ -78,8 +78,19 @@ const NicSchema = z
   ])
   .optional();
 
-/** Optional secondary/contact number using the shared SL phone contract. */
-const ContactNumberSchema = z.union([z.literal(''), zSriLankaPhone()]).optional();
+/**
+ * Optional secondary/contact number using the shared SL phone contract.
+ *
+ * ARGUS #1224: a `z.union([z.literal(''), phone])` reported the union's generic
+ * "Invalid input" instead of the format message. Normalize a blank value first
+ * so the parser reaches the phone schema (and its plain-language message).
+ */
+const ContactNumberSchema = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  zSriLankaPhone({
+    message: 'Enter a valid Sri Lankan phone number (+94XXXXXXXXX or 0XXXXXXXXX)',
+  }).optional(),
+);
 
 const staffProfileFields = {
   fullName: optionalText(100),
