@@ -22,7 +22,10 @@ export async function GET(_request: Request, props: { params: Promise<{ id: stri
       );
     }
 
-    if (!hasPermission(session.user, PERMISSIONS.SALE.viewSale)) {
+    // ARGUS #1134: the return record is part of the management ledger, so it
+    // takes the same key as the returns list (`sale:view_history`). A cashier
+    // holding only `sale:view` must not read an arbitrary return by id.
+    if (!hasPermission(session.user, PERMISSIONS.SALE.viewSaleHistory)) {
       return NextResponse.json(
         { success: false, error: { code: 'FORBIDDEN', message: 'Insufficient permissions' } },
         { status: 403 },

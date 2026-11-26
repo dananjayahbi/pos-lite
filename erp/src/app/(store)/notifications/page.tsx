@@ -3,9 +3,11 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   Bell,
   Check,
   CheckCheck,
+  RotateCcw,
   XCircle,
 } from 'lucide-react';
 import { normalizeRupeeText } from '@/lib/format';
@@ -45,7 +47,7 @@ export default function NotificationsPage() {
   const [status, setStatus] = useState<NotificationStatusFilter>('all');
   const [page, setPage] = useState(1);
 
-  const { data, isLoading } = useGetNotifications({ status, page, limit: 20 });
+  const { data, isLoading, isError, refetch, isFetching } = useGetNotifications({ status, page, limit: 20 });
   const notifications = data?.data.notifications ?? [];
   const unreadCount = data?.data.unreadCount ?? 0;
   const meta = data?.meta;
@@ -96,7 +98,7 @@ export default function NotificationsPage() {
             </Button>
           ))}
 
-          <Button variant="outline" onClick={handleMarkAllRead} disabled={unreadCount === 0}>
+          <Button variant="outline" onClick={handleMarkAllRead} disabled={isError || unreadCount === 0}>
             <CheckCheck className="mr-2 h-4 w-4" />
             Mark all read
           </Button>
@@ -109,7 +111,9 @@ export default function NotificationsPage() {
             <CardTitle className="text-sm text-sand-ink">Unread right now</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-display text-3xl text-espresso">{unreadCount}</p>
+            <p className="font-display text-3xl text-espresso">
+              {isError ? '—' : unreadCount}
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -117,7 +121,9 @@ export default function NotificationsPage() {
             <CardTitle className="text-sm text-sand-ink">Showing</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-display text-3xl text-espresso">{notifications.length}</p>
+            <p className="font-display text-3xl text-espresso">
+              {isError || isLoading ? '—' : notifications.length}
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -136,6 +142,23 @@ export default function NotificationsPage() {
             Array.from({ length: 6 }).map((_, index) => (
               <Skeleton key={index} className="h-24 w-full" />
             ))
+          ) : isError ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-10 text-center"
+            >
+              <AlertTriangle className="h-8 w-8 text-red-700" />
+              <div>
+                <p className="font-medium text-red-800">Notifications could not be loaded</p>
+                <p className="mt-1 text-sm text-red-800/80">
+                  This is a load failure - it does not mean the inbox is empty.
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+                <RotateCcw className="mr-2 h-3.5 w-3.5" />
+                {isFetching ? 'Retrying…' : 'Retry'}
+              </Button>
+            </div>
           ) : notifications.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Bell className="h-10 w-10 text-mist-ink" />
@@ -223,7 +246,7 @@ export default function NotificationsPage() {
         </CardContent>
       </Card>
 
-      {meta && meta.total > meta.limit && (
+      {!isError && meta && meta.total > meta.limit && (
         <div className="flex items-center justify-between">
           <p className="text-sm text-sand-ink">
             Page {meta.page} · {meta.total} total notifications
