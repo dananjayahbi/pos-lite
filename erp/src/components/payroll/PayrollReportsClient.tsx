@@ -329,7 +329,7 @@ function PayrollReportsContent() {
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat
-              label="Paid employees"
+              label={runStatus?.paid ? 'Paid employees' : 'Eligible employees'}
               value={
                 headcount ? `${headcount.paid} of ${headcount.total}` : String(run.items.length)
               }
