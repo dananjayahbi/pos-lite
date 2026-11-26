@@ -175,12 +175,20 @@ export function StockControlDashboard({ permissions }: StockControlDashboardProp
             <strong>{summary?.lowStockVariants}</strong> variants are at or below their low stock
             threshold.
           </p>
-          <Link
-            href="/stock-control/low-stock"
-            className="whitespace-nowrap font-body text-sm font-medium text-[#B7791F] underline-offset-2 hover:underline"
-          >
-            View Low Stock List →
-          </Link>
+          {/* ARGUS #1159: only offer the list link to a role that can open it. */}
+          {canViewStock ? (
+            <Link
+              href="/stock-control/low-stock"
+              className="whitespace-nowrap font-body text-sm font-medium text-[#B7791F] underline-offset-2 hover:underline"
+            >
+              View Low Stock List →
+            </Link>
+          ) : (
+            <span className="whitespace-nowrap font-body text-sm font-medium text-[#B7791F]">
+              Stock access required to view the list
+            </span>
+          )}
+
         </div>
       )}
 

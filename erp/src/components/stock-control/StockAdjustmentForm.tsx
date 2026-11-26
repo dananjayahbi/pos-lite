@@ -175,6 +175,10 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
   const [selectedVariant, setSelectedVariant] = useState<VariantData | null>(null);
   const [isLoadingVariants, setIsLoadingVariants] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // ARGUS #1152: a rejected submit must never look like a dead button. The
+  // submit handler records the attempt so the form can render a visible
+  // summary even when the failing field (product/variant) is off-screen.
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   // ARGUS #194: refresh every cache a successful adjustment touches.
   const invalidateStockQueries = useInvalidateStockQueries();
 
@@ -262,6 +266,18 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
       : 0;
   const projectedStock = currentStock + delta;
   const wouldGoNegative = projectedStock < 0;
+
+  // ARGUS #1152: collect the current resolver messages so a rejected submit
+  // shows a visible summary instead of appearing to do nothing.
+  const submitErrorMessages = submitAttempted
+    ? Array.from(
+        new Set(
+          Object.values(form.formState.errors)
+            .map((fieldError) => fieldError?.message)
+            .filter((message): message is string => typeof message === 'string'),
+        ),
+      )
+    : [];
 
   // ── Product search with debounce ───────────────────────────────────────────
 
@@ -399,6 +415,17 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
   // ── Submit ─────────────────────────────────────────────────────────────────
 
   const onSubmit = async (values: FormValues) => {
+    // ARGUS #1152: belt-and-braces guard for the case the resolver is bypassed.
+    // The visible field error (and summary above) is still the primary UX.
+    if (!values.variantId) {
+      form.setError('variantId', {
+        type: 'manual',
+        message: 'Select a variant before submitting',
+      });
+      setSubmitAttempted(true);
+      return;
+    }
+    setSubmitAttempted(false);
     const quantityDelta =
       values.adjustmentType === 'add' ? values.quantity : -values.quantity;
 
@@ -479,7 +506,28 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
         </p>
       </div>
 
-      <form onSubmit={form.handleSubmit(onSubmit as never)} className="space-y-6">
+      <form
+        onSubmit={form.handleSubmit(onSubmit as never, () => setSubmitAttempted(true))}
+        className="space-y-6"
+        noValidate
+      >
+        {submitErrorMessages.length > 0 && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="rounded-md border border-red-200 bg-red-50 px-3 py-2"
+          >
+            <p className="font-body text-sm font-medium text-red-700">
+              This adjustment was not submitted. Fix the highlighted fields below.
+            </p>
+            <ul className="mt-1 list-inside list-disc font-body text-xs text-red-600">
+              {submitErrorMessages.map((message) => (
+                <li key={message}>{message}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <Card className="border-sand/40">
           <CardHeader>
             <CardTitle className="font-display text-lg text-espresso">

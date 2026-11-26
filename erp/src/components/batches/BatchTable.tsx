@@ -22,9 +22,11 @@ function formatDate(iso: string | null): string {
 interface BatchTableProps {
   batches: BatchListItem[];
   isLoading: boolean;
+  /** ARGUS #1155: the batch a stock movement pointed at, highlighted in place. */
+  highlightBatchId?: string | undefined;
 }
 
-export function BatchTable({ batches, isLoading }: BatchTableProps) {
+export function BatchTable({ batches, isLoading, highlightBatchId }: BatchTableProps) {
   if (isLoading) {
     return (
       <div className="space-y-2">
@@ -59,7 +61,14 @@ export function BatchTable({ batches, isLoading }: BatchTableProps) {
         </thead>
         <tbody className="divide-y">
           {batches.map((batch) => (
-            <tr key={batch.id} className="hover:bg-muted/30">
+            <tr
+              key={batch.id}
+              className={
+                batch.id === highlightBatchId
+                  ? 'bg-amber-50 ring-1 ring-inset ring-amber-300'
+                  : 'hover:bg-muted/30'
+              }
+            >
               <td className="px-4 py-2.5">
                 <div className="font-medium">{batch.productName}</div>
                 <div className="text-xs text-muted-foreground">{batch.variantLabel}</div>

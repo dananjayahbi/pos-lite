@@ -22,6 +22,10 @@ import {
   RAW_MATERIAL_ADJUSTMENT_REASON_LABELS,
   type RawMaterialAdjustmentHistoryItem,
 } from '@/lib/services/rawMaterialAdjustment.core';
+import {
+  formatStockMovementDisplayTimestamp,
+  STOCK_MOVEMENT_TIME_ZONE,
+} from '@/lib/stock/movement-timestamp';
 
 interface RawMaterialHistoryDialogProps {
   open: boolean;
@@ -29,16 +33,14 @@ interface RawMaterialHistoryDialogProps {
   material: { id: string; name: string; unitShortLabel: string } | null;
 }
 
+/**
+ * ARGUS #1180: the history used the viewer's machine clock, so the same audit
+ * row read 5½ hours ahead of the store's Colombo time. Render through the one
+ * shared stock display formatter (Asia/Colombo) the movement screens use.
+ */
 function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const formatted = formatStockMovementDisplayTimestamp(value);
+  return formatted || '-';
 }
 
 function formatDelta(value: string | null): string {
@@ -82,7 +84,8 @@ export function RawMaterialHistoryDialog({
         <DialogHeader>
           <DialogTitle>Adjustment history - {material.name}</DialogTitle>
           <DialogDescription>
-            Stock changes recorded with a reason, newest first.
+            Stock changes recorded with a reason, newest first. Times are shown in{' '}
+            {STOCK_MOVEMENT_TIME_ZONE.replace('_', ' ')} (store time).
           </DialogDescription>
         </DialogHeader>
 
