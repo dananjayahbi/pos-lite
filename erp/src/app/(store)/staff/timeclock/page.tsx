@@ -41,6 +41,7 @@ import {
   type AttendanceCalendarSettings,
   type AttendanceDisplayStatus,
 } from '@/lib/attendance/attendanceCalendar.core';
+import { formatAttendanceDayLabel } from '@/lib/attendance/attendancePresentation.core';
 import { summarizeDailyAttendance } from '@/lib/attendance/attendanceSummary.core';
 import { resolveAttendanceDateRange } from '@/lib/attendance/attendanceRange.core';
 import { summarizePunchIntervals } from '@/lib/attendance/punchIntervals.core';
@@ -290,7 +291,12 @@ export default function TimeclockPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const { data: calendarData } = useQuery<{ success: boolean; data: AttendanceCalendarSettings }>({
+  const {
+    data: calendarData,
+    isLoading: calendarLoading,
+    error: calendarError,
+    refetch: refetchCalendar,
+  } = useQuery<{ success: boolean; data: AttendanceCalendarSettings }>({
     queryKey: ['attendance-settings'],
     queryFn: async () => {
       const res = await fetch('/api/store/timeclock/settings');
@@ -334,7 +340,7 @@ export default function TimeclockPage() {
       return json;
     },
     onSuccess: () => {
-      toast.success(`${date} is now a holiday  -  no absences were recorded.`);
+      toast.success(`${formatAttendanceDayLabel(date)} is now a holiday  -  no absences were recorded.`);
       queryClient.invalidateQueries({ queryKey: ['attendance'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-settings'] });
     },
@@ -667,7 +673,11 @@ export default function TimeclockPage() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-normal text-sand-ink">Overtime Today</CardTitle>
+            <CardTitle className="text-sm font-normal text-sand-ink">
+              {date === todayYmd()
+                ? 'Overtime Today'
+                : `Overtime (${formatAttendanceDayLabel(date)})`}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="font-display text-3xl font-bold text-terracotta">
@@ -682,7 +692,7 @@ export default function TimeclockPage() {
         {canManage && selectedUserIds.length > 0 && (
           <div className="mb-3 flex flex-wrap items-end gap-3 rounded-lg border border-mist bg-linen/40 p-3">
             <p className="text-espresso mr-auto text-sm font-medium">
-              {selectedUserIds.length} selected for {date}
+              {selectedUserIds.length} selected for {formatAttendanceDayLabel(date)}
             </p>
             <div>
               <Label htmlFor="bulk-attendance-status" className="font-body text-xs text-sand-ink">
@@ -893,7 +903,7 @@ export default function TimeclockPage() {
             <DialogTitle className="font-display">Punches for the day</DialogTitle>
             <DialogDescription>
               {punchesRow
-                ? `${punchesRow.fullName ?? staffDisplayName(punchesRow.email)} on ${date}. The table shows the earliest clock-in and latest clock-out; every interval and the gaps between them are listed here.`
+                ? `${punchesRow.fullName ?? staffDisplayName(punchesRow.email)} on ${formatAttendanceDayLabel(date)}. The table shows the earliest clock-in and latest clock-out; every interval and the gaps between them are listed here.`
                 : ''}
             </DialogDescription>
           </DialogHeader>
@@ -969,6 +979,32 @@ export default function TimeclockPage() {
 
       {canManage && calendarData ? (
         <AttendanceCalendarCard calendar={calendarData.data} onSaved={invalidate} />
+      ) : canManage && calendarError ? (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="font-display text-espresso">
+              Attendance calendar could not be loaded
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-[#9B2226]">
+              {calendarError instanceof Error
+                ? calendarError.message
+                : 'The calendar settings request failed. The editor is hidden until they load.'}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="border-mist text-espresso"
+              onClick={() => {
+                void refetchCalendar();
+              }}
+              disabled={calendarLoading}
+            >
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
       ) : null}
 
       <AttendanceStatusDialog

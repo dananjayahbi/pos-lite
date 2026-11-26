@@ -38,6 +38,7 @@ import { formatRupee } from '@/lib/format';
 import { formatLocalDateYmd } from '@/lib/utils/commission-period';
 import {
   commissionPayoutAmount,
+  formatCommissionDate,
   formatCommissionDateTime,
   formatCommissionWindow,
 } from '@/lib/services/commissionPayoutPresentation.core';
@@ -128,6 +129,15 @@ export default function CommissionReportsClient() {
   const [proofReference, setProofReference] = useState('');
   const [selectedHistory, setSelectedHistory] = useState<CommissionPayoutHistoryRecord | null>(null);
 
+  // ARGUS #1238: an inverted window is invalid input, not an empty period.
+  // Validate before querying so the page shows one clear error instead of a
+  // 400 summary plus a valid-looking empty payout history.
+  const periodInvalid =
+    Boolean(periodStart) && Boolean(periodEnd) && periodEnd < periodStart;
+  const periodError = periodInvalid
+    ? `The period end (${formatCommissionDate(periodEnd)}) cannot be before the period start (${formatCommissionDate(periodStart)}).`
+    : null;
+
   const {
     data: summaryData,
     isLoading,
@@ -136,6 +146,7 @@ export default function CommissionReportsClient() {
     refetch: refetchSummary,
   } = useQuery<CommissionSummary[]>({
     queryKey: ['commission-summary', periodStart, periodEnd],
+    enabled: !periodInvalid,
     queryFn: () => {
       const params = new URLSearchParams({
         periodStart: new Date(periodStart).toISOString(),
@@ -160,6 +171,7 @@ export default function CommissionReportsClient() {
     total?: number;
   }>({
     queryKey: ['commission-payout-history', periodStart, periodEnd, payoutPage],
+    enabled: !periodInvalid,
     queryFn: () => {
       const params = new URLSearchParams({
         periodStart: new Date(periodStart).toISOString(),
@@ -260,6 +272,9 @@ export default function CommissionReportsClient() {
   const payoutRemaining = Math.max(0, payoutUnpaid - payoutAmountNumber);
   const payoutIsFull =
     payoutUnpaid > 0 && Math.abs(payoutAmountNumber - payoutUnpaid) < 0.005;
+  // ARGUS #1236: an over-balance amount is invalid, not a partial payout.
+  const payoutExceedsBalance =
+    payoutUnpaid > 0 && payoutAmountNumber > payoutUnpaid + 0.005;
   const insufficientFunds = selectedAccount
     ? payoutAmountNumber > Number(selectedAccount.balance) + 0.005
     : false;
@@ -267,7 +282,8 @@ export default function CommissionReportsClient() {
     Boolean(paymentAccountId) &&
     payoutAmountNumber > 0 &&
     payoutAmountNumber <= payoutUnpaid + 0.005 &&
-    !insufficientFunds;
+    !insufficientFunds &&
+    !periodInvalid;
 
   const downloadCSV = useCallback(() => {
     if (summaries.length === 0) {
@@ -282,8 +298,8 @@ export default function CommissionReportsClient() {
         Number(s.totalEarned).toFixed(2),
         Number(s.totalPaid).toFixed(2),
         Number(s.unpaid).toFixed(2),
-        periodStart,
-        periodEnd,
+        formatCommissionDate(periodStart),
+        formatCommissionDate(periodEnd),
       ]),
     ];
     const csv = rows
@@ -310,11 +326,13 @@ export default function CommissionReportsClient() {
           <div className="rounded-lg border border-mist bg-pearl/40 px-4 py-3 text-right">
             <p className="text-xs uppercase tracking-[0.2em] text-sand-ink">Open liability</p>
             <p className="font-display text-2xl text-espresso">
-              {summaryState === 'error'
+              {periodInvalid
                 ? 'Unavailable'
-                : summaryState === 'loading'
-                  ? '-'
-                  : formatRupee(totalUnpaid.toFixed(2))}
+                : summaryState === 'error'
+                  ? 'Unavailable'
+                  : summaryState === 'loading'
+                    ? '-'
+                    : formatRupee(totalUnpaid.toFixed(2))}
             </p>
           </div>
           <Button
@@ -363,7 +381,13 @@ export default function CommissionReportsClient() {
       </Card>
 
       {/* Summary Table */}
-      {summaryState === 'loading' ? (
+      {periodInvalid ? (
+        <Card>
+          <CardContent className="py-8 text-center text-sm" role="alert">
+            <p className="text-[#9B2226]">{periodError}</p>
+          </CardContent>
+        </Card>
+      ) : summaryState === 'loading' ? (
         <div className="space-y-3">
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full" />
@@ -462,6 +486,7 @@ export default function CommissionReportsClient() {
         </Card>
       )}
 
+      {!periodInvalid && (
       <Card>
         <CardHeader>
           <CardTitle className="text-lg font-display text-espresso">Payout History for the Selected Commission Period</CardTitle>
@@ -491,7 +516,8 @@ export default function CommissionReportsClient() {
             </div>
           ) : payoutHistoryState === 'empty' ? (
             <div className="rounded-lg border border-dashed border-mist bg-pearl/50 px-4 py-8 text-center text-sm text-sand-ink">
-              No payouts recorded for commission period {periodStart} to {periodEnd}.
+              No payouts recorded for commission period{' '}
+              {formatCommissionWindow(periodStart, periodEnd)}.
             </div>
           ) : (
             <>
@@ -579,6 +605,7 @@ export default function CommissionReportsClient() {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Payout Confirmation Dialog */}
       <Dialog open={payoutOpen} onOpenChange={setPayoutOpen}>
@@ -593,7 +620,7 @@ export default function CommissionReportsClient() {
                 <span className="font-semibold">
                   {payoutTarget.fullName ?? staffDisplayName(payoutTarget.email)}
                 </span>{' '}
-                for the period {periodStart} to {periodEnd}. Unpaid balance:{' '}
+                for the period {formatCommissionWindow(periodStart, periodEnd)}. Unpaid balance:{' '}
                 <span className="font-semibold">{formatRupee(payoutTarget.unpaid)}</span>.
               </p>
 
@@ -611,10 +638,18 @@ export default function CommissionReportsClient() {
                     className="font-mono"
                   />
                   <p className="text-xs text-sand-ink">
-                    {payoutIsFull
-                      ? 'Pays the full balance.'
-                      : `Leaves ${formatRupee(payoutRemaining.toFixed(2))} unpaid for a later payout.`}
+                    {payoutExceedsBalance
+                      ? null
+                      : payoutIsFull
+                        ? 'Pays the full balance.'
+                        : `Leaves ${formatRupee(payoutRemaining.toFixed(2))} unpaid for a later payout.`}
                   </p>
+                  {payoutExceedsBalance && (
+                    <p className="text-xs text-[#9B2226]">
+                      Amount cannot exceed the unpaid balance of{' '}
+                      {formatRupee(payoutUnpaid.toFixed(2))}.
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="payment-account">Payment Account</Label>
@@ -685,7 +720,7 @@ export default function CommissionReportsClient() {
                 </div>
               </div>
 
-              {!payoutIsFull && payoutAmountNumber > 0 && (
+              {!payoutIsFull && !payoutExceedsBalance && payoutAmountNumber > 0 && (
                 <div className="rounded-lg border border-[#B7791F]/30 bg-[#FDF6E7] p-3 text-xs text-espresso">
                   Partial payout: {formatRupee(payoutAmountNumber.toFixed(2))} now,{' '}
                   {formatRupee(payoutRemaining.toFixed(2))} stays outstanding.
