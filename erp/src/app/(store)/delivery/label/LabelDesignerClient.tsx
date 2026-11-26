@@ -105,6 +105,7 @@ export function LabelDesignerClient() {
           meta={meta}
           history={history}
           canReset={canManage && saved}
+          hasSavedOverride={saved}
           isResetting={reset.isPending}
           onReset={() => reset.mutate()}
         />

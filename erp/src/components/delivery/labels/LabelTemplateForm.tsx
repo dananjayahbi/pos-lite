@@ -28,6 +28,8 @@ interface LabelTemplateFormProps {
   history?: LabelTemplateHistoryEntry[];
   /** True when a saved override exists that a reset would discard. */
   canReset?: boolean;
+  /** True when any saved template override exists (even a legacy one). */
+  hasSavedOverride?: boolean;
   isResetting?: boolean;
   onReset?: () => void;
 }
@@ -57,6 +59,7 @@ export function LabelTemplateForm({
   meta,
   history = [],
   canReset = false,
+  hasSavedOverride = false,
   isResetting = false,
   onReset,
 }: LabelTemplateFormProps) {
@@ -84,7 +87,7 @@ export function LabelTemplateForm({
           </p>
 
           <p className="text-xs text-sand-ink" data-testid="label-template-provenance">
-            {labelTemplateProvenance(meta)}
+            {labelTemplateProvenance(meta, hasSavedOverride)}
           </p>
 
           <div className="flex flex-wrap items-center gap-3">
