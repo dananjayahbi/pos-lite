@@ -37,5 +37,12 @@ export function useCourierSettings() {
     },
   });
 
-  return { data: query.data, isLoading: query.isLoading, save };
+  return {
+    data: query.data,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    isFetching: query.isFetching,
+    refetch: query.refetch,
+    save,
+  };
 }

@@ -12,6 +12,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDashboardDay } from '@/lib/dashboard/dateFormat';
 import { formatRupee } from '@/lib/format';
+import { formatChartAxisAmount } from './analytics';
 import type { DailyRevenue } from './types';
 
 interface RevenueTrendChartProps {
@@ -30,7 +31,7 @@ export function RevenueTrendChart({ data }: RevenueTrendChartProps) {
         <CardTitle className="text-base font-semibold text-espresso">
           Revenue Trend
         </CardTitle>
-        <p className="text-xs text-sand-ink">Last 7 days</p>
+        <p className="text-xs text-sand-ink">Last 7 days · excl. tax, net of refunds</p>
       </CardHeader>
       <CardContent>
         {data.length === 0 ? (
@@ -57,7 +58,8 @@ export function RevenueTrendChart({ data }: RevenueTrendChartProps) {
                 tick={{ fontSize: 11, fill: '#CBAD8D' }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
+                width={80}
+                tickFormatter={formatChartAxisAmount}
               />
               <Tooltip
                 contentStyle={{

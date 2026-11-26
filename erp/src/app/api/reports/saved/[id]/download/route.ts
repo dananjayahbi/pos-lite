@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { requirePermissionResponse } from '@/lib/api/permission-guard';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { downloadFile } from '@/lib/storage';
-import { getExtensionFromKey, buildDisplayFilename } from '@/lib/reports/saved-report-storage';
+import { getExtensionFromKey, buildDisplayFilename, SAVED_REPORTS_FOLDER } from '@/lib/reports/saved-report-storage';
 import { savedReportPermission } from '@/lib/reports/savedReportAccess.core';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
 import { getClientIp } from '@/lib/utils/request';
@@ -20,9 +20,11 @@ const MIME_BY_EXT: Record<string, string> = {
  * Download the generated artifact for a saved report.
  *
  * The stored object is streamed from object storage and returned with an
- * `Content-Disposition: attachment` header so the browser saves the file. If the
- * record has a public `fileUrl` (R2 public bucket) we could redirect there, but
- * streaming through the API keeps access control consistent with auth checks.
+ * `Content-Disposition: attachment` header so the browser saves the file.
+ * ARGUS #1274: this route is the ONLY way to read an artifact — it does not
+ * redirect to a public bucket URL, and the object key/URL are never exposed to
+ * the client. Access requires a session, the owning tenant/user, the report
+ * type permission and `report:export`.
  */
 export async function GET(
   request: Request,
@@ -69,6 +71,16 @@ export async function GET(
     if (typeForbidden) return typeForbidden;
 
     if (!savedReport.storageKey) {
+      return NextResponse.json(
+        { success: false, error: { code: 'NOT_FOUND', message: 'No stored artifact for this report' } },
+        { status: 404 },
+      );
+    }
+
+    // Defence in depth: only objects under the saved-report prefix belong to
+    // this feature. A tampered/legacy row must not turn this route into an
+    // arbitrary object-storage reader.
+    if (!savedReport.storageKey.startsWith(`${SAVED_REPORTS_FOLDER}/`)) {
       return NextResponse.json(
         { success: false, error: { code: 'NOT_FOUND', message: 'No stored artifact for this report' } },
         { status: 404 },

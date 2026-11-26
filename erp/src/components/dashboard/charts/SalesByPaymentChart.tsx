@@ -9,7 +9,9 @@ const COLORS: Record<string, string> = {
   CASH: '#22c55e',
   CARD: '#3b82f6',
   STORE_CREDIT: '#a855f7',
+  EXCHANGE_CREDIT: '#c084fc',
   BANK_TRANSFER: '#f59e0b',
+  LANKAQR: '#0ea5e9',
   OTHER: '#D1C7BD',
 };
 
@@ -26,7 +28,7 @@ export function SalesByPaymentChart({ data }: SalesByPaymentChartProps) {
         <CardTitle className="text-base font-semibold text-espresso">
           Sales by Payment
         </CardTitle>
-        <p className="text-xs text-sand-ink">Last 7 days</p>
+        <p className="text-xs text-sand-ink">Collected by tender, incl. tax · last 7 days</p>
       </CardHeader>
       <CardContent>
         {data.length === 0 ? (

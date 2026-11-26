@@ -13,6 +13,7 @@ import {
   filterSnapshotColumns,
   savedReportPermission,
 } from '@/lib/reports/savedReportAccess.core';
+import { toSavedReportView } from '@/lib/reports/savedReportArtifact.core';
 import { buildSavedReportKey } from '@/lib/reports/saved-report-storage';
 import type { ReportColumn } from '@/lib/reports/export';
 import { zSafeShortText } from '@/lib/validators/shared';
@@ -88,10 +89,13 @@ export async function GET() {
     });
 
     // A saved report is only listed when the user can view its report type
-    // (ARGUS #446), not merely the sales-report key.
-    const visible = reports.filter((report) =>
-      hasPermission(session.user, savedReportPermission(report.reportType)),
-    );
+    // (ARGUS #446), not merely the sales-report key. ARGUS #1274: rows are also
+    // projected without `storageKey`/`fileUrl` — the stored artifact is private
+    // and only readable through the authenticated download route; possession of
+    // a public object URL must never be enough.
+    const visible = reports
+      .filter((report) => hasPermission(session.user, savedReportPermission(report.reportType)))
+      .map(toSavedReportView);
 
     return NextResponse.json({ success: true, data: visible });
   } catch (error) {
@@ -197,7 +201,11 @@ export async function POST(request: NextRequest) {
         filters: snapshotFilters as unknown as Prisma.InputJsonValue,
         format: generated.extension,
         storageKey: uploadResult.path,
-        fileUrl: uploadResult.url,
+        // ARGUS #1274: never persist a public object URL for a financial
+        // artifact. The key is private server state; reads go through the
+        // authenticated download route. (Column kept for older rows, which are
+        // projected out of every API response.)
+        fileUrl: null,
       },
     });
 

@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRupee } from '@/lib/format';
+import { formatChartAxisAmount } from './analytics';
 import type { TopProduct } from './types';
 
 interface TopProductsChartProps {
@@ -29,7 +30,7 @@ export function TopProductsChart({ data }: TopProductsChartProps) {
         <CardTitle className="text-base font-semibold text-espresso">
           Top Products
         </CardTitle>
-        <p className="text-xs text-sand-ink">By revenue · Last 7 days</p>
+        <p className="text-xs text-sand-ink">By revenue · excl. tax · last 7 days</p>
       </CardHeader>
       <CardContent>
         {data.length === 0 ? (
@@ -49,7 +50,7 @@ export function TopProductsChart({ data }: TopProductsChartProps) {
                 tick={{ fontSize: 11, fill: '#CBAD8D' }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
+                tickFormatter={formatChartAxisAmount}
               />
               <YAxis
                 type="category"
