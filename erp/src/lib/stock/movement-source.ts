@@ -56,16 +56,14 @@ export function resolveStockMovementSource(
     );
   }
   if (movement.batchId) {
-    // There is no batch detail route. The batch list filters by variant, which
-    // is the closest existing landing page for the referenced batch.
-    return source(
-      'batch',
-      'Batch',
-      movement.batchId,
-      movement.variantId
-        ? `/inventory/batches?variantId=${encodeURIComponent(movement.variantId)}`
-        : '/inventory/batches',
-    );
+    // There is no batch detail route. The batch list filters by variant and
+    // highlights the exact batch row, so the movement's lot resolves directly
+    // instead of landing on an unfiltered (and, for a since-consumed batch,
+    // empty-looking) list. ARGUS #1155.
+    const params = new URLSearchParams();
+    if (movement.variantId) params.set('variantId', movement.variantId);
+    params.set('batchId', movement.batchId);
+    return source('batch', 'Batch', movement.batchId, `/inventory/batches?${params}`);
   }
   return null;
 }
