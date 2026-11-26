@@ -210,8 +210,6 @@ async function buildSalesCards(tenantId: string, todayStart: Date, todayEnd: Dat
     </>
   );
 }
-  );
-}
 
 async function RecentSales({ tenantId }: { tenantId: string }) {
   const sales = await prisma.sale.findMany({
