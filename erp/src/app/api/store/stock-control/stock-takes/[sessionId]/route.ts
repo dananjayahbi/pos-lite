@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
+import { stockTakeCategoryLookupWhere } from '@/lib/services/stockTakePolicy.core';
 
 export async function GET(
   _request: Request,
@@ -71,7 +72,22 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ success: true, data: stockTakeSession });
+    // ARGUS #1168: the session and review screens must name the counted
+    // category, not just flag that a filter is active. Resolve the tenant-scoped
+    // name here (a foreign/deleted id resolves to null, never a leaked name).
+    const categoryName = stockTakeSession.categoryId
+      ? (
+          await prisma.category.findFirst({
+            where: stockTakeCategoryLookupWhere(tenantId, stockTakeSession.categoryId),
+            select: { name: true },
+          })
+        )?.name ?? null
+      : null;
+
+    return NextResponse.json({
+      success: true,
+      data: { ...stockTakeSession, categoryName },
+    });
   } catch {
     return NextResponse.json(
       { success: false, error: { code: 'INTERNAL_ERROR', message: 'Failed to fetch stock take session' } },

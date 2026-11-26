@@ -78,6 +78,8 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastRefreshCompletedAt, setLastRefreshCompletedAt] = useState<number | null>(null);
+  // ARGUS #1186: a failed cycle must not be stamped as a fresh update.
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
   // Set on mount (inside the effect) so the first automatic refresh happens one
@@ -95,7 +97,12 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
     try {
       await refetchFactoryDashboard(queryClient);
       setLastRefreshCompletedAt(Date.now());
+      setRefreshFailed(false);
       setNow(Date.now());
+    } catch {
+      // Keep the previous "last updated" time and say the refresh failed
+      // instead of implying the failed cycle delivered fresh data (ARGUS #1186).
+      setRefreshFailed(true);
     } finally {
       refreshingRef.current = false;
       setIsRefreshing(false);
@@ -163,10 +170,12 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
         </div>
         <div className="flex items-center gap-3">
           <span
-            className="font-body text-xs text-mist-ink"
+            className={`font-body text-xs ${refreshFailed ? 'text-red-600' : 'text-mist-ink'}`}
+            role={refreshFailed ? 'status' : undefined}
             title={lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleString() : undefined}
           >
             Last updated {formatFactoryLastUpdated(lastUpdatedAt, now)}
+            {refreshFailed ? ' - refresh failed' : ''}
           </span>
           <Button
             variant="outline"

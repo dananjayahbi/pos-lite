@@ -31,6 +31,9 @@ interface BomTableProps {
   canProduce: boolean;
   onEdit: (id: string) => void;
   onProduce: (id: string) => void;
+  /** ARGUS #1184: the active search, so an empty result can say "no matches". */
+  searchTerm?: string;
+  onClearSearch?: () => void;
 }
 
 export function BomTable({
@@ -40,6 +43,8 @@ export function BomTable({
   canProduce,
   onEdit,
   onProduce,
+  searchTerm = '',
+  onClearSearch,
 }: BomTableProps) {
   const deleteMutation = useDeleteBom();
   const updateMutation = useUpdateBom();
@@ -81,6 +86,28 @@ export function BomTable({
     });
   };
   if (items.length === 0) {
+    // ARGUS #1184: a filtered empty is not an empty module. Keep the first-run
+    // copy (and the New BOM action) for a truly empty list, and offer a way out
+    // of the search when the query simply matches nothing.
+    if (searchTerm.trim() !== '') {
+      return (
+        <div className="rounded-lg border bg-white p-8 text-center">
+          <FlaskConical className="mx-auto h-8 w-8 text-mist-ink" />
+          <p className="mt-3 text-sm font-medium text-espresso">
+            No recipes match this search
+          </p>
+          <p className="mt-1 text-sm text-mist-ink">
+            No bills of materials match “{searchTerm.trim()}”. Try a different
+            finished product name.
+          </p>
+          {onClearSearch ? (
+            <Button variant="outline" size="sm" className="mt-3" onClick={onClearSearch}>
+              Clear search
+            </Button>
+          ) : null}
+        </div>
+      );
+    }
     return (
       <div className="rounded-lg border bg-white p-8 text-center">
         <FlaskConical className="mx-auto h-8 w-8 text-mist-ink" />

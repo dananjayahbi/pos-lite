@@ -94,7 +94,9 @@ function PackagingAdjustForm({
             />
             {Number.isFinite(parsed) && delta !== 0 ? (
               <p className="text-espresso/50 text-xs">
-                {delta > 0 ? `Adds ${delta}` : `Removes ${Math.abs(delta)}`} to inventory
+                {delta > 0
+                  ? `Adds ${delta} to inventory`
+                  : `Removes ${Math.abs(delta)} from inventory`}
               </p>
             ) : null}
             {error ? <p className="text-terracotta text-sm">{error}</p> : null}
