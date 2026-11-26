@@ -132,11 +132,17 @@ export default function ProfitLossClient() {
   const searchParams = useSearchParams();
   const from = searchParams.get("from") ?? defaultFrom();
   const to = searchParams.get("to") ?? defaultTo();
+  // ARGUS #1164: From after To used to run as an empty period and render a
+  // valid-looking zero statement. Reject it inline and skip the query; the API
+  // enforces the same rule with a 400 for direct callers.
+  const rangeError =
+    from && to && from > to ? "From must be on or before To" : null;
   const { setReportData, setReportStatus } = useReportContext();
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["profit-loss", from, to],
     queryFn: () => fetchPL(from, to),
+    enabled: !rangeError,
   });
 
   // Push data to ReportContext for export. ARGUS #441: one builder carries the
@@ -148,11 +154,22 @@ export default function ProfitLossClient() {
 
   // ARGUS #442: hide the layout's Export/Save controls while the report failed.
   useEffect(() => {
-    if (error) setReportStatus("error");
+    if (rangeError || error) setReportStatus("error");
     else if (isLoading) setReportStatus("loading");
-  }, [error, isLoading, setReportStatus]);
+  }, [rangeError, error, isLoading, setReportStatus]);
 
   if (isLoading) return <LoadingSkeleton />;
+
+  if (rangeError) {
+    return (
+      <div className="mx-auto max-w-xl p-6 text-center" role="alert">
+        <p className="text-red-600">{rangeError}</p>
+        <p className="mt-2 text-sm text-espresso/60">
+          Adjust the date range to run the statement.
+        </p>
+      </div>
+    );
+  }
 
   if (error) {
     return (

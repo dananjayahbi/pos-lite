@@ -54,6 +54,11 @@ export async function GET(request: NextRequest) {
       return errorJson("BAD_REQUEST", "Invalid date parameters", 400);
     }
 
+    // ARGUS #1164: an inverted range is invalid input, not a zero statement.
+    if (from.getTime() > to.getTime()) {
+      return errorJson("VALIDATION_ERROR", "From must be on or before To", 400);
+    }
+
     // ── 1. Revenue: completed sales aggregate ────────────────────
     // Revenue only from sales that actually have line items: legacy zero-line
     // sales carry a header subtotal but no product revenue/COGS, so counting
