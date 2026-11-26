@@ -115,7 +115,9 @@ export function FailedDeliveriesClient() {
       {!isLoading && !isError && rows.length === 0 && (
         <div className="rounded-lg border border-dashed border-mist bg-pearl py-16 text-center">
           <AlertTriangle className="mx-auto h-8 w-8 text-mist-ink" />
-          <p className="mt-3 font-display text-base text-espresso">No failed deliveries</p>
+          <p className="mt-3 font-display text-base text-espresso">
+            No failed or returned deliveries
+          </p>
           <p className="mt-1 font-body text-sm text-sand-ink">
             Failed and returned parcels will appear here for recovery.
           </p>
