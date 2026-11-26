@@ -24,6 +24,7 @@ import {
   buildSaleVoidedCopy,
   isVoidedSaleAlert,
 } from '@/lib/notifications/sale-alert-copy';
+import { buildReturnProcessedCopy } from '@/lib/notifications/return-alert-copy';
 
 export function NotificationPopover() {
   const router = useRouter();
@@ -127,10 +128,14 @@ export function NotificationPopover() {
               const title = isVoidedSale
                 ? SALE_VOIDED_TITLE
                 : (completedCopy?.title ?? n.title);
+              const returnCopy =
+                n.type === 'RETURN_PROCESSED' && n.relatedReturn
+                  ? buildReturnProcessedCopy(n.relatedReturn)
+                  : null;
               const body = normalizeRupeeText(
                 isVoidedSale && n.relatedSale
                   ? buildSaleVoidedCopy(n.relatedEntityId ?? '', n.relatedSale.totalAmount).body
-                  : (completedCopy?.body ?? n.body),
+                  : (returnCopy ?? completedCopy?.body ?? n.body),
               );
 
               const href = getNotificationHref({

@@ -25,6 +25,7 @@ import {
   buildSaleVoidedCopy,
   isVoidedSaleAlert,
 } from '@/lib/notifications/sale-alert-copy';
+import { buildReturnProcessedCopy } from '@/lib/notifications/return-alert-copy';
 
 type NotificationStatusFilter = 'all' | 'read' | 'unread';
 
@@ -193,13 +194,17 @@ export default function NotificationsPage() {
               const title = isVoidedSale
                 ? SALE_VOIDED_TITLE
                 : (completedCopy?.title ?? notification.title);
+              const returnCopy =
+                notification.type === 'RETURN_PROCESSED' && notification.relatedReturn
+                  ? buildReturnProcessedCopy(notification.relatedReturn)
+                  : null;
               const body = normalizeRupeeText(
                 isVoidedSale && notification.relatedSale
                   ? buildSaleVoidedCopy(
                       notification.relatedEntityId ?? '',
                       notification.relatedSale.totalAmount,
                     ).body
-                  : (completedCopy?.body ?? notification.body),
+                  : (returnCopy ?? completedCopy?.body ?? notification.body),
               );
 
               return (

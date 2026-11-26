@@ -117,11 +117,52 @@ export async function GET(request: NextRequest) {
       ]),
     );
 
+    // ARGUS #1119: the return alert body never carried the refunded amount.
+    // Join the linked Return so the row can show how much (and how) was
+    // refunded without opening Returns - works for alerts already stored.
+    const returnIds = Array.from(
+      new Set(
+        notifications
+          .filter(
+            (notification) =>
+              notification.type === 'RETURN_PROCESSED' && notification.relatedEntityId,
+          )
+          .map((notification) => notification.relatedEntityId as string),
+      ),
+    );
+
+    const relatedReturns = returnIds.length
+      ? await prisma.return.findMany({
+          where: { tenantId, id: { in: returnIds } },
+          select: {
+            id: true,
+            refundAmount: true,
+            refundMethod: true,
+            originalSaleId: true,
+          },
+        })
+      : [];
+    const returnById = new Map(
+      relatedReturns.map((saleReturn) => [
+        saleReturn.id,
+        {
+          id: saleReturn.id,
+          refundAmount: saleReturn.refundAmount,
+          refundMethod: saleReturn.refundMethod,
+          originalSaleId: saleReturn.originalSaleId,
+        },
+      ]),
+    );
+
     const enrichedNotifications = notifications.map((notification) => ({
       ...notification,
       relatedSale:
         notification.type === 'SALE_COMPLETED' && notification.relatedEntityId
           ? saleById.get(notification.relatedEntityId) ?? null
+          : null,
+      relatedReturn:
+        notification.type === 'RETURN_PROCESSED' && notification.relatedEntityId
+          ? returnById.get(notification.relatedEntityId) ?? null
           : null,
     }));
 
