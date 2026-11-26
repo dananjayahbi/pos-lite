@@ -81,27 +81,44 @@ export async function GET(request: NextRequest) {
       limit,
     });
 
+    // ARGUS #1145: an out-of-range page must resolve to the last real page, not
+    // an empty catalogue that is indistinguishable from an empty store.
+    const totalPages = Math.max(1, Math.ceil(result.total / limit));
+    const effectivePage = Math.min(page, totalPages);
+    const pageResult =
+      effectivePage === page
+        ? result
+        : await getAllProducts(tenantId, {
+            ...filters,
+            isArchived,
+            includeDeleted,
+            categoryIds,
+            brandIds,
+            ...(formValues ? { forms: formValues } : {}),
+            ...(stockStatus ? { stockStatus } : {}),
+            page: effectivePage,
+            limit,
+          });
+
     const canViewCost = hasPermission(session.user, PERMISSIONS.PRODUCT.viewCostPrice);
 
     const filteredProducts = canViewCost
-      ? result.products
-      : result.products.map((p) => ({
+      ? pageResult.products
+      : pageResult.products.map((p) => ({
           ...p,
           variants: 'variants' in p && Array.isArray(p.variants)
             ? p.variants.map(omitVariantCostFields)
             : undefined,
         }));
 
-    const totalPages = Math.ceil(result.total / limit);
-
     return NextResponse.json({
       success: true,
       data: filteredProducts,
       meta: {
-        page,
+        page: effectivePage,
         limit,
-        total: result.total,
-        variantTotal: result.variantTotal,
+        total: pageResult.total,
+        variantTotal: pageResult.variantTotal,
         totalPages,
       },
     });
