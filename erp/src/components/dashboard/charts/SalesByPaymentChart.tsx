@@ -9,7 +9,9 @@ const COLORS: Record<string, string> = {
   CASH: '#22c55e',
   CARD: '#3b82f6',
   STORE_CREDIT: '#a855f7',
+  EXCHANGE_CREDIT: '#c084fc',
   BANK_TRANSFER: '#f59e0b',
+  LANKAQR: '#0ea5e9',
   OTHER: '#D1C7BD',
 };
 

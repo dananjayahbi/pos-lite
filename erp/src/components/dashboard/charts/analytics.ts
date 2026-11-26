@@ -11,6 +11,12 @@ export interface AnalyticsSaleLine {
   lineTotalAfterDiscount: Decimalish;
 }
 
+/** One accepted tender of a sale; split payments produce several (ARGUS #1103). */
+export interface AnalyticsTender {
+  method: string;
+  amount: Decimalish;
+}
+
 export interface AnalyticsSale {
   totalAmount: Decimalish;
   paymentMethod: string | null;
@@ -20,6 +26,11 @@ export interface AnalyticsSale {
   createdAt: Date;
   discountAmount: Decimalish;
   lines: AnalyticsSaleLine[];
+  /**
+   * Persisted payment legs. A split sale has one row per tender; when absent
+   * (legacy rows) the single `paymentMethod` is the whole amount.
+   */
+  payments?: AnalyticsTender[];
 }
 
 /** A completed refund counted against the day it was issued (ARGUS #1104). */
@@ -101,14 +112,28 @@ export function buildDailyRevenue(
   }));
 }
 
+/**
+ * Collected amount per tender method. ARGUS #1103: a split sale used to report
+ * only its `paymentMethod` ("SPLIT") and one lump sum, hiding which tenders
+ * actually paid. Each persisted payment leg now counts separately, so a Cash +
+ * Store Credit sale appears once under each method. Older rows without legs
+ * still fall back to the single sale-level method.
+ */
 export function buildPaymentBreakdown(sales: AnalyticsSale[]): PaymentBreakdown[] {
   const payMap = new Map<string, { count: number; total: number }>();
   for (const sale of sales) {
-    const method = sale.paymentMethod ?? 'OTHER';
-    const bucket = payMap.get(method) ?? { count: 0, total: 0 };
-    bucket.count += 1;
-    bucket.total += Number(sale.totalAmount);
-    payMap.set(method, bucket);
+    const tenders: AnalyticsTender[] =
+      sale.payments && sale.payments.length > 0
+        ? sale.payments
+        : [{ method: sale.paymentMethod ?? 'OTHER', amount: sale.totalAmount }];
+
+    for (const tender of tenders) {
+      const method = tender.method || 'OTHER';
+      const bucket = payMap.get(method) ?? { count: 0, total: 0 };
+      bucket.count += 1;
+      bucket.total += Number(tender.amount);
+      payMap.set(method, bucket);
+    }
   }
 
   return Array.from(payMap.entries()).map(([method, values]) => ({

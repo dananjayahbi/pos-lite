@@ -40,6 +40,9 @@ async function fetchChartAnalytics(tenantId: string): Promise<ChartAnalytics> {
           productNameSnapshot: true,
         },
       },
+      // ARGUS #1103: split sales must be reported per tender, not as one
+      // opaque "SPLIT" method.
+      payments: { select: { method: true, amount: true } },
     },
   });
 
