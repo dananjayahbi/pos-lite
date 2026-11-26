@@ -16,11 +16,14 @@ export function useCustomerTagOptions(enabled = true) {
     queryKey: ['customer-tag-options'],
     queryFn: async () => {
       const res = await fetch('/api/store/customers/tags');
-      if (!res.ok) return [];
+      // ARGUS #1219: a failed read must surface as an error, not as an empty
+      // tag list that the dialog renders as "no customer has a tag yet".
+      if (!res.ok) throw new Error('Failed to load customer tags');
       const json = await res.json();
       return (json.data ?? []) as CustomerTagOption[];
     },
     enabled,
+    retry: false,
     staleTime: 60 * 1000,
   });
 }
