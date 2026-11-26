@@ -355,6 +355,22 @@ retry); both fixed. Also picked up a leaked `batchId` link contract update and
 flow/payment accounts, reconciliation/recovery, saved-reports/audit/admin).
 The board has no pending tasks left; 184 tasks are claimed across the four waves.
 
+**Wave 4 (final 35 tasks, priority-25 polish):** implemented 7 per agent
+(attendance/commissions, payroll reports/petty cash, cash flow/payment accounts,
+reconciliation/recovery, saved-reports/audit/admin). Merged; one real integration
+conflict in `cashflow.service.ts` where #1253 moved `closingCash` and #1256 used it
+for the new cash-position insight - resolved by computing closing cash first.
+`tsc` clean, **3212 tests / 431 files** green; all 35 submitted.
+
+## Batch 14f final state
+
+All **184 previously pending tasks** (waves: 50 + 49 + 50 + 35) are implemented,
+merged into `argus_qa`, and submitted to `IN_REVIEW`. Board reads
+**0 pending, 0 in progress, 184 in review**. Each wave ran 5 parallel worktree
+agents with no test execution inside the agents; the orchestrator ran `tsc` and
+the full suite once per wave and fixed all fallout itself (4 contract updates,
+3 em-dash copy fixes, 3 merge conflicts, 1 ordering bug).
+
 ## Guardrails
 
 - Enforce security/money rules server-side, not only in UI.
