@@ -12,6 +12,8 @@
  * API calls cannot drift from the documented rule.
  */
 
+import { formatRupee } from '@/lib/format';
+
 export const PAYMENT_ACCOUNT_OWNER_APPROVAL_THRESHOLD = 100_000;
 
 export type PaymentAccountOperation =
@@ -75,7 +77,7 @@ export function evaluatePaymentAccountPolicy(
       return {
         allowed: false,
         requiresOwnerApproval: true,
-        reason: `Movements of Rs ${threshold.toLocaleString('en-US')} or more require owner approval.`,
+        reason: `Movements of ${formatRupee(threshold)} or more require owner approval.`,
         threshold,
       };
     }
