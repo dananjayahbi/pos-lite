@@ -127,7 +127,12 @@ export default function StaffShiftsPage() {
     },
   });
 
-  const { data: currentShiftData, isLoading: currentShiftLoading, refetch: refetchCurrentShift } = useQuery<{
+  const {
+    data: currentShiftData,
+    isLoading: currentShiftLoading,
+    isError: currentShiftError,
+    refetch: refetchCurrentShift,
+  } = useQuery<{
     success: boolean;
     data: ShiftRow | null;
   }>({
@@ -154,7 +159,7 @@ export default function StaffShiftsPage() {
     return params.toString();
   }, [cashierId, from, page, status, to]);
 
-  const { data, isLoading, refetch } = useQuery<ShiftListResponse>({
+  const { data, isLoading, isError: listError, isFetching, refetch } = useQuery<ShiftListResponse>({
     queryKey: ['shifts', status, cashierId, from, to, page],
     queryFn: async () => {
       const res = await fetch(`/api/store/shifts?${queryString}`);
@@ -205,6 +210,14 @@ export default function StaffShiftsPage() {
               <Wallet className="mr-2 h-4 w-4" />
               Close Current Shift
             </Button>
+          ) : currentShiftError ? (
+            <Button
+              variant="outline"
+              className="border-sand text-espresso"
+              onClick={() => void refetchCurrentShift()}
+            >
+              Retry current shift
+            </Button>
           ) : (
             <Button onClick={() => setOpenShiftFlow(true)}>
               <PlusCircle className="mr-2 h-4 w-4" />
@@ -220,7 +233,9 @@ export default function StaffShiftsPage() {
             <CardTitle className="text-sm font-medium text-sand-ink">Visible open shifts</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-display text-3xl text-espresso">{openCount}</p>
+            <p className="font-display text-3xl text-espresso">
+              {listError ? '—' : openCount}
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -228,7 +243,9 @@ export default function StaffShiftsPage() {
             <CardTitle className="text-sm font-medium text-sand-ink">Visible closed shifts</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-display text-3xl text-espresso">{closedCount}</p>
+            <p className="font-display text-3xl text-espresso">
+              {listError ? '—' : closedCount}
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -238,6 +255,19 @@ export default function StaffShiftsPage() {
           <CardContent>
             {currentShiftLoading ? (
               <Skeleton className="h-8 w-28" />
+            ) : currentShiftError ? (
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-[#9B2226]">
+                  Could not load your current shift.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void refetchCurrentShift()}
+                  className="font-body text-xs font-semibold text-terracotta underline underline-offset-2"
+                >
+                  Retry
+                </button>
+              </div>
             ) : currentShift ? (
               <div className="space-y-1">
                 <p className="font-semibold text-espresso">Opened {formatDateTime(currentShift.openedAt)}</p>
@@ -378,6 +408,33 @@ export default function StaffShiftsPage() {
               {Array.from({ length: 6 }).map((_, index) => (
                 <Skeleton key={index} className="h-12 rounded" />
               ))}
+            </div>
+          ) : listError ? (
+            // ARGUS #1135: a failed load is not an empty ledger. Never let the
+            // owner believe the till is closed because the request failed.
+            <div
+              role="alert"
+              className="flex flex-col items-center gap-3 p-10 text-center"
+            >
+              <AlertTriangle className="h-6 w-6 text-[#9B2226]" aria-hidden="true" />
+              <div>
+                <p className="font-body text-sm font-semibold text-[#9B2226]">
+                  Could not load shifts.
+                </p>
+                <p className="mt-1 font-body text-xs text-sand-ink">
+                  The list may be incomplete - this is a loading error, not an
+                  empty ledger.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-sand text-espresso"
+                disabled={isFetching}
+                onClick={() => void refetch()}
+              >
+                {isFetching ? 'Retrying…' : 'Retry'}
+              </Button>
             </div>
           ) : shifts.length === 0 ? (
             <div className="p-10 text-center text-sm text-sand-ink">No shifts found for the current filters.</div>
