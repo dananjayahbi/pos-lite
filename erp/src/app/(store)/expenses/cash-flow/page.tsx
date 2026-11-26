@@ -149,6 +149,24 @@ export default function CashFlowPage() {
     enabled: queryDates !== null && canView && !permissionLoading,
   });
 
+  // ARGUS #422: a reversed or incomplete range is a validation error, not an
+  // empty statement.
+  const rangeValidation = validateCashFlowRange(dateFrom, dateTo);
+
+  /**
+   * ARGUS #1254: editing a generated range into an invalid one used to leave
+   * the old figures on screen under the new date labels. Any edit that makes
+   * the range invalid clears the generated query, so the stale report cannot
+   * outlive the range it was produced for.
+   */
+  function updateRange(nextFrom: string, nextTo: string) {
+    setDateFrom(nextFrom);
+    setDateTo(nextTo);
+    if (queryDates && !validateCashFlowRange(nextFrom, nextTo).ok) {
+      setQueryDates(null);
+    }
+  }
+
   function handleGenerate() {
     if (!rangeValidation.ok) return;
     setQueryDates({ from: dateFrom, to: dateTo });
@@ -179,10 +197,6 @@ export default function CashFlowPage() {
 
   const netCashFlowNum = data ? parseFloat(data.netCashFlow) : 0;
 
-  // ARGUS #422: a reversed or incomplete range is a validation error, not an
-  // empty statement.
-  const rangeValidation = validateCashFlowRange(dateFrom, dateTo);
-
   // Expense bar widths: share of total expenses, not of the largest category.
   const totalExpenseValue = data ? parseFloat(data.totalExpenses) : 0;
 
@@ -205,7 +219,7 @@ export default function CashFlowPage() {
           <Input
             type="date"
             value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
+            onChange={(e) => updateRange(e.target.value, dateTo)}
             className="w-44 border-mist"
           />
         </div>
@@ -214,7 +228,7 @@ export default function CashFlowPage() {
           <Input
             type="date"
             value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
+            onChange={(e) => updateRange(dateFrom, e.target.value)}
             className="w-44 border-mist"
           />
         </div>
@@ -272,8 +286,8 @@ export default function CashFlowPage() {
         </div>
       )}
 
-      {/* No query yet */}
-      {reportState.mode === 'idle' && (
+      {/* No query yet - the range error replaces this prompt when invalid */}
+      {reportState.mode === 'idle' && rangeValidation.ok && (
         <div className="py-16 text-center text-sand-ink">
           Select a date range and click &quot;Generate Report&quot; to view the cash flow statement.
         </div>
@@ -310,8 +324,8 @@ export default function CashFlowPage() {
         </div>
       )}
 
-      {/* Report */}
-      {reportState.showReport && data && (
+      {/* Report - never rendered for a range that is no longer valid */}
+      {reportState.showReport && rangeValidation.ok && data && (
         <div className="space-y-6">
           {/* Metric Cards */}
           <div className="grid gap-4 md:grid-cols-3">
