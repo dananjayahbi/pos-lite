@@ -338,7 +338,9 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
                     <POStatusBadge status={po.status} />
                   </TableCell>
                   <TableCell>
-                    {po.paymentState === 'PAID' ? (
+                    {po.status === 'CANCELLED' ? (
+                      <span className="text-xs text-mist-ink">-</span>
+                    ) : po.paymentState === 'PAID' ? (
                       <Badge className="bg-green-50 text-green-700" variant="secondary">
                         Paid
                       </Badge>
@@ -358,6 +360,13 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
                   </TableCell>
                   <TableCell className="text-center">{po._count.lines}</TableCell>
                   <TableCell className="text-right font-mono">
+                    {po.status === 'CANCELLED' ? (
+                      <span className="text-mist-ink">
+                        <span className="block text-[10px] font-normal">Ordered</span>
+                        {formatRupee(po.totalAmount)}
+                      </span>
+                    ) : (
+                      <>
                     {formatRupee(po.payableAmount ?? po.totalAmount)}
                     {Number(po.payableAmount ?? po.totalAmount) !== Number(po.totalAmount) ? (
                       <span className="ml-1 block text-[10px] font-normal text-mist-ink">
@@ -368,6 +377,8 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
                         {formatRupee(po.subtotalAmount)}
                       </span>
                     ) : null}
+                      </>
+                    )}
                   </TableCell>
                   <TableCell className="text-mist-ink">{formatPoDate(po.orderDate)}</TableCell>
                   <TableCell className="text-mist-ink">

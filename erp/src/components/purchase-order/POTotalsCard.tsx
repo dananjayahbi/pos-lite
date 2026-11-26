@@ -21,6 +21,8 @@ interface POTotalsCardProps {
   /** Received value and payable once goods arrive (ARGUS #225). */
   receivedValue?: string | number | undefined;
   payable?: string | number | undefined;
+  /** A cancelled order owes nothing (ARGUS #1172). */
+  cancelled?: boolean | undefined;
 }
 
 export function POTotalsCard({
@@ -31,6 +33,7 @@ export function POTotalsCard({
   total,
   receivedValue,
   payable,
+  cancelled,
 }: POTotalsCardProps) {
   const percent = Number(discountValue);
   const discountLabel =
@@ -67,9 +70,9 @@ export function POTotalsCard({
             </dd>
           </div>
           <div className="rounded-lg border border-sand/30 bg-pearl px-3 py-2">
-            <dt className="text-xs text-mist-ink">Total payable</dt>
+            <dt className="text-xs text-mist-ink">{cancelled ? 'Order total' : 'Total payable'}</dt>
             <dd className="font-mono text-sm font-semibold text-espresso">
-              {formatRupee(displayedTotal)}
+              {cancelled ? '-' : formatRupee(displayedTotal)}
             </dd>
           </div>
         </dl>

@@ -240,7 +240,11 @@ export async function getPOById(tenantId: string, poId: string) {
     .toDecimalPlaces(2)
     .toNumber();
 
-  const paymentSummary = computePurchaseOrderPaymentState(costing.payable, paidTotal);
+  const paymentSummary = computePurchaseOrderPaymentState(
+    costing.payable,
+    paidTotal,
+    po.status,
+  );
 
   return {
     ...po,
@@ -253,10 +257,11 @@ export async function getPOById(tenantId: string, poId: string) {
     /**
      * What the order owes right now: the received value once goods arrive,
      * otherwise the expected total (ARGUS #225). The payment API and UI use
-     * this instead of the expected `totalAmount`.
+     * this instead of the expected `totalAmount`. A cancelled order owes
+     * nothing (ARGUS #1172).
      */
-    payableAmount: costing.payable,
-    receivedValue: costing.receivedSubtotal,
+    payableAmount: paymentSummary.payable,
+    receivedValue: po.status === POStatus.CANCELLED ? 0 : costing.receivedSubtotal,
     /** Expected value of the ordered lines (before the discount). */
     expectedSubtotal: costing.expectedSubtotal,
     /**
@@ -331,12 +336,16 @@ export async function getPOs(tenantId: string, options: GetPOsOptions) {
         .reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0))
         .toDecimalPlaces(2)
         .toNumber();
-      const paymentSummary = computePurchaseOrderPaymentState(costing.payable, paidTotal);
+      const paymentSummary = computePurchaseOrderPaymentState(
+        costing.payable,
+        paidTotal,
+        po.status,
+      );
 
       return {
         ...po,
-        payableAmount: costing.payable,
-        receivedValue: costing.receivedSubtotal,
+        payableAmount: paymentSummary.payable,
+        receivedValue: po.status === POStatus.CANCELLED ? 0 : costing.receivedSubtotal,
         /** Money applied across instalments (ARGUS #228). */
         paidTotal: paymentSummary.paidTotal,
         outstanding: paymentSummary.outstanding,
