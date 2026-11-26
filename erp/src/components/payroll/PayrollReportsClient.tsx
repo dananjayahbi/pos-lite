@@ -45,7 +45,7 @@ import { payslipUrl } from '@/lib/payroll/payslip-links.core';
 import { summarizePayrollHeadcount } from '@/lib/payroll/export-eligibility.core';
 import { PAYROLL_TAX_NOT_CONFIGURED_MESSAGE } from '@/lib/payroll/tax-disclosure.core';
 import { formatRupee } from '@/lib/format';
-import { currentPayrollMonth } from '@/lib/payroll/payroll-month.core';
+import { currentPayrollMonth, payrollMonthLabel } from '@/lib/payroll/payroll-month.core';
 
 interface PayrollRunSummary {
   id: string;
@@ -137,6 +137,7 @@ function PayrollReportsContent() {
   const { hasPermission } = usePermissions();
   const canSend = hasPermission(PERMISSIONS.PAYROLL.runPayroll);
   const [month, setMonth] = useState(() => searchParams.get('month') ?? currentMonth());
+  const monthLabel = payrollMonthLabel(month);
   const [sendingUserId, setSendingUserId] = useState<string | null>(null);
 
   const runsQuery = useQuery<PayrollRunSummary[]>({
@@ -269,7 +270,7 @@ function PayrollReportsContent() {
         <Card className="border-mist">
           <CardContent className="text-sand-ink py-10 text-center text-sm">
             <p>
-              Could not load the {month} payroll run:{' '}
+              Could not load the {monthLabel} payroll run:{' '}
               {runQuery.error instanceof Error
                 ? runQuery.error.message
                 : 'the request failed'}
@@ -291,7 +292,7 @@ function PayrollReportsContent() {
       ) : !summary ? (
         <Card className="border-mist">
           <CardContent className="text-sand-ink py-10 text-center text-sm">
-            No payroll run exists for {month}.{' '}
+            No payroll run exists for {monthLabel}.{' '}
             <Link href={`/payroll?month=${month}`} className="text-terracotta underline">
               Generate it first
             </Link>
@@ -309,7 +310,7 @@ function PayrollReportsContent() {
               }`}
             >
               <p className="text-espresso text-sm font-semibold">
-                {runStatus.statusLabel} - {run.periodMonth}
+                {runStatus.statusLabel} - {payrollMonthLabel(run.periodMonth)}
               </p>
               <p className="text-sand-ink mt-1 text-xs">{runStatus.statusDetail}</p>
             </div>
@@ -352,7 +353,7 @@ function PayrollReportsContent() {
           <Card className="border-mist">
             <CardHeader>
               <CardTitle className="font-display text-espresso text-base">
-                Company cost - {run.periodMonth}
+                Company cost - {payrollMonthLabel(run.periodMonth)}
               </CardTitle>
               <CardDescription>
                 Basic + allowances + OT + commission, employee EPF deduction, and employer EPF/ETF

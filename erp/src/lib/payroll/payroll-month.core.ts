@@ -10,6 +10,20 @@
 
 export const PAYROLL_MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
+const LONG_MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const;
+
+/** `2026-09` → `September 2026` for user-facing report headings. */
+export function payrollMonthLabel(month: string): string {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!match) return month;
+  const monthName = LONG_MONTHS[Number(match[2]) - 1];
+  if (!monthName) return month;
+  return `${monthName} ${match[1]}`;
+}
+
 export type PayrollMonthProblem = 'INVALID' | 'FUTURE';
 
 export type PayrollMonthResult =
