@@ -8,7 +8,7 @@ import { Prisma } from '@/generated/prisma/client';
 import { LOW_STOCK_PRODUCT_SCOPE_SQL, LOW_STOCK_SQL_PREDICATE } from '@/lib/inventory/lowStockPredicate';
 import { lowStockCardSubtitle } from '@/lib/dashboard/lowStockNote.core';
 import { formatRupee } from '@/lib/format';
-import { saleAccountingDateWhere } from '@/lib/reports/accounting';
+import { netRefundAmount, saleAccountingDateWhere } from '@/lib/reports/accounting';
 import { getDefaultRouteForRole } from '@/lib/utils/default-route';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -94,7 +94,7 @@ async function TodayStats({ tenantId }: { tenantId: string }) {
   const todayStart = startOfLocalDay(new Date());
   const todayEnd = endOfLocalDay(todayStart);
 
-  const [todaySales, totalCustomers, lowStockResult] = await Promise.all([
+  const [todaySales, todayReturns, totalCustomers, lowStockResult] = await Promise.all([
     prisma.sale.findMany({
       where: {
         tenantId,
@@ -104,6 +104,18 @@ async function TodayStats({ tenantId }: { tenantId: string }) {
         ...saleAccountingDateWhere(todayStart, todayEnd),
       },
       select: { totalAmount: true },
+    }),
+    // ARGUS #1104: refunds issued today reduce today's net revenue.
+    prisma.return.findMany({
+      where: {
+        tenantId,
+        status: 'COMPLETED',
+        createdAt: { gte: todayStart, lte: todayEnd },
+      },
+      select: {
+        refundAmount: true,
+        originalSale: { select: { subtotal: true, discountAmount: true } },
+      },
     }),
     prisma.customer.count({
       where: { tenantId, isActive: true, deletedAt: null },
@@ -119,16 +131,27 @@ async function TodayStats({ tenantId }: { tenantId: string }) {
       `,
   ]);
 
-  const todayRevenue = todaySales.reduce((sum, s) => sum + Number(s.totalAmount), 0);
+  const grossRevenue = todaySales.reduce((sum, s) => sum + Number(s.totalAmount), 0);
+  const todayRefunds = todayReturns.reduce(
+    (sum, row) =>
+      sum +
+      netRefundAmount(
+        row.refundAmount,
+        row.originalSale.subtotal,
+        row.originalSale.discountAmount,
+      ).toNumber(),
+    0,
+  );
+  const netRevenue = grossRevenue - todayRefunds;
   const lowStockCount = Number(lowStockResult[0]?.count ?? 0);
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <StatCard
-        label="Today's Revenue"
-        value={formatRupee(todayRevenue)}
+        label="Today's Revenue (net)"
+        value={formatRupee(netRevenue)}
         icon={<TrendingUp className="h-6 w-6" />}
-        sub={`${todaySales.length} transaction${todaySales.length !== 1 ? 's' : ''}`}
+        sub={`${todaySales.length} transaction${todaySales.length !== 1 ? 's' : ''} · ${formatRupee(todayRefunds)} refunded`}
       />
       <StatCard
         label="Today's Sales"

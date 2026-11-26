@@ -22,6 +22,12 @@ export interface AnalyticsSale {
   lines: AnalyticsSaleLine[];
 }
 
+/** A completed refund counted against the day it was issued (ARGUS #1104). */
+export interface AnalyticsRefund {
+  amount: Decimalish;
+  createdAt: Date;
+}
+
 /**
  * Calendar date in the store's local timezone.
  *
@@ -54,17 +60,21 @@ export function endOfLocalDay(date: Date): Date {
 /**
  * Last `days` local calendar days, ending with today (inclusive), so the
  * window always contains exactly `days` buckets and today is the last one.
+ *
+ * ARGUS #1104: completed refunds are deducted from the day they were issued,
+ * so a day with a return no longer overstates net sales.
  */
 export function buildDailyRevenue(
   sales: AnalyticsSale[],
   days = 7,
   now = new Date(),
+  refunds: AnalyticsRefund[] = [],
 ): DailyRevenue[] {
-  const buckets = new Map<string, { revenue: number; salesCount: number }>();
+  const buckets = new Map<string, { revenue: number; salesCount: number; refunds: number }>();
   for (let offset = days - 1; offset >= 0; offset--) {
     const day = startOfLocalDay(now);
     day.setDate(day.getDate() - offset);
-    buckets.set(localDateKey(day), { revenue: 0, salesCount: 0 });
+    buckets.set(localDateKey(day), { revenue: 0, salesCount: 0, refunds: 0 });
   }
 
   for (const sale of sales) {
@@ -75,6 +85,14 @@ export function buildDailyRevenue(
     if (!bucket) continue;
     bucket.revenue += Number(sale.totalAmount);
     bucket.salesCount += 1;
+  }
+
+  for (const refund of refunds) {
+    const bucket = buckets.get(localDateKey(refund.createdAt));
+    if (!bucket) continue;
+    const amount = Number(refund.amount);
+    bucket.refunds += amount;
+    bucket.revenue -= amount;
   }
 
   return Array.from(buckets.entries()).map(([date, values]) => ({

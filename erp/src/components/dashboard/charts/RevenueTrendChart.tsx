@@ -30,7 +30,7 @@ export function RevenueTrendChart({ data }: RevenueTrendChartProps) {
         <CardTitle className="text-base font-semibold text-espresso">
           Revenue Trend
         </CardTitle>
-        <p className="text-xs text-sand-ink">Last 7 days</p>
+        <p className="text-xs text-sand-ink">Last 7 days · net of refunds</p>
       </CardHeader>
       <CardContent>
         {data.length === 0 ? (

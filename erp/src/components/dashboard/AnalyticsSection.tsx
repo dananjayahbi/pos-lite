@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma';
-import { saleAccountingDateWhere } from '@/lib/reports/accounting';
+import { netRefundAmount, saleAccountingDateWhere } from '@/lib/reports/accounting';
 import { RevenueTrendChart } from './charts/RevenueTrendChart';
 import { SalesByPaymentChart } from './charts/SalesByPaymentChart';
 import { TopProductsChart } from './charts/TopProductsChart';
@@ -43,8 +43,32 @@ async function fetchChartAnalytics(tenantId: string): Promise<ChartAnalytics> {
     },
   });
 
+  // ARGUS #1104: completed refunds are part of the same 7-day window, so the
+  // trend shows net revenue instead of gross takings on days with a return.
+  const returnRows = await prisma.return.findMany({
+    where: {
+      tenantId,
+      status: 'COMPLETED',
+      createdAt: { gte: since, lte: until },
+    },
+    select: {
+      refundAmount: true,
+      createdAt: true,
+      originalSale: { select: { subtotal: true, discountAmount: true } },
+    },
+  });
+
+  const refunds = returnRows.map((row) => ({
+    amount: netRefundAmount(
+      row.refundAmount,
+      row.originalSale.subtotal,
+      row.originalSale.discountAmount,
+    ),
+    createdAt: row.createdAt,
+  }));
+
   return {
-    dailyRevenue: buildDailyRevenue(sales),
+    dailyRevenue: buildDailyRevenue(sales, 7, new Date(), refunds),
     paymentBreakdown: buildPaymentBreakdown(sales),
     topProducts: buildTopProducts(sales),
   };
