@@ -42,6 +42,7 @@ import { canCompleteStockTake, canEditStockTake } from '@/lib/services/stockTake
 import { parseStockTakeCountInput } from '@/lib/services/stockTakeCount.core';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
+import { stockTakeStatusLabel } from '@/components/stock-control/stockTakeLinks';
 
 interface StockTakeSessionProps {
   sessionId: string;
@@ -330,7 +331,7 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
               {isInProgress && (
                 <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" />
               )}
-              {isInProgress ? 'In Progress' : stockSession.status.replace('_', ' ')}
+              {stockTakeStatusLabel(stockSession.status)}
             </Badge>
           </div>
         </CardHeader>
