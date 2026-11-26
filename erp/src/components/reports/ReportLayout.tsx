@@ -284,6 +284,14 @@ function ReportLayoutInner({
       "Report");
   // ARGUS #444 — the API stores renderable slugs, never `/reports/...` paths.
   const canonicalReportType = normalizeReportType(reportType ?? pathname);
+  // ARGUS #1272: an empty report has nothing to save, so disable Save Report and
+  // explain why instead of storing an empty artifact.
+  const hasReportData = rows.length > 0;
+  const saveDisabledReason = !canonicalReportType
+    ? "This page is not a report that can be saved"
+    : !hasReportData
+      ? "No report data to save for this period"
+      : undefined;
   // ARGUS #449 — the saved-report library is a management page, not a report:
   // the date range, Export and Save Report controls do not apply to it.
   const isSavedReportsPage = pathname === "/reports/saved";
@@ -361,6 +369,10 @@ function ReportLayoutInner({
   async function onSave(data: SaveReportForm) {
     if (!canonicalReportType) {
       toast.error("This page is not a savable report");
+      return;
+    }
+    if (!hasReportData) {
+      toast.error("No report data to save for this period");
       return;
     }
 
@@ -554,12 +566,8 @@ function ReportLayoutInner({
                     variant="outline"
                     size="sm"
                     className="gap-1.5 border-mist bg-white font-body text-sm text-espresso"
-                    disabled={!canonicalReportType}
-                    title={
-                      !canonicalReportType
-                        ? "This page is not a report that can be saved"
-                        : undefined
-                    }
+                    disabled={saveDisabledReason !== undefined}
+                    title={saveDisabledReason}
                   >
                     <BookmarkIcon className="h-4 w-4" />
                     <span className="hidden sm:inline">Save Report</span>
