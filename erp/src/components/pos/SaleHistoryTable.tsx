@@ -177,6 +177,7 @@ export function SaleHistoryTable() {
   // Void dialog
   const [voidSaleTarget, setVoidSaleTarget] = useState<Sale | null>(null);
   const [voidLoading, setVoidLoading] = useState(false);
+  const [voidError, setVoidError] = useState<string | null>(null);
 
   // Fetch sales
   const { data, isLoading } = useQuery({
@@ -226,26 +227,41 @@ export function SaleHistoryTable() {
   const handleVoid = async () => {
     if (!voidSaleTarget) return;
     setVoidLoading(true);
+    setVoidError(null);
     try {
       const res = await fetch(`/api/store/sales/${voidSaleTarget.id}/void`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast.error(json?.error?.message ?? 'Failed to void sale');
+        const message = json?.error?.message ?? 'Failed to void sale';
+        // ARGUS #1123: surface the failure inside the dialog and keep it open
+        // so the cashier can read why the sale could not be reversed instead
+        // of being left with a dialog that looks like it did nothing.
+        setVoidError(message);
+        toast.error(message);
         return;
       }
       toast.success(
         `Sale ${getShortId(voidSaleTarget.id)} has been voided and stock restored`,
       );
       void queryClient.invalidateQueries({ queryKey: [SALES_QUERY_KEY] });
+      // The void moves money and stock the shift report/ledger read, so refresh
+      // every cached view that shows the sale or the drawer.
+      void queryClient.invalidateQueries({ queryKey: ['current-shift'] });
+      void queryClient.invalidateQueries({ queryKey: ['shift-detail'] });
+      void queryClient.invalidateQueries({ queryKey: ['shift-detail-report'] });
+      setVoidSaleTarget(null);
     } catch {
-      toast.error('Network error. Please try again.');
+      const message = 'Network error. Please try again.';
+      setVoidError(message);
+      toast.error(message);
     } finally {
       setVoidLoading(false);
-      setVoidSaleTarget(null);
     }
   };
 
@@ -426,7 +442,10 @@ export function SaleHistoryTable() {
                     {canVoid && sale.status === 'COMPLETED' && (
                       <button
                         type="button"
-                        onClick={() => setVoidSaleTarget(sale)}
+                        onClick={() => {
+                          setVoidError(null);
+                          setVoidSaleTarget(sale);
+                        }}
                         disabled={sale.lines.some((line) => (line.returnedQuantity ?? 0) > 0)}
                         title={
                           sale.lines.some((line) => (line.returnedQuantity ?? 0) > 0)
@@ -513,7 +532,10 @@ export function SaleHistoryTable() {
       <Dialog
         open={voidSaleTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setVoidSaleTarget(null);
+          if (!open) {
+            setVoidSaleTarget(null);
+            setVoidError(null);
+          }
         }}
       >
         <DialogContent className="sm:max-w-md">
@@ -527,9 +549,17 @@ export function SaleHistoryTable() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
+            {voidError && (
+              <p className="w-full text-left font-body text-sm text-[#9B2226]">
+                {voidError}
+              </p>
+            )}
             <Button
               variant="outline"
-              onClick={() => setVoidSaleTarget(null)}
+              onClick={() => {
+                setVoidSaleTarget(null);
+                setVoidError(null);
+              }}
               disabled={voidLoading}
             >
               Cancel

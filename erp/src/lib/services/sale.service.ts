@@ -1167,16 +1167,11 @@ export async function voidSale(tenantId: string, saleId: string, actorId: string
     });
     assertSaleVoidable({ status: sale.status, completedReturnCount });
 
-    // Shift-bound sales can only be voided while their shift is open.
-    // Management sales have no shift and can be voided by an authorized actor.
-    if (sale.shiftId) {
-      const shift = await tx.shift.findFirst({
-        where: { id: sale.shiftId, tenantId, status: 'OPEN' },
-      });
-      if (!shift) {
-        throw new Error('Shift is not open');
-      }
-    }
+    // ARGUS #1123: a closed shift must not make a completed sale permanently
+    // unrecoverable. The shift was only ever a soft guard — the sale row and
+    // its payment legs are tenant-scoped, and the route already requires
+    // `sale:void`. Voiding restores stock, reverses the account legs and
+    // reissues redeemed credit regardless of whether the drawer is still open.
 
     const updatedSale = await tx.sale.update({
       where: { id: saleId },
