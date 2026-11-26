@@ -26,8 +26,8 @@ describe('petty-cash cash-in export section (ARGUS #412)', () => {
     ]);
     const rows = lines(csv);
     expect(rows[0]).toBe('Date,Source,Note,Recorded By,Amount');
-    expect(rows[1]).toBe('2026-11-06,Commercial Bank,Monthly float top-up,owner@example.com,10000.00');
-    expect(rows[2]).toBe('2026-11-07,External cash,Owner cash,,1.00');
+    expect(rows[1]).toBe('06 Nov 2026,Commercial Bank,Monthly float top-up,owner@example.com,10000.00');
+    expect(rows[2]).toBe('07 Nov 2026,External cash,Owner cash,,1.00');
   });
 
   it('neutralises spreadsheet formulas in text columns', () => {

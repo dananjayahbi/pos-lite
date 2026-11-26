@@ -80,9 +80,12 @@ export interface CashFlowResult {
   netMovement: string;
   /** Ledger-truth opening cash at dateFrom. */
   openingCash: string;
-  /** Ledger-truth closing cash at dateTo (opening + net ledger movement). */
+  /**
+   * Closing cash at dateTo: the ledger closing balance plus shift cash that was
+   * never posted to a payment account (e.g. petty-cash out of the drawer).
+   */
   closingCash: string;
-  /** closingCash - openingCash. */
+  /** Ledger net movement in the window; excludes shift cash (ARGUS #1253). */
   netCashFlow: string;
   /** Net movement per ledger source in the window (debit - credit). */
   cashBridge: { source: string; debit: string; credit: string; net: string }[];
@@ -317,10 +320,13 @@ export async function getCashFlowStatement(
     })),
   );
   const netCashFlow = new Decimal(reconciliation.netMovement);
-  const closingCash = new Decimal(reconciliation.closingCash);
   const cashBridge = reconciliation.bridge;
   const shiftOperatingNet = new Decimal(shiftCash.operatingNet);
   const combinedNetCashFlow = netCashFlow.plus(shiftOperatingNet);
+  // ARGUS #1253: shift petty-cash outflow never reaches the payment-account
+  // ledger, so the ledger-only closing balance overstated cash. Include the
+  // shift operating movement and keep closing - opening = combined movement.
+  const closingCash = new Decimal(reconciliation.closingCash).plus(shiftOperatingNet);
 
   const accountMap = new Map(accounts.map((account) => [account.id, account]));
   const accountSources = new Map<string, Array<{ source: string; debit: string; credit: string }>>();

@@ -5,7 +5,11 @@ import { PERMISSIONS } from '@/lib/constants/permissions';
 import { buildPettyCashExportData } from '@/lib/services/petty-cash.service';
 import { toCsv, csvDownloadResponse, type CsvColumn } from '@/lib/export';
 import { toErrorResponse } from '@/lib/api/error-envelope';
-import { buildPettyCashCashInCsv } from '@/lib/petty-cash/export-cash-in';
+import {
+  buildPettyCashCashInCsv,
+  formatPettyCashExportDate,
+} from '@/lib/petty-cash/export-cash-in';
+import { formatExpenseDayYmd } from '@/lib/expenses/expense-date';
 
 const CATEGORY_LABEL: Record<string, string> = {
   RENT: 'Rent',
@@ -96,7 +100,7 @@ export async function GET(request: Request) {
     ];
 
     const expenseColumns: CsvColumn<(typeof data.expenses)[number]>[] = [
-      { header: 'Date', value: (r) => r.expenseDate.slice(0, 10) },
+      { header: 'Date', value: (r) => formatPettyCashExportDate(r.expenseDate) },
       { header: 'Category', value: (r) => CATEGORY_LABEL[r.category] ?? r.category },
       { header: 'Description', value: (r) => r.description },
       { header: 'Amount', value: (r) => r.amount.toFixed(2) },
@@ -132,7 +136,7 @@ export async function GET(request: Request) {
     ];
     const csv = sections.join('\r\n');
 
-    const filename = `petty-cash-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    const filename = `petty-cash-export-${formatExpenseDayYmd()}.csv`;
     return csvDownloadResponse(csv, filename);
   } catch (error) {
     return toErrorResponse(error, 'GET /api/store/petty-cash/export');
