@@ -30,6 +30,10 @@ export function CartLineItem({ item }: CartLineItemProps) {
 
   const lineTotal = getLineTotalAfterDiscount(item);
   const linePromos = appliedPromotions.filter((p) => p.affectedLines.includes(item.variantId));
+  // ARGUS #1126: say why the stepper stopped instead of silently capping.
+  const stockCapped =
+    Number.isFinite(item.stockQuantity) && item.quantity >= (item.stockQuantity as number);
+  const stockNoticeId = `cart-stock-${item.variantId}`;
 
   return (
     <div
@@ -109,33 +113,37 @@ export function CartLineItem({ item }: CartLineItemProps) {
       </div>
 
       {/* Quantity stepper */}
-      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-        <button
-          type="button"
-          onClick={() => updateQuantity(item.variantId, item.quantity - 1)}
-          disabled={item.quantity <= 1}
-          className="inline-flex h-10 w-10 items-center justify-center text-terracotta hover:text-espresso disabled:opacity-40 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
-          aria-label={`Decrease quantity of ${item.productName}`}
-        >
-          <Minus className="h-3.5 w-3.5" />
-        </button>
-        <span className="font-mono text-sm text-espresso w-6 text-center" aria-live="polite">{item.quantity}</span>
-        <button
-          type="button"
-          onClick={() => updateQuantity(item.variantId, item.quantity + 1)}
-          disabled={
-            Number.isFinite(item.stockQuantity) && item.quantity >= (item.stockQuantity as number)
-          }
-          title={
-            Number.isFinite(item.stockQuantity) && item.quantity >= (item.stockQuantity as number)
-              ? `Only ${item.stockQuantity} in stock`
-              : undefined
-          }
-          className="inline-flex h-10 w-10 items-center justify-center text-terracotta hover:text-espresso disabled:opacity-40 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
-          aria-label={`Increase quantity of ${item.productName}`}
-        >
-          <Plus className="h-3.5 w-3.5" />
-        </button>
+      <div className="flex flex-col items-end gap-0.5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => updateQuantity(item.variantId, item.quantity - 1)}
+            disabled={item.quantity <= 1}
+            className="inline-flex h-10 w-10 items-center justify-center text-terracotta hover:text-espresso disabled:opacity-40 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+            aria-label={`Decrease quantity of ${item.productName}`}
+          >
+            <Minus className="h-3.5 w-3.5" />
+          </button>
+          <span className="font-mono text-sm text-espresso w-6 text-center" aria-live="polite">{item.quantity}</span>
+          <button
+            type="button"
+            onClick={() => updateQuantity(item.variantId, item.quantity + 1)}
+            disabled={stockCapped}
+            title={stockCapped ? `Only ${item.stockQuantity} in stock` : undefined}
+            aria-describedby={stockCapped ? stockNoticeId : undefined}
+            aria-label={`Increase quantity of ${item.productName}${
+              stockCapped ? ` (only ${item.stockQuantity} in stock)` : ''
+            }`}
+            className="inline-flex h-10 w-10 items-center justify-center text-terracotta hover:text-espresso disabled:opacity-40 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        {stockCapped && (
+          <p id={stockNoticeId} className="font-body text-[10px] text-[#9B2226]">
+            Only {item.stockQuantity} in stock
+          </p>
+        )}
       </div>
 
       {/* Line total */}
