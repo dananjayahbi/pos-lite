@@ -11,6 +11,7 @@ import {
   PackageCheck,
   Pencil,
   Plus,
+  RotateCw,
   Send,
   XCircle,
 } from 'lucide-react';
@@ -153,9 +154,12 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
   });
   const suppliers = suppliersData?.data?.suppliers ?? [];
 
-  const { data, isLoading } = useQuery<{ success: boolean; data: PurchaseOrderListResponse }>({
+  const { data, isLoading, isError, isFetching, refetch } = useQuery<{
+    success: boolean;
+    data: PurchaseOrderListResponse;
+  }>({
     queryKey: poQueryKeys.list({ supplierId, status, from: fromDate, to: toDate, page }),
-    queryFn: () => {
+    queryFn: async () => {
       const params = new URLSearchParams();
       if (supplierId !== 'ALL') params.set('supplierId', supplierId);
       if (status !== 'ALL') params.set('status', status);
@@ -163,13 +167,20 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
       if (toDate) params.set('to', toDate);
       params.set('page', String(page));
       params.set('limit', '20');
-      return fetch(`/api/store/purchase-orders?${params.toString()}`).then((r) => r.json());
+      const response = await fetch(`/api/store/purchase-orders?${params.toString()}`);
+      const json = await response.json().catch(() => null);
+      // ARGUS #1173: a `{ success:false }` envelope is a load failure, not an
+      // empty ledger. Throwing puts React Query into its error state so the
+      // table can offer a retry instead of "No purchase orders found".
+      if (!response.ok || !json || json.success !== true) {
+        throw new Error(json?.error?.message ?? 'Failed to load purchase orders');
+      }
+      return json as { success: true; data: PurchaseOrderListResponse };
     },
   });
 
   const pos = data?.data?.purchaseOrders ?? [];
   const totalPages = data?.data?.totalPages ?? 1;
-
   const invalidate = useCallback(
     async (poId?: string) => {
       await queryClient.invalidateQueries({ queryKey: poQueryKeys.all });
@@ -289,6 +300,24 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
         </div>
       </div>
 
+      {isError ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-6">
+          <p className="text-sm font-medium text-red-700">Failed to load purchase orders.</p>
+          <p className="mt-1 text-sm text-red-700">
+            The ledger could not be loaded. Check your connection and try again.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            <RotateCw className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+            {isFetching ? 'Retrying...' : 'Retry'}
+          </Button>
+        </div>
+      ) : (
       <div className="overflow-x-auto rounded-lg border border-sand/30 bg-pearl">
         <Table>
           <TableHeader>
@@ -467,8 +496,9 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
           </TableBody>
         </Table>
       </div>
+      )}
 
-      {totalPages > 1 ? (
+      {!isError && totalPages > 1 ? (
         <div className="flex items-center justify-between">
           <p className="text-sm text-mist-ink">
             Page {page} of {totalPages}
