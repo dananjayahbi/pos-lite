@@ -107,6 +107,8 @@ export const DeliveryFiltersSchema = z.object({
   dateTo: z.string().datetime().optional(),
   /** Include per-status workload counts for the dispatch summary. */
   includeCounts: z.enum(['0', '1']).optional(),
+  /** Include whole-queue failed/returned totals for the recovery KPIs (ARGUS #1207). */
+  includeRecoverySummary: z.enum(['0', '1']).optional(),
   page: z.coerce.number().int().min(1).optional().default(1),
   limit: z.coerce.number().int().min(1).max(200).optional().default(50),
 });
