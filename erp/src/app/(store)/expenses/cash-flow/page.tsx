@@ -588,6 +588,12 @@ export default function CashFlowPage() {
                 <span className="text-sand-ink">Gross Sales</span>
                 <span className="font-mono text-espresso">{formatRupee(data.grossIncome)}</span>
               </div>
+              {parseFloat(data.nonCashIncome) !== 0 && (
+                <div className="flex justify-between text-mist-ink">
+                  <span>Non-cash sales (store credit / exchange)</span>
+                  <span className="font-mono">-{formatRupee(data.nonCashIncome)}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-sand-ink">Cash refunds</span>
                 <span className="font-mono text-terracotta">-{formatRupee(data.cashRefunds)}</span>

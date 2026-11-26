@@ -6,6 +6,7 @@ import {
   reconcileCash,
   reconcilePaymentMethods,
   splitCashRefunds,
+  splitCashSales,
   summarizeAccountLedger,
   summarizeShiftCashMovements,
   type IncomeStatementBridge,
@@ -43,6 +44,10 @@ export interface PaymentAccountActivityRow {
 
 export interface CashFlowResult {
   grossIncome: string;
+  /** Sales settled with store credit / exchange credit (no money moved). */
+  nonCashIncome: string;
+  /** Gross Sales less non-cash tenders; the base for Net Cash Income. */
+  cashIncome: string;
   refunds: string;
   /** Refunds that actually left cash/bank (CASH, CARD_REVERSAL). */
   cashRefunds: string;
@@ -247,7 +252,17 @@ export async function getCashFlowStatement(
   const refunds = new Decimal(split.total);
   const cashRefunds = new Decimal(split.cash);
   const nonCashRefunds = new Decimal(split.nonCash);
-  const totalIncome = grossIncome.minus(cashRefunds);
+
+  // ARGUS #1252: store-credit / exchange-credit sales move no money, so they
+  // cannot sit inside "Net Cash Income". Split them out of gross sales.
+  const incomeByMethod = paymentsByMethod.map((p) => ({
+    method: p.method,
+    total: new Decimal(p._sum.amount?.toString() ?? '0').toFixed(2),
+  }));
+  const cashSalesSplit = splitCashSales(grossIncome.toFixed(2), incomeByMethod);
+  const cashIncome = new Decimal(cashSalesSplit.cashSales);
+  const nonCashIncome = new Decimal(cashSalesSplit.nonCashSales);
+  const totalIncome = cashIncome.minus(cashRefunds);
 
   const ledgerBridge = buildIncomeStatementBridge({
     ledgerSales: ledgerSummary.salesNet,
@@ -260,10 +275,6 @@ export async function getCashFlowStatement(
     openingBalancesExcluded: ledgerSummary.openingBalance,
   });
 
-  const incomeByMethod = paymentsByMethod.map((p) => ({
-    method: p.method,
-    total: new Decimal(p._sum.amount?.toString() ?? '0').toFixed(2),
-  }));
   const paymentMethodReconciliation = reconcilePaymentMethods(
     grossIncome.toFixed(2),
     incomeByMethod,
@@ -387,6 +398,8 @@ export async function getCashFlowStatement(
 
   return {
     grossIncome: grossIncome.toFixed(2),
+    nonCashIncome: nonCashIncome.toFixed(2),
+    cashIncome: cashIncome.toFixed(2),
     refunds: refunds.toFixed(2),
     cashRefunds: cashRefunds.toFixed(2),
     nonCashRefunds: nonCashRefunds.toFixed(2),
