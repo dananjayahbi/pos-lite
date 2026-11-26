@@ -464,6 +464,9 @@ export interface ZReportData {
     cashSalesAmount: number;
     cardSalesAmount: number;
     lankaqrSalesAmount: number;
+    /** ARGUS #1136: credit tenders are settled value and belong in the mix. */
+    storeCreditSalesAmount: number;
+    exchangeCreditSalesAmount: number;
     voidedSalesCount: number;
     totalDiscountAmount: number;
   };
@@ -539,10 +542,25 @@ export async function buildZReportData(
 
   let totalSalesAmount = new Decimal(0);
   let totalSalesTax = new Decimal(0);
-  const paymentBreakdown = sumPaymentBreakdown(
-    completedSales.flatMap((s) => s.payments),
-  );
+  const allShiftPayments = completedSales.flatMap((s) => s.payments);
+  const paymentBreakdown = sumPaymentBreakdown(allShiftPayments);
   let totalDiscountAmount = new Decimal(0);
+  // ARGUS #1136: every tender leg is settled value. Cash/card/QR alone left
+  // store-credit and exchange-credit sales invisible, so the tender breakdown
+  // did not reconcile to the sales total.
+  let storeCreditSalesAmount = new Decimal(0);
+  let exchangeCreditSalesAmount = new Decimal(0);
+  for (const payment of allShiftPayments) {
+    if (payment.method === 'STORE_CREDIT') {
+      storeCreditSalesAmount = storeCreditSalesAmount.plus(
+        new Decimal(payment.amount.toString()),
+      );
+    } else if (payment.method === 'EXCHANGE_CREDIT') {
+      exchangeCreditSalesAmount = exchangeCreditSalesAmount.plus(
+        new Decimal(payment.amount.toString()),
+      );
+    }
+  }
 
   for (const sale of completedSales) {
     totalSalesAmount = totalSalesAmount.plus(new Decimal(sale.totalAmount.toString()));
@@ -638,6 +656,8 @@ export async function buildZReportData(
       cashSalesAmount: cashSalesAmount.toDecimalPlaces(2).toNumber(),
       cardSalesAmount: cardSalesAmount.toDecimalPlaces(2).toNumber(),
       lankaqrSalesAmount: lankaqrSalesAmount.toDecimalPlaces(2).toNumber(),
+      storeCreditSalesAmount: storeCreditSalesAmount.toDecimalPlaces(2).toNumber(),
+      exchangeCreditSalesAmount: exchangeCreditSalesAmount.toDecimalPlaces(2).toNumber(),
       voidedSalesCount,
       totalDiscountAmount: totalDiscountAmount.toDecimalPlaces(2).toNumber(),
     },
