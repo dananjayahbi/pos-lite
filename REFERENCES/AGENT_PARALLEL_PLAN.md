@@ -342,6 +342,19 @@ updated with the behaviour change.
 reports/stock-movements/P&L, catalog/stock/factory, delivery/rates, customers/
 waybill/broadcast, staff/POS/sales.
 
+**Wave 3 (50 tasks, priority-25 polish):** implemented by 5 agents (reports/
+stock-movements/P&L, catalog/stock/factory, delivery/rates, customers/waybill/
+broadcast, staff/POS/sales). Merged; `tsc` clean, **3212 tests / 431 files**
+green; all 50 submitted. One em-dash guard hit in the label preview copy and one
+retry-card conflict in `FailedDeliveriesClient.tsx` (two agents added the same
+retry); both fixed. Also picked up a leaked `batchId` link contract update and
+`flex-wrap`+`isError` merge resolutions from wave 2.
+
+**Wave 4 (final 35 tasks, priority-25 polish):** claimed after the queue reached
+0 pending; 7 per agent (attendance/commissions, payroll reports/petty cash, cash
+flow/payment accounts, reconciliation/recovery, saved-reports/audit/admin).
+The board has no pending tasks left; 184 tasks are claimed across the four waves.
+
 ## Guardrails
 
 - Enforce security/money rules server-side, not only in UI.
