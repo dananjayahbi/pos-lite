@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { ArrowLeft, PieChart } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, PieChart, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -42,7 +42,7 @@ function n(value: unknown, fallback = 0) {
 
 export function BroadcastHistoryClient() {
   const [selected, setSelected] = useState<BroadcastHistoryItem | null>(null);
-  const { data, isLoading } = useQuery<{ success: boolean; data: BroadcastHistoryItem[] }>({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery<{ success: boolean; data: BroadcastHistoryItem[] }>({
     queryKey: ['broadcast-history'],
     queryFn: async () => {
       const res = await fetch('/api/broadcast/history');
@@ -77,6 +77,27 @@ export function BroadcastHistoryClient() {
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-28 w-full" />)}
         </div>
+      ) : isError ? (
+        // ARGUS #1214: an outage must never look like a store that never sent
+        // a campaign - show an explicit load failure with a retry.
+        <Card className="border-mist">
+          <CardContent
+            role="alert"
+            className="flex flex-col items-center gap-3 px-4 py-16 text-center"
+          >
+            <AlertTriangle className="h-8 w-8 text-red-700" />
+            <div>
+              <p className="font-medium text-red-800">Broadcast history could not be loaded</p>
+              <p className="mt-1 text-sm text-red-800/80">
+                This is a load failure - it does not mean no broadcasts were sent.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+              <RotateCcw className="mr-2 h-3.5 w-3.5" />
+              {isFetching ? 'Retrying…' : 'Retry'}
+            </Button>
+          </CardContent>
+        </Card>
       ) : broadcasts.length === 0 ? (
         <Card className="border-mist">
           <CardContent className="py-16 text-center text-sand-ink">No broadcasts sent yet.</CardContent>
