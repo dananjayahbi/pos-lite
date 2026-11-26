@@ -67,6 +67,16 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ sal
   const taxAmount = Number(sale.taxAmount);
   const totalAmount = Number(sale.totalAmount);
   const changeGiven = sale.changeGiven != null ? Number(sale.changeGiven) : null;
+  // ARGUS #1130: change alone cannot be reconciled. Cash received is the cash
+  // tender applied to the sale plus the change handed back; without a recorded
+  // cash leg the change figure is not shown at all.
+  const cashTendered = sale.payments
+    .filter((payment) => payment.method === 'CASH')
+    .reduce((sum, payment) => sum + Number(payment.amount), 0);
+  const cashReceived =
+    changeGiven != null && changeGiven > 0 && cashTendered > 0
+      ? cashTendered + changeGiven
+      : null;
 
   return (
     <div className="space-y-6 p-6">
@@ -269,7 +279,13 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ sal
             <dt className="text-espresso text-base font-semibold">Total</dt>
             <dd className="text-espresso text-base font-bold">{formatRupee(totalAmount)}</dd>
           </div>
-          {changeGiven != null && changeGiven > 0 && (
+          {cashReceived != null && (
+            <div className="flex justify-between px-5 py-2.5">
+              <dt className="text-sand-ink">Cash Received</dt>
+              <dd className="text-espresso font-medium">{formatRupee(cashReceived)}</dd>
+            </div>
+          )}
+          {cashReceived != null && changeGiven != null && changeGiven > 0 && (
             <div className="flex justify-between px-5 py-2.5">
               <dt className="text-sand-ink">Change Given</dt>
               <dd className="text-espresso font-medium">{formatRupee(changeGiven)}</dd>
