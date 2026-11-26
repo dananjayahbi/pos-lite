@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { disputeStatusLabel } from './reconciliationLabels';
 
 /**
  * Dispute actions for a reconciled ledger entry. Opens a dispute (with reason +
@@ -74,7 +75,7 @@ export function DisputeActions({
   return (
     <div className="flex flex-col gap-2">
       <Button type="button" variant="outline" size="sm" disabled={terminal}>
-        {disputeStatus ?? 'Open'}
+        {disputeStatusLabel(disputeStatus ?? 'OPEN')}
       </Button>
       {!terminal && (
         <div className="flex gap-1">

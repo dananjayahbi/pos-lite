@@ -3,6 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRelativeDate } from '@/lib/format';
 import type { UnmatchedStatementRow } from '@/lib/services/reconciliation-import.core';
+import { importStatusLabel } from './reconciliationLabels';
 
 export interface StatementImportHistoryItem {
   id: string;
@@ -122,7 +123,7 @@ export function ImportHistory({ imports }: { imports: StatementImportHistoryItem
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${statusTone(item.status)}`}
                   >
-                    {item.status}
+                    {importStatusLabel(item.status)}
                   </span>
                 </div>
 
