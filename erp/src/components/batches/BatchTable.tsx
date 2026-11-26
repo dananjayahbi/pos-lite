@@ -23,7 +23,7 @@ interface BatchTableProps {
   batches: BatchListItem[];
   isLoading: boolean;
   /** ARGUS #1155: the batch a stock movement pointed at, highlighted in place. */
-  highlightBatchId?: string;
+  highlightBatchId?: string | undefined;
 }
 
 export function BatchTable({ batches, isLoading, highlightBatchId }: BatchTableProps) {
