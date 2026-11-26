@@ -316,6 +316,19 @@ Global UI task **Feature update #15 (mobile responsive)** is held by the
 orchestrator and done as one final pass on `argus_qa` after the last merge, so it
 cannot conflict with module branches.
 
+## Batch 14f results
+
+**Wave 1 (50 tasks):** implemented by 5 agents (reports 10, sales 10, pos 9,
+catalog/stock 10, payroll/appointments 10) plus the global mobile pass (#15) by
+the orchestrator. Merged into `argus_qa`; `tsc` clean, **3210 tests / 431 files**
+green. All 50 submitted to `IN_REVIEW`. Only follow-up needed was the em-dash UI
+guard on two placeholder values (`fe87f1e`). Three tasks (#1226, #1239, #1244)
+had no source defect: routes and methods verified, live HTML 404 is the stale
+`.next` route manifest, documented in `erp/docs/dev-server-cache-404.md`.
+
+**Wave 2 (49 tasks + #15 already done):** claimed and split stock 10,
+purchasing/delivery 10, payroll 10, reports/admin 11, customers/promotions 8.
+
 ## Guardrails
 
 - Enforce security/money rules server-side, not only in UI.
