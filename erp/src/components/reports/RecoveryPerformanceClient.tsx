@@ -90,7 +90,10 @@ export default function RecoveryPerformanceClient() {
 
   useEffect(() => {
     if (!data) return;
-    const rows: Record<string, unknown>[] = data.staff.map((s) => ({
+    // ARGUS #1269: the export reads these rows. Build them from the SORTED
+    // view so the CSV matches the on-screen Rate order (and direction), not
+    // the API's unsorted staff list.
+    const rows: Record<string, unknown>[] = sorted.map((s) => ({
       Staff: staffDisplayName(s.email),
       Role: s.role,
       'Assigned Failed': s.assignedFailed,
@@ -102,7 +105,7 @@ export default function RecoveryPerformanceClient() {
       'Recovery Rate %': formatRecoveryRate(s.recoveryRate),
     }));
     setReportData(rows);
-  }, [data, setReportData]);
+  }, [data, sorted, setReportData]);
 
   // ARGUS #1268: a failed refetch leaves React Query's previous page in `data`.
   // Clear the exportable rows and mark the report failed so the shell hides
