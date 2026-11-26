@@ -333,7 +333,7 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         : {}),
     });
     cartDiscount = reconciled.cartDiscount;
-    const serverPromotions = clampPromotionDiscounts(
+    const serverPromotions: unknown = clampPromotionDiscounts(
       evaluation.appliedDiscounts,
       reconciled.appliedPromotionTotal,
     );
