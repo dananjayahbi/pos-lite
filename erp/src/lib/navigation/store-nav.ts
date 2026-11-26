@@ -319,7 +319,8 @@ export const storeNavGroups: NavGroup[] = [
         match: 'exact',
       },
       {
-        name: 'Courier Settings & Rates',
+        // ARGUS #1200: rates live on their own "Rate Card" entry below.
+        name: 'Courier Settings',
         href: '/delivery/settings',
         icon: Settings2,
         roles: ['OWNER', 'MANAGER'],
