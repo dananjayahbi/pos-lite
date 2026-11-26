@@ -11,6 +11,11 @@
 export interface SupplierPurchaseOrderRow {
   status: string;
   totalAmount: number | string;
+  /**
+   * ARGUS #1176: what the order actually owes (received quantities at actual
+   * cost, ARGUS #225). Falls back to `totalAmount` when absent.
+   */
+  payableAmount?: number | string | undefined;
   /** Money applied across instalments for this PO. */
   paidAmount?: number | string | undefined;
 }
@@ -48,6 +53,13 @@ export function summarizeSupplierPurchaseOrders(
 
   for (const row of rows) {
     const total = money(row.totalAmount);
+    // ARGUS #1176: the supplier "Due" figure must agree with the PO page, so
+    // it ages the payable (received qty x actual cost), not the expected order
+    // total. Drafts and cancellations still contribute nothing.
+    const payable =
+      row.payableAmount !== undefined && row.payableAmount !== null
+        ? money(row.payableAmount)
+        : total;
     const paid = money(row.paidAmount);
     switch (row.status) {
       case 'DRAFT':
@@ -57,12 +69,12 @@ export function summarizeSupplierPurchaseOrders(
       case 'PARTIALLY_RECEIVED':
         summary.open += 1;
         summary.committedValue += total;
-        summary.outstandingValue += Math.max(0, total - paid);
+        summary.outstandingValue += Math.max(0, payable - paid);
         break;
       case 'RECEIVED':
         summary.received += 1;
         summary.committedValue += total;
-        summary.outstandingValue += Math.max(0, total - paid);
+        summary.outstandingValue += Math.max(0, payable - paid);
         break;
       case 'CANCELLED':
         summary.cancelled += 1;
