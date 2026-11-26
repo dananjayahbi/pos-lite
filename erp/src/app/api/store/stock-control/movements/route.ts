@@ -19,6 +19,15 @@ import {
 
 const VALID_REASONS = new Set(Object.values(StockMovementReason));
 
+/**
+ * ARGUS #1157: Prisma `contains` compiles to LIKE/ILIKE, so a literal `%` or
+ * `_` typed into the search box acted as a wildcard (`%` matched everything).
+ * Escape them (and the escape char itself) so search stays literal.
+ */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
 export async function GET(request: NextRequest) {
   try {
     const session = await auth();
@@ -98,10 +107,11 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
+      const literalSearch = escapeLikePattern(search);
       where.variant = {
         OR: [
-          { sku: { contains: search, mode: 'insensitive' } },
-          { product: { name: { contains: search, mode: 'insensitive' } } },
+          { sku: { contains: literalSearch, mode: 'insensitive' } },
+          { product: { name: { contains: literalSearch, mode: 'insensitive' } } },
         ],
       };
     }
@@ -206,8 +216,11 @@ export async function GET(request: NextRequest) {
       // end-of-day can fall on the previous UTC date.
       const fromStr = fromParam ? fromParam.trim().slice(0, 10) : '';
       const toStr = toParam ? toParam.trim().slice(0, 10) : '';
+      // ARGUS #1158: an open-ended range used to produce "…-to-.csv". Name the
+      // missing edge explicitly instead of leaving an empty segment.
+      const todayStr = new Date().toISOString().slice(0, 10);
       const filename = fromDate || toDate
-        ? `stock-movements-${fromStr}-to-${toStr}.csv`
+        ? `stock-movements-${fromStr || 'start'}-to-${toStr || todayStr}.csv`
         : 'stock-movements-all.csv';
 
       return new NextResponse(csv, {

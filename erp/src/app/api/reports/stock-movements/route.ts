@@ -8,6 +8,15 @@ import { isStockMovementReason } from '@/lib/constants/stock-movement';
 
 const PAGE_SIZE = 50;
 
+/**
+ * ARGUS #1157: Prisma `contains` compiles to LIKE/ILIKE, so a literal `%` or
+ * `_` typed into the search box acted as a wildcard. Escape them (and the
+ * escape char itself) so the report's product/SKU search stays literal.
+ */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
 function errorJson(code: string, message: string, status: number) {
   return NextResponse.json(
     { success: false, error: { code, message } },
@@ -64,10 +73,13 @@ export async function GET(request: NextRequest) {
       | undefined = variantSearch
       ? {
           OR: [
-            { sku: { contains: variantSearch, mode: "insensitive" as const } },
+            { sku: { contains: escapeLikePattern(variantSearch), mode: "insensitive" as const } },
             {
               product: {
-                name: { contains: variantSearch, mode: "insensitive" as const },
+                name: {
+                  contains: escapeLikePattern(variantSearch),
+                  mode: "insensitive" as const,
+                },
               },
             },
           ],

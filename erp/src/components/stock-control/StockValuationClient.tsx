@@ -201,7 +201,17 @@ export function StockValuationClient() {
             <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
             {isRefreshing ? 'Recalculating…' : 'Refresh'}
           </Button>
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={isExporting || isLoading}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExport}
+            disabled={isExporting || isLoading || !valuation}
+            title={
+              !valuation
+                ? 'No valuation snapshot yet - use Refresh to build one.'
+                : undefined
+            }
+          >
             <Download className="mr-2 h-4 w-4" />
             {isExporting ? 'Exporting…' : 'Export CSV'}
           </Button>
@@ -217,6 +227,14 @@ export function StockValuationClient() {
             </p>
           </CardContent>
         </Card>
+      )}
+
+      {/* No snapshot: Export stays disabled until Refresh builds one. */}
+      {!isLoading && !valuation && !isError && (
+        <p className="font-body text-sm text-mist-ink">
+          No stock valuation snapshot is available yet. Use Refresh to build one before
+          exporting.
+        </p>
       )}
 
       {/* KPI cards */}

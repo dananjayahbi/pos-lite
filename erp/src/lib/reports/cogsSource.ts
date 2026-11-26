@@ -43,7 +43,7 @@ export function summarizeCogsSource(input: CogsSourceInput): CogsSourceSummary {
     total > 0 ? Math.round((fallbackCogs / total) * 10000) / 100 : 0;
 
   const caveat = usesFallback
-    ? `Includes current-cost fallback for ${fallbackLines} sale line(s) worth Rs ${fallbackCogs.toLocaleString('en-US', {
+    ? `Includes current-cost fallback for ${fallbackLines} sale line(s) worth Rs. ${fallbackCogs.toLocaleString('en-US', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })} because no cost snapshot was captured. Past profit will change if product costs are edited.`

@@ -71,6 +71,18 @@ const STATUS_OPTIONS = [
   'CANCELLED',
 ] as const;
 
+/**
+ * ARGUS #1175: the filter used to print the raw enum (`PARTIALLY_RECEIVED`)
+ * while the table badge read "Partially received". Use the badge vocabulary.
+ */
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: 'Draft',
+  SENT: 'Sent',
+  PARTIALLY_RECEIVED: 'Partially received',
+  RECEIVED: 'Received',
+  CANCELLED: 'Cancelled',
+};
+
 interface SupplierOption {
   id: string;
   name: string;
@@ -268,7 +280,9 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
           <SelectContent>
             {STATUS_OPTIONS.map((option) => (
               <SelectItem key={option} value={option}>
-                {option === 'ALL' ? 'All Statuses' : option.replace(/_/g, ' ')}
+                {option === 'ALL'
+                  ? 'All Statuses'
+                  : (STATUS_LABELS[option] ?? option.replace(/_/g, ' '))}
               </SelectItem>
             ))}
           </SelectContent>

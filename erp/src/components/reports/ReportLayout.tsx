@@ -321,7 +321,10 @@ function ReportLayoutInner({
 
     const title = currentReportTitle;
     const dateRange = formatReportDateRange(from, to);
-    const safeName = title.replace(/\s+/g, "_");
+    // ARGUS #1163: CSV/Excel files had no period, so two exports of the same
+    // report from different ranges were indistinguishable. Carry the selected
+    // reporting period in the filename (PDF already prints it in the header).
+    const safeName = `${title.replace(/\s+/g, "_")}_${from}_to_${to}`;
 
     try {
       switch (format) {
