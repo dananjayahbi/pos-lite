@@ -363,18 +363,18 @@ export async function getCashFlowStatement(
   const reconciliation = reconcileCash(openingCashDecimal, cashBridgeRows);
   const netCashFlow = new Decimal(reconciliation.netMovement);
   const cashBridge = reconciliation.bridge;
-  const cashPosition = describeCashPosition({
-    openingCash: openingCashDecimal,
-    closingCash,
-    windowStart: dateFrom,
-    ledgerStartDate: earliestLedgerEntry._min.entryDate ?? null,
-  });
   const shiftOperatingNet = new Decimal(shiftCash.operatingNet);
   const combinedNetCashFlow = netCashFlow.plus(shiftOperatingNet);
   // ARGUS #1253: shift petty-cash outflow never reaches the payment-account
   // ledger, so the ledger-only closing balance overstated cash. Include the
   // shift operating movement and keep closing - opening = combined movement.
   const closingCash = new Decimal(reconciliation.closingCash).plus(shiftOperatingNet);
+  const cashPosition = describeCashPosition({
+    openingCash: openingCashDecimal,
+    closingCash,
+    windowStart: dateFrom,
+    ledgerStartDate: earliestLedgerEntry._min.entryDate ?? null,
+  });
 
   const accountMap = new Map(accounts.map((account) => [account.id, account]));
   const accountSources = new Map<string, Array<{ source: string; debit: string; credit: string }>>();
