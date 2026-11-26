@@ -23,6 +23,7 @@ import {
   useStartAppointment,
 } from '@/hooks/appointments';
 import { usePermissions } from '@/hooks/usePermissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
 import { useAppointmentStore } from '@/stores/appointmentStore';
 import { DEFAULT_APPOINTMENT_SETTINGS } from '@/lib/appointments/appointmentSettings.core';
 import {
@@ -75,6 +76,7 @@ export function AppointmentActions({ appointment }: AppointmentActionsProps) {
   const cancel = useCancelAppointment();
   const convertToSale = useConvertToSale();
   const openCreateForm = useAppointmentStore((s) => s.openCreateForm);
+  const openEditForm = useAppointmentStore((s) => s.openEditForm);
 
   const { hasPermission } = usePermissions();
   const { data: settings } = useAppointmentSettings();
@@ -111,6 +113,11 @@ export function AppointmentActions({ appointment }: AppointmentActionsProps) {
   const showRebook = can('rebook');
   const saleId = appointment.saleId ?? appointment.sale?.id ?? null;
   const showConvert = can('convert_to_sale') && !saleId;
+  // ARGUS #1140: an upcoming booking can be edited or rescheduled, reusing the
+  // create form prefilled from this appointment.
+  const showEdit =
+    (status === 'SCHEDULED' || status === 'CONFIRMED') &&
+    hasPermission(PERMISSIONS.APPOINTMENT.editAppointment);
 
   const handleNoShow = () => {
     if (
@@ -154,6 +161,7 @@ export function AppointmentActions({ appointment }: AppointmentActionsProps) {
   };
 
   const hasAnyAction =
+    showEdit ||
     showConfirm ||
     showCheckIn ||
     showStart ||
@@ -168,6 +176,15 @@ export function AppointmentActions({ appointment }: AppointmentActionsProps) {
 
   return (
     <div className="flex flex-wrap gap-2">
+      {showEdit && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => openEditForm(appointment.id)}
+        >
+          Edit / Reschedule
+        </Button>
+      )}
       {overdue && showNoShow && (
         <Button
           size="sm"
