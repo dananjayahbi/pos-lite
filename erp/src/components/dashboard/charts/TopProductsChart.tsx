@@ -19,8 +19,8 @@ interface TopProductsChartProps {
 }
 
 interface ProductTickProps {
-  x?: number;
-  y?: number;
+  x?: number | string;
+  y?: number | string;
   payload?: { value?: string | number } | undefined;
 }
 

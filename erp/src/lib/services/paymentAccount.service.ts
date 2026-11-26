@@ -993,8 +993,12 @@ export async function getAccountBook(
       _sum: { debit: true, credit: true },
     }),
   ]);
-  const openingBalance = dec(openingAgg?._sum.debit).minus(dec(openingAgg?._sum.credit));
-  const periodMovement = dec(periodAgg._sum.debit).minus(dec(periodAgg._sum.credit));
+  const openingBalance = dec(openingAgg?._sum.debit ?? undefined).minus(
+    dec(openingAgg?._sum.credit ?? undefined),
+  );
+  const periodMovement = dec(periodAgg._sum.debit ?? undefined).minus(
+    dec(periodAgg._sum.credit ?? undefined),
+  );
 
   return {
     account,
