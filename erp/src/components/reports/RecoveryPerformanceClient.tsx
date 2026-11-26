@@ -73,7 +73,7 @@ export default function RecoveryPerformanceClient() {
   const searchParams = useSearchParams();
   const from = searchParams.get('from') ?? defaultFrom();
   const to = searchParams.get('to') ?? defaultTo();
-  const { setReportData } = useReportContext();
+  const { setReportData, setReportStatus } = useReportContext();
 
   const [sortKey, setSortKey] = useState<SortKey>('recoveryRate');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -103,6 +103,15 @@ export default function RecoveryPerformanceClient() {
     }));
     setReportData(rows);
   }, [data, setReportData]);
+
+  // ARGUS #1268: a failed refetch leaves React Query's previous page in `data`.
+  // Clear the exportable rows and mark the report failed so the shell hides
+  // Export/Save instead of exporting stale rows under the new period.
+  useEffect(() => {
+    if (!error) return;
+    setReportData([]);
+    setReportStatus('error');
+  }, [error, setReportData, setReportStatus]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
