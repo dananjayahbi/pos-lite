@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ChevronLeft, ChevronRight, History, Plus, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -22,6 +22,7 @@ interface BomListClientProps {
 export function BomListClient({ permissions }: BomListClientProps) {
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   // ARGUS #254: the list asked for a fixed 50 rows and had no page controls.
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
@@ -43,6 +44,24 @@ export function BomListClient({ permissions }: BomListClientProps) {
   const items = data?.data ?? [];
   const meta = data?.meta;
   const totalPages = meta?.totalPages ?? 1;
+
+  // ARGUS #1184: clearing the search must also cancel a pending debounce, so the
+  // stale term cannot immediately repopulate the filter.
+  const scheduleSearch = (value: string) => {
+    setSearch(value);
+    clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      setDebounced(value);
+      setPage(1);
+    }, 300);
+  };
+
+  const clearSearch = () => {
+    clearTimeout(searchTimer.current);
+    setSearch('');
+    setDebounced('');
+    setPage(1);
+  };
 
   // ARGUS #252 - error outranks empty: a failed list must not claim there are
   // no recipes, and last-known rows are not presented as current.
@@ -83,14 +102,7 @@ export function BomListClient({ permissions }: BomListClientProps) {
         <Input
           placeholder="Search by finished product name..."
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            const value = e.target.value;
-            window.setTimeout(() => {
-              setDebounced(value);
-              setPage(1);
-            }, 300);
-          }}
+          onChange={(e) => scheduleSearch(e.target.value)}
           className="max-w-sm"
         />
       </div>
@@ -133,6 +145,8 @@ export function BomListClient({ permissions }: BomListClientProps) {
           canEdit={canEdit}
           canDelete={canDelete}
           canProduce={canProduce}
+          searchTerm={debounced}
+          onClearSearch={clearSearch}
           onEdit={(id) => {
             setEditingBomId(id);
             setFormOpen(true);
