@@ -151,6 +151,18 @@ export default function StaffDetailPage({
   const { data: sessionData } = useSession();
   const { hasPermission } = usePermissions();
 
+  const sessionRole = (sessionData?.user?.role as string) ?? '';
+  const sessionUserId = sessionData?.user?.id ?? '';
+  // ARGUS #1221: every hook must run before the loading/error/not-found early
+  // returns. This `useMemo` used to sit below them, so the first data render
+  // ran one hook more than the skeleton render and React threw, crashing every
+  // staff detail page before the profile could paint.
+  // ARGUS #346: an editor only sees roles their own role may assign.
+  const editableRoles = useMemo(
+    () => assignableRolesFor(sessionRole) as AssignableRole[],
+    [sessionRole],
+  );
+
   const [activeTab, setActiveTab] = useState<Tab>('profile');
   const [editOpen, setEditOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -248,12 +260,6 @@ export default function StaffDetailPage({
   }
 
   const sessionRole = (sessionData?.user?.role as string) ?? '';
-  const sessionUserId = sessionData?.user?.id ?? '';
-  // ARGUS #346: an editor only sees roles their own role may assign.
-  const editableRoles = useMemo(
-    () => assignableRolesFor(sessionRole) as AssignableRole[],
-    [sessionRole],
-  );
   // ARGUS #339: same gate as the API (staff:manage) plus the role hierarchy —
   // a manager must not reset an OWNER/manager above them.
   const canSetPassword =
