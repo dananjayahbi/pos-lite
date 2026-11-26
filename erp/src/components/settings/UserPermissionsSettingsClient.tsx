@@ -31,6 +31,7 @@ import {
   ASSIGNABLE_ROLES,
   PERMISSIONS,
   ROLE_PERMISSIONS,
+  roleLabel,
   type AssignableRole,
   type PermissionKey,
 } from '@/lib/constants/permissions';
@@ -126,7 +127,22 @@ function formatPermissionLabel(permission: string) {
 }
 
 function RoleBadge({ role }: { role: AssignableRole }) {
-  return <Badge className={ROLE_COLORS[role]}>{role.replace(/_/g, ' ')}</Badge>;
+  return <Badge className={ROLE_COLORS[role]}>{roleLabel(role)}</Badge>;
+}
+
+/** Human permission labels for the roster override preview (ARGUS #1282). */
+function overrideSummary(
+  summary: ReturnType<typeof summarizePermissionOverrides>,
+): string {
+  if (summary.explicit.length === 0 && summary.revoked.length === 0) {
+    return 'Role defaults only';
+  }
+  const labels = [
+    ...summary.explicit.map((permission) => `+${formatPermissionLabel(permission)}`),
+    ...summary.revoked.map((permission) => `-${formatPermissionLabel(permission)}`),
+  ];
+  const shown = labels.slice(0, 3).join(', ');
+  return `${shown}${labels.length > 3 ? ` +${labels.length - 3} more` : ''}`;
 }
 
 interface UserPermissionsSettingsClientProps {
@@ -470,7 +486,7 @@ export default function UserPermissionsSettingsClient({
               <SelectItem value="ALL">All roles</SelectItem>
               {ASSIGNABLE_ROLES.map((role) => (
                 <SelectItem key={role} value={role}>
-                  {role.replace(/_/g, ' ')}
+                  {roleLabel(role)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -565,11 +581,13 @@ export default function UserPermissionsSettingsClient({
                     </TableCell>
                     <TableCell
                       className="max-w-56 text-xs text-espresso"
-                      title={summarizePermissionOverrides(
-                        member.permissions,
-                        ROLE_PERMISSIONS[member.role],
-                        50,
-                      ).text}
+                      title={overrideSummary(
+                        summarizePermissionOverrides(
+                          member.permissions,
+                          ROLE_PERMISSIONS[member.role],
+                          50,
+                        ),
+                      )}
                     >
                       {(() => {
                         const summary = summarizePermissionOverrides(
@@ -588,7 +606,7 @@ export default function UserPermissionsSettingsClient({
                               )}
                             </span>
                             <p className="mt-0.5 line-clamp-2 text-[11px] text-sand-ink">
-                              {summary.text}
+                              {overrideSummary(summary)}
                             </p>
                           </>
                         );
@@ -689,7 +707,7 @@ export default function UserPermissionsSettingsClient({
                   <SelectContent>
                     {assignableRoles.map((role) => (
                       <SelectItem key={role} value={role}>
-                        {role.replace(/_/g, ' ')}
+                        {roleLabel(role)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -847,7 +865,7 @@ export default function UserPermissionsSettingsClient({
                             <Checkbox
                               checked={checked}
                               disabled={disabled}
-                              aria-label={`${formatPermissionLabel(permission)} (${permission})`}
+                              aria-label={formatPermissionLabel(permission)}
                               onCheckedChange={() => togglePermission(permission)}
                             />
                             <div>
@@ -871,7 +889,6 @@ export default function UserPermissionsSettingsClient({
                                   <Badge variant="secondary">Not grantable by your role</Badge>
                                 )}
                               </div>
-                              <p className="mt-1 font-mono text-[11px] text-sand-ink">{permission}</p>
                               {inherited && !revoked && (
                                 <p className="mt-1 text-[11px] text-sand-ink">
                                   Inherited from the role - uncheck to revoke just this capability.
@@ -949,7 +966,7 @@ export default function UserPermissionsSettingsClient({
                   >
                     {entry.direction === 'revoke' ? 'Revoke' : 'Grant'}
                   </Badge>
-                  <p className="font-mono text-xs text-espresso">{entry.permission}</p>
+                  <p className="text-xs text-espresso">{formatPermissionLabel(entry.permission)}</p>
                 </div>
                 <p className="mt-1 text-xs text-sand-ink">{entry.reason}</p>
               </li>
