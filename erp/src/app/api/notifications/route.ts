@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { parseQueryInt } from '@/lib/api/query-params';
 import { toErrorResponse } from '@/lib/api/error-envelope';
+import { resolveRecoveredLowStockAlerts } from '@/lib/notifications/low-stock-resolve';
 
 export async function GET(request: NextRequest) {
   try {
@@ -35,6 +36,12 @@ export async function GET(request: NextRequest) {
         ? 'all'
         : 'unread';
     const skip = (page - 1) * limit;
+
+    // ARGUS #1116: close low-stock alerts for variants that have recovered
+    // (or been archived/deleted) before the inbox counts are computed, so the
+    // unread badge never advertises a stock problem that no longer exists.
+    // Best-effort - a resolution failure must not break the inbox.
+    await resolveRecoveredLowStockAlerts(tenantId, session.user.id).catch(() => 0);
 
     const baseWhere = {
       tenantId,
