@@ -21,7 +21,7 @@ import {
 
 export type PackagingStockClient = Pick<
   PrismaClient,
-  'packagingItem' | 'packagingConsumption' | 'courierShipment' | 'auditLog'
+  'packagingItem' | 'packagingConsumption' | 'courierShipment' | 'auditLog' | '$queryRaw'
 >;
 
 export interface PackagingStockChange {
@@ -32,6 +32,15 @@ export interface PackagingStockChange {
 /**
  * Apply a signed stock delta through the packaging item itself (never a direct
  * update from a caller), refusing to drive the balance negative.
+ *
+ * ARGUS #1194: this used to read the quantity, add the delta in memory and
+ * write an absolute value back, so two concurrent adjustments (or an
+ * adjustment racing a dispatch deduction) silently overwrote each other and
+ * one stock change was lost. The update is now a single conditional
+ * `UPDATE … RETURNING`: the database applies the increment to the value it
+ * holds at write time and refuses (matching zero rows) when a decrement would
+ * take the balance below zero. The returned before/after pair is derived from
+ * that same atomic statement, so the audit trail is exact.
  */
 export async function changePackagingStock(
   client: PackagingStockClient,
@@ -39,22 +48,38 @@ export async function changePackagingStock(
   id: string,
   delta: number,
 ): Promise<PackagingStockChange> {
-  const existing = await client.packagingItem.findFirst({
-    where: { id, tenantId, deletedAt: null },
-    select: { quantityOnHand: true },
-  });
-  if (!existing) throw new Error('PACKAGING_ITEM_NOT_FOUND');
+  if (delta === 0) {
+    const current = await client.packagingItem.findFirst({
+      where: { id, tenantId, deletedAt: null },
+      select: { quantityOnHand: true },
+    });
+    if (!current) throw new Error('PACKAGING_ITEM_NOT_FOUND');
+    return { before: current.quantityOnHand, after: current.quantityOnHand };
+  }
 
-  const after = existing.quantityOnHand + delta;
-  if (after < 0) throw new Error('INSUFFICIENT_PACKAGING_STOCK');
+  const rows = await client.$queryRaw<Array<{ quantityOnHand: number }>>`
+    UPDATE "packaging_items"
+    SET "quantityOnHand" = "quantityOnHand" + ${delta}::int
+    WHERE "id" = ${id}
+      AND "tenantId" = ${tenantId}
+      AND "deletedAt" IS NULL
+      AND (${delta}::int >= 0 OR "quantityOnHand" >= ${-delta}::int)
+    RETURNING "quantityOnHand"
+  `;
 
-  const updated = await client.packagingItem.update({
-    where: { id },
-    data: { quantityOnHand: after },
-    select: { quantityOnHand: true },
-  });
+  if (rows.length === 0) {
+    // Either the item is gone (or belongs to another tenant), or the guarded
+    // decrement matched nothing because the shelf is empty.
+    const exists = await client.packagingItem.findFirst({
+      where: { id, tenantId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!exists) throw new Error('PACKAGING_ITEM_NOT_FOUND');
+    throw new Error('INSUFFICIENT_PACKAGING_STOCK');
+  }
 
-  return { before: existing.quantityOnHand, after: updated.quantityOnHand };
+  const after = Number(rows[0]!.quantityOnHand);
+  return { before: after - delta, after };
 }
 
 /**
