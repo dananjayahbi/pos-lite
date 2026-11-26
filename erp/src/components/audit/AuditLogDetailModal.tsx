@@ -66,7 +66,7 @@ export default function AuditLogDetailModal({ entry, open, onOpenChange }: Audit
           <DialogTitle className="font-display text-espresso">
             {formatAuditActionLabel(entry.action)}
           </DialogTitle>
-          <p className="text-sm text-sand-ink">{formatAuditDateTime(entry.createdAt)}</p>
+          <p className="text-sm text-sand-ink">{formatAuditDateTime(entry.createdAt, 'Asia/Colombo')}</p>
         </DialogHeader>
 
         {/* Summary */}

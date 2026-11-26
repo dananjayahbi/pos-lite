@@ -5,7 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { requirePermissionResponse } from '@/lib/api/permission-guard';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { getAuditLogs, getAuditLogsForExport, attachAuditActorNames } from '@/lib/services/audit.service';
-import { parseQueryInt, parseQueryDate } from '@/lib/api/query-params';
+import { parseQueryInt } from '@/lib/api/query-params';
+import { auditDayBoundary } from '@/lib/audit/auditDayRange.core';
 import { toErrorResponse } from '@/lib/api/error-envelope';
 import { toCsvLines } from '@/lib/export';
 
@@ -70,9 +71,10 @@ export async function GET(request: NextRequest) {
     }
     const search = searchRaw === '' ? undefined : searchRaw;
     // XC-01 + XC-02: dates validated (garbage → 400, not Invalid Date in a
-    // Prisma filter); pagination clamped.
-    const startDate = parseQueryDate(searchParams, 'startDate');
-    const endDate = parseQueryDate(searchParams, 'endDate', { endOfDay: true });
+    // Prisma filter); pagination clamped. ARGUS #1278: a date-only filter is
+    // the Asia/Colombo calendar day the table displays, not a UTC day.
+    const startDate = auditDayBoundary(searchParams.get('startDate'), 'start', 'startDate');
+    const endDate = auditDayBoundary(searchParams.get('endDate'), 'end', 'endDate');
     const page = parseQueryInt(searchParams, 'page', { default: 1, min: 1, max: 1_000_000 }) ?? 1;
     const pageSize = parseQueryInt(searchParams, 'pageSize', { default: 50, min: 1, max: 200 }) ?? 50;
     const format = searchParams.get('format') ?? 'json';
