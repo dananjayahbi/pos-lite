@@ -108,6 +108,15 @@ function ledgerCategoryLabel(category: string) {
   );
 }
 
+/**
+ * ARGUS #1255: the cash bridge now separates return refunds from void
+ * reversals instead of one "sale refund" line, so it uses the same human
+ * vocabulary as the ledger breakdown rather than raw enum text.
+ */
+function cashBridgeSourceLabel(source: string) {
+  return LEDGER_CATEGORY_LABELS[source] ?? source.replaceAll('_', ' ').toLowerCase();
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function CashFlowPage() {
@@ -402,7 +411,7 @@ export default function CashFlowPage() {
                   {data.cashBridge.map((line) => (
                     <div key={line.source} className="flex justify-between text-sm">
                       <span className="text-sand-ink">
-                        {line.source.replaceAll('_', ' ').toLowerCase()}
+                        {cashBridgeSourceLabel(line.source)}
                       </span>
                       <span className="font-mono text-espresso">{formatRupee(line.net)}</span>
                     </div>

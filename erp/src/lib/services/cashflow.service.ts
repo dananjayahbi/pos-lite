@@ -308,14 +308,40 @@ export async function getCashFlowStatement(
   const openingCashDecimal = new Decimal(openingLedger._sum.debit?.toString() ?? '0').minus(
     openingLedger._sum.credit?.toString() ?? '0',
   );
-  const reconciliation = reconcileCash(
-    openingCashDecimal,
-    ledgerBySource.map((row) => ({
-      source: String(row.source),
-      debit: row._sum.debit?.toString() ?? '0',
-      credit: row._sum.credit?.toString() ?? '0',
-    })),
-  );
+  // ARGUS #1255: SALE_REFUND is shared by return refunds and void reversals, so
+  // a single "sale refund" bridge line labelled a mostly-void population as
+  // refunds. Expand it with the same classification the breakdown uses; the
+  // totals are unchanged, only the populations are separated.
+  const cashBridgeRows = ledgerBySource.flatMap((row) => {
+    if (String(row.source) !== 'SALE_REFUND') {
+      return [
+        {
+          source: String(row.source),
+          debit: row._sum.debit?.toString() ?? '0',
+          credit: row._sum.credit?.toString() ?? '0',
+        },
+      ];
+    }
+    return [
+      { source: 'SALE_REFUND_RETURN', debit: '0', credit: allRefundSplit.returnCredit },
+      {
+        source: 'SALE_REFUND_CANCELLATION',
+        debit: allRefundSplit.returnDebit,
+        credit: '0',
+      },
+      {
+        source: 'SALE_REFUND_VOID',
+        debit: allRefundSplit.voidDebit,
+        credit: allRefundSplit.voidCredit,
+      },
+      {
+        source: 'SALE_REFUND_UNMATCHED',
+        debit: allRefundSplit.unmatchedDebit,
+        credit: allRefundSplit.unmatchedCredit,
+      },
+    ].filter((line) => Number(line.debit) !== 0 || Number(line.credit) !== 0);
+  });
+  const reconciliation = reconcileCash(openingCashDecimal, cashBridgeRows);
   const netCashFlow = new Decimal(reconciliation.netMovement);
   const closingCash = new Decimal(reconciliation.closingCash);
   const cashBridge = reconciliation.bridge;
