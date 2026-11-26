@@ -372,12 +372,24 @@ export default function CashFlowPage() {
                 <span className="font-mono text-espresso">{formatRupee(data.openingCash)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-sand-ink">Net movement in period</span>
-                <span className="font-mono text-espresso">{formatRupee(data.netCashFlow)}</span>
+                <span className="text-sand-ink">
+                  Net movement in period
+                  {data.shiftCash.operatingNet !== 0 && (
+                    <span className="text-mist-ink"> (ledger + shift cash)</span>
+                  )}
+                </span>
+                <span className="font-mono text-espresso">
+                  {formatRupee(data.shiftCashBridge.combinedNetCashFlow)}
+                </span>
               </div>
               <div className="my-2 border-t border-mist" />
               <div className="flex justify-between font-semibold">
-                <span className="text-espresso">Closing cash</span>
+                <span className="text-espresso">
+                  Closing cash
+                  {data.shiftCash.operatingNet !== 0 && (
+                    <span className="font-normal text-mist-ink"> (incl. shift cash)</span>
+                  )}
+                </span>
                 <span className="font-mono text-espresso">{formatRupee(data.closingCash)}</span>
               </div>
               {data.cashBridge.length > 0 && (
