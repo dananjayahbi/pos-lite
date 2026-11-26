@@ -4,7 +4,7 @@ import { useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Users, ArrowLeft, Eye } from 'lucide-react';
+import { Users, ArrowLeft, Eye, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import {
@@ -100,6 +100,13 @@ export function BroadcastPageClient() {
 
   const recipientCount = countQuery.data?.data?.count ?? null;
   const matchedCustomers = previewQuery.data?.data ?? [];
+
+  // ARGUS #1215 — one retry reloads both audience reads, so a failed count and
+  // preview recover together instead of leaving a misleading "no count".
+  const retryAudience = useCallback(() => {
+    void countQuery.refetch();
+    void previewQuery.refetch();
+  }, [countQuery, previewQuery]);
 
   const handleFiltersChange = useCallback((updated: BroadcastFilters) => {
     setFilters(updated);
@@ -252,9 +259,35 @@ export function BroadcastPageClient() {
       {/* Count preview callout */}
       <div className="rounded-lg border border-mist bg-linen px-5 py-4 flex items-center gap-3">
         <Users className="h-5 w-5 text-terracotta shrink-0" />
-        <div>
+        <div className="flex-1">
           {countQuery.isLoading ? (
             <p className="text-sm text-sand-ink">Counting matching customers…</p>
+          ) : countQuery.isError ? (
+            <div role="alert" className="space-y-2">
+              <p className="text-sm font-medium text-red-700">
+                Could not load the audience count.
+              </p>
+              <p className="text-xs text-red-700">
+                {countQuery.error instanceof Error
+                  ? countQuery.error.message
+                  : 'The audience request failed.'}{' '}
+                This is a load failure, not an empty audience.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-red-200 bg-white text-red-700 hover:bg-red-50"
+                onClick={retryAudience}
+                disabled={countQuery.isFetching || previewQuery.isFetching}
+              >
+                <RefreshCw
+                  className={`mr-2 h-4 w-4 ${
+                    countQuery.isFetching || previewQuery.isFetching ? 'animate-spin' : ''
+                  }`}
+                />
+                {countQuery.isFetching || previewQuery.isFetching ? 'Retrying…' : 'Retry'}
+              </Button>
+            </div>
           ) : recipientCount !== null ? (
             <p className="text-sm text-espresso">
               <span className="font-bold text-terracotta">{recipientCount}</span>{' '}
@@ -262,10 +295,51 @@ export function BroadcastPageClient() {
               {isEmail ? 'valid email address' : 'phone number'}
             </p>
           ) : (
-            <p className="text-sm text-sand-ink">No count available</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm text-sand-ink">Audience count unavailable.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-mist"
+                onClick={retryAudience}
+                disabled={countQuery.isFetching || previewQuery.isFetching}
+              >
+                <RefreshCw className="mr-2 h-4 w-4" />
+                Retry
+              </Button>
+            </div>
           )}
         </div>
       </div>
+
+      {/* ARGUS #1215 — a failed preview read must say so, not look empty. */}
+      {previewQuery.isError && !previewQuery.isLoading && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-5 py-3 text-sm text-red-800"
+        >
+          <span>
+            Could not load the matching customers:{' '}
+            {previewQuery.error instanceof Error
+              ? previewQuery.error.message
+              : 'the preview request failed.'}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-red-200 bg-white text-red-700 hover:bg-red-100"
+            onClick={retryAudience}
+            disabled={countQuery.isFetching || previewQuery.isFetching}
+          >
+            <RefreshCw
+              className={`mr-2 h-4 w-4 ${
+                countQuery.isFetching || previewQuery.isFetching ? 'animate-spin' : ''
+              }`}
+            />
+            {countQuery.isFetching || previewQuery.isFetching ? 'Retrying…' : 'Retry'}
+          </Button>
+        </div>
+      )}
 
       {/* Matching customers table */}
       {matchedCustomers.length > 0 && (
