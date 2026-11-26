@@ -41,6 +41,7 @@ import {
   type AttendanceCalendarSettings,
   type AttendanceDisplayStatus,
 } from '@/lib/attendance/attendanceCalendar.core';
+import { formatAttendanceDayLabel } from '@/lib/attendance/attendancePresentation.core';
 import { summarizeDailyAttendance } from '@/lib/attendance/attendanceSummary.core';
 import { resolveAttendanceDateRange } from '@/lib/attendance/attendanceRange.core';
 import { summarizePunchIntervals } from '@/lib/attendance/punchIntervals.core';
@@ -334,7 +335,7 @@ export default function TimeclockPage() {
       return json;
     },
     onSuccess: () => {
-      toast.success(`${date} is now a holiday  -  no absences were recorded.`);
+      toast.success(`${formatAttendanceDayLabel(holidayDate)} is now a holiday  -  no absences were recorded.`);
       queryClient.invalidateQueries({ queryKey: ['attendance'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-settings'] });
     },
@@ -682,7 +683,7 @@ export default function TimeclockPage() {
         {canManage && selectedUserIds.length > 0 && (
           <div className="mb-3 flex flex-wrap items-end gap-3 rounded-lg border border-mist bg-linen/40 p-3">
             <p className="text-espresso mr-auto text-sm font-medium">
-              {selectedUserIds.length} selected for {date}
+              {selectedUserIds.length} selected for {formatAttendanceDayLabel(date)}
             </p>
             <div>
               <Label htmlFor="bulk-attendance-status" className="font-body text-xs text-sand-ink">
@@ -893,7 +894,7 @@ export default function TimeclockPage() {
             <DialogTitle className="font-display">Punches for the day</DialogTitle>
             <DialogDescription>
               {punchesRow
-                ? `${punchesRow.fullName ?? staffDisplayName(punchesRow.email)} on ${date}. The table shows the earliest clock-in and latest clock-out; every interval and the gaps between them are listed here.`
+                ? `${punchesRow.fullName ?? staffDisplayName(punchesRow.email)} on ${formatAttendanceDayLabel(date)}. The table shows the earliest clock-in and latest clock-out; every interval and the gaps between them are listed here.`
                 : ''}
             </DialogDescription>
           </DialogHeader>

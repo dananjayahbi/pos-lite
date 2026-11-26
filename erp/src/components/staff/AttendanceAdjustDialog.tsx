@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Loader2 } from 'lucide-react';
 import { staffDisplayName } from '@/lib/utils/staff-name';
+import { formatAttendanceDayLabel } from '@/lib/attendance/attendancePresentation.core';
 
 export interface AdjustableClockRecord {
   id: string;
@@ -73,7 +74,7 @@ export function AttendanceAdjustDialog({
             <DialogHeader>
               <DialogTitle className="font-display">Clock Times</DialogTitle>
               <DialogDescription className="font-body text-sm text-mist-ink">
-                {staffDisplayName(row.email)} · {date}
+                {staffDisplayName(row.email)} · {formatAttendanceDayLabel(date)}
               </DialogDescription>
             </DialogHeader>
 
