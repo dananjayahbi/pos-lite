@@ -20,6 +20,8 @@ import {
   formatRecoveryRate,
 } from '@/lib/reports/recoveryRate.core';
 import { staffDisplayName } from '@/lib/utils/staff-name';
+import { formatAuditRoleLabel } from '@/lib/audit/auditPresentation.core';
+import { resolveReportErrorMessage } from '@/lib/reports/reportError';
 
 function defaultFrom(): string {
   const d = new Date();
@@ -49,13 +51,22 @@ async function fetchRecoveryPerformance(from: string, to: string): Promise<Recov
     `/api/reports/recovery-staff-performance?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
   );
   if (res.status === 403) throw new Error('ACCESS_DENIED');
-  if (!res.ok) throw new Error('Failed to fetch report');
-  const json: RecoveryResponse = await res.json();
-  if (!json.success) throw new Error(json.error?.message ?? 'Unknown error');
+  // Read the envelope even on a non-2xx response so the server's validation
+  // message (e.g. an inverted date range) is shown instead of a generic error.
+  const json = (await res.json().catch(() => null)) as RecoveryResponse | null;
+  if (!res.ok) throw new Error(resolveReportErrorMessage(res.status, json));
+  if (!json?.success) throw new Error(json?.error?.message ?? 'Unknown error');
   return json.data;
 }
 
-type SortKey = 'assignedFailed' | 'totalAttempts' | 'redelivered' | 'cancelled' | 'recoveryRate';
+type SortKey =
+  | 'assignedFailed'
+  | 'totalAttempts'
+  | 'followUpCalls'
+  | 'rescheduled'
+  | 'redelivered'
+  | 'cancelled'
+  | 'recoveryRate';
 
 function sortRows(rows: RecoveryStaffRow[], key: SortKey, dir: 'asc' | 'desc') {
   return [...rows].sort((a, b) => {
@@ -73,6 +84,10 @@ export default function RecoveryPerformanceClient() {
   const searchParams = useSearchParams();
   const from = searchParams.get('from') ?? defaultFrom();
   const to = searchParams.get('to') ?? defaultTo();
+  // ARGUS #1271: From after To used to run as an empty period and render a
+  // valid-looking report. Reject it inline and skip the query; the API
+  // enforces the same rule with a 400 for direct callers.
+  const rangeError = from && to && from > to ? 'From must be on or before To' : null;
   const { setReportData, setReportStatus } = useReportContext();
 
   const [sortKey, setSortKey] = useState<SortKey>('recoveryRate');
@@ -81,6 +96,7 @@ export default function RecoveryPerformanceClient() {
   const { data, isLoading, error } = useQuery({
     queryKey: ['recovery-staff-performance', from, to],
     queryFn: () => fetchRecoveryPerformance(from, to),
+    enabled: !rangeError,
   });
 
   const sorted = useMemo(() => {
@@ -95,7 +111,7 @@ export default function RecoveryPerformanceClient() {
     // the API's unsorted staff list.
     const rows: Record<string, unknown>[] = sorted.map((s) => ({
       Staff: staffDisplayName(s.email),
-      Role: s.role,
+      Role: formatAuditRoleLabel(s.role),
       'Assigned Failed': s.assignedFailed,
       'Total Attempts': s.totalAttempts,
       'Follow-ups': s.followUpCalls,
@@ -110,11 +126,12 @@ export default function RecoveryPerformanceClient() {
   // ARGUS #1268: a failed refetch leaves React Query's previous page in `data`.
   // Clear the exportable rows and mark the report failed so the shell hides
   // Export/Save instead of exporting stale rows under the new period.
+  // ARGUS #1271: an invalid range never runs, so treat it the same way.
   useEffect(() => {
-    if (!error) return;
+    if (!error && !rangeError) return;
     setReportData([]);
     setReportStatus('error');
-  }, [error, setReportData, setReportStatus]);
+  }, [error, rangeError, setReportData, setReportStatus]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -127,6 +144,17 @@ export default function RecoveryPerformanceClient() {
   function indicator(key: SortKey) {
     if (sortKey !== key) return ' ↕';
     return sortDir === 'asc' ? ' ↑' : ' ↓';
+  }
+
+  if (rangeError) {
+    return (
+      <div className="mx-auto max-w-xl p-6 text-center" role="alert">
+        <p className="text-red-600">{rangeError}</p>
+        <p className="mt-2 text-sm text-espresso/60">
+          Adjust the date range to run the report.
+        </p>
+      </div>
+    );
   }
 
   if (isLoading) {
@@ -178,12 +206,24 @@ export default function RecoveryPerformanceClient() {
                   <TableRow>
                     <TableHead>Staff</TableHead>
                     <TableHead>Role</TableHead>
-                    <TableHead>Assigned</TableHead>
-                    <TableHead>Attempts</TableHead>
-                    <TableHead>Follow-ups</TableHead>
-                    <TableHead>Rescheduled</TableHead>
-                    <TableHead>Redelivered</TableHead>
-                    <TableHead>Cancelled</TableHead>
+                    <TableHead onClick={() => toggleSort('assignedFailed')} className="cursor-pointer">
+                      Assigned{indicator('assignedFailed')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('totalAttempts')} className="cursor-pointer">
+                      Attempts{indicator('totalAttempts')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('followUpCalls')} className="cursor-pointer">
+                      Follow-ups{indicator('followUpCalls')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('rescheduled')} className="cursor-pointer">
+                      Rescheduled{indicator('rescheduled')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('redelivered')} className="cursor-pointer">
+                      Redelivered{indicator('redelivered')}
+                    </TableHead>
+                    <TableHead onClick={() => toggleSort('cancelled')} className="cursor-pointer">
+                      Cancelled{indicator('cancelled')}
+                    </TableHead>
                     <TableHead onClick={() => toggleSort('recoveryRate')} className="cursor-pointer">
                       Rate{indicator('recoveryRate')}
                     </TableHead>
@@ -194,7 +234,7 @@ export default function RecoveryPerformanceClient() {
                     <TableRow key={row.staffId}>
                       <TableCell className="font-medium">{staffDisplayName(row.email)}</TableCell>
                       <TableCell>
-                        <Badge variant="outline">{row.role.replace(/_/g, ' ')}</Badge>
+                        <Badge variant="outline">{formatAuditRoleLabel(row.role)}</Badge>
                       </TableCell>
                       <TableCell>{row.assignedFailed}</TableCell>
                       <TableCell>{row.totalAttempts}</TableCell>

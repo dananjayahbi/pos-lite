@@ -274,7 +274,9 @@ export function ReconciliationClient() {
           <Card className="border-mist">
             <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle className="font-display text-lg">Ledger</CardTitle>
-              <span className="shrink-0 text-xs text-espresso/50">{total} entries</span>
+              <span className="shrink-0 text-xs text-espresso/50">
+                {total} {total === 1 ? 'entry' : 'entries'}
+              </span>
             </CardHeader>
             <CardContent className="p-0">
               <LedgerTable

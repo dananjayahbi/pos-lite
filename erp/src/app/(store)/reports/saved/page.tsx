@@ -20,6 +20,7 @@ import {
   SAVED_REPORTS_PAGE_SIZE,
   filterSavedReports,
   paginateSavedReports,
+  savedReportDisplayTitle,
   savedReportFilterChips,
   savedReportsListMode,
 } from '@/lib/reports/savedReportsList.core';
@@ -30,11 +31,6 @@ import {
   buildSavedReportHref,
   savedReportDownloadHref,
 } from '@/lib/reports/savedReportLink.core';
-import {
-  buildReportHref,
-  normalizeReportType,
-  resolveReportTitle,
-} from '@/lib/reports/report-config';
 
 interface SavedReportRecord {
   id: string;
@@ -49,9 +45,8 @@ interface SavedReportRecord {
 }
 
 function formatReportType(reportType: string) {
-  const slug = normalizeReportType(reportType);
-  if (!slug) return 'Unknown report';
-  return resolveReportTitle(buildReportHref(slug));
+  // ARGUS #1275: the group heading comes from the same resolver the search uses.
+  return savedReportDisplayTitle(reportType);
 }
 
 export default function SavedReportsPage() {
@@ -153,7 +148,7 @@ export default function SavedReportsPage() {
               setSearch(event.target.value);
               setPage(1);
             }}
-            placeholder="Search presets, filters, report type…"
+            placeholder="Search names, titles, filters…"
             aria-label="Search saved reports"
             className="pl-9"
           />

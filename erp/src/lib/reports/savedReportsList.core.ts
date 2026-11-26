@@ -6,6 +6,11 @@
  * testable outside the page.
  */
 import { SAVED_REPORT_SNAPSHOT_KEY } from '@/lib/reports/savedReportAccess.core';
+import {
+  buildReportHref,
+  normalizeReportType,
+  resolveReportTitle,
+} from '@/lib/reports/report-config';
 
 export type SavedReportsListMode = 'loading' | 'error' | 'empty' | 'ready';
 
@@ -98,7 +103,17 @@ export interface SavedReportSearchLike {
   filters?: Record<string, unknown> | null;
 }
 
-/** Case-insensitive search over name, report type, format and filter values. */
+/**
+ * ARGUS #1275: the group title the saved-reports list actually renders, e.g.
+ * `Recovery Performance` for the stored `recovery-staff-performance` slug.
+ */
+export function savedReportDisplayTitle(reportType: string): string {
+  const slug = normalizeReportType(reportType);
+  if (!slug) return 'Unknown report';
+  return resolveReportTitle(buildReportHref(slug));
+}
+
+/** Case-insensitive search over name, visible title, report type, format and filter values. */
 export function filterSavedReports<T extends SavedReportSearchLike>(
   reports: readonly T[],
   query: string,
@@ -109,6 +124,7 @@ export function filterSavedReports<T extends SavedReportSearchLike>(
   return reports.filter((report) => {
     const haystack = [
       report.name,
+      savedReportDisplayTitle(report.reportType),
       report.reportType,
       report.format ?? '',
       ...savedReportFilterChips(report.filters).map((chip) => `${chip.label} ${chip.value}`),

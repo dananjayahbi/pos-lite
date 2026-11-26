@@ -483,8 +483,9 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
                 {onlyDifferences && summary.differences === 0 ? (
                   <>
                     <CheckCircle2 className="h-5 w-5" />
-                    No differences in this range - all {summary.matched} matching deliveries tally
-                    with the statement.
+                    No differences in this range - all {summary.matched} matching{' '}
+                    {summary.matched === 1 ? 'delivery tallies' : 'deliveries tally'} with the
+                    statement.
                   </>
                 ) : (
                   <>
