@@ -123,6 +123,8 @@ export function PackagingItemFormDialog({
   }, [categories, form]);
 
   const unit = (form.watch('unit') ?? 'PIECE') as PackagingUnit;
+  // ARGUS #1195: mirror the server rule - no unit change while stock is held.
+  const unitLocked = isEdit && (item?.quantityOnHand ?? 0) > 0;
   const suffix = getPackagingUnitShortLabel(unit);
   const perParcelValue = form.watch('consumptionPerParcel');
   const perParcelRate =
@@ -195,8 +197,11 @@ export function PackagingItemFormDialog({
             </div>
             <div className="space-y-1.5">
               <Label>Unit</Label>
+              {/* ARGUS #1195: the server refuses a unit change while stock is
+                  on hand (it would reinterpret the units); mirror that here. */}
               <Select
                 value={form.watch('unit') ?? ''}
+                disabled={unitLocked}
                 onValueChange={(v) => form.setValue('unit', v as PackagingUnit)}
               >
                 <SelectTrigger>
@@ -210,6 +215,12 @@ export function PackagingItemFormDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {unitLocked ? (
+                <p className="text-espresso/50 text-[11px]">
+                  Unit is locked while stock is on hand. Adjust the stock to zero to change
+                  it.
+                </p>
+              ) : null}
             </div>
           </div>
 
