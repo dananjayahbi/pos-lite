@@ -17,6 +17,8 @@ interface CategoryListProps {
   onDelete?: ((category: Category) => void) | undefined;
   /** Called from the Deleted view to restore a soft-deleted category. */
   onRestore?: ((category: Category) => void) | undefined;
+  /** Whether the viewer may restore; false renders a disabled control with the reason. */
+  canRestore?: boolean | undefined;
 }
 
 export function CategoryList({
@@ -28,6 +30,7 @@ export function CategoryList({
   onEdit,
   onDelete,
   onRestore,
+  canRestore = true,
 }: CategoryListProps) {
   if (categories.length === 0) {
     return (
@@ -86,8 +89,18 @@ export function CategoryList({
               {isDeleted ? (
                 <button
                   type="button"
-                  className="flex items-center gap-1 rounded px-1.5 py-1 text-xs text-espresso transition-colors hover:bg-sand/70"
+                  className={`flex items-center gap-1 rounded px-1.5 py-1 text-xs transition-colors ${
+                    canRestore
+                      ? 'text-espresso hover:bg-sand/70'
+                      : 'cursor-not-allowed text-mist-ink opacity-60'
+                  }`}
                   onClick={() => onRestore?.(cat)}
+                  disabled={!canRestore}
+                  title={
+                    canRestore
+                      ? undefined
+                      : 'Restoring categories requires the product edit permission'
+                  }
                   aria-label={`Restore ${cat.name}`}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />

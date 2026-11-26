@@ -9,9 +9,9 @@ import { toErrorResponse } from '@/lib/api/error-envelope';
 /**
  * ARGUS #172 — POST /api/store/categories/[id]/restore
  *
- * The recovery path for a soft-deleted category. Permission-gated like delete
- * (the same role that may remove a category may bring it back), tenant-scoped
- * through the session and audited as CATEGORY_RESTORED.
+ * The recovery path for a soft-deleted category. Permission-gated by
+ * product:edit or product:delete (ARGUS #1149: managers hold edit, not delete),
+ * tenant-scoped through the session and audited as CATEGORY_RESTORED.
  *
  * Errors: 404 when the category is missing or belongs to another tenant; 409
  * when it is already live (stale UI signal).
@@ -38,7 +38,12 @@ export async function POST(
       );
     }
 
-    if (!hasPermission(session.user, PERMISSIONS.PRODUCT.deleteProduct)) {
+    // ARGUS #1149: restore is a recovery, not a destructive write, so it is
+    // gated by product:edit (managers) as well as the delete permission.
+    if (
+      !hasPermission(session.user, PERMISSIONS.PRODUCT.editProduct) &&
+      !hasPermission(session.user, PERMISSIONS.PRODUCT.deleteProduct)
+    ) {
       return NextResponse.json(
         { success: false, error: { code: 'FORBIDDEN', message: 'Insufficient permissions' } },
         { status: 403 },
