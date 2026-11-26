@@ -1,5 +1,7 @@
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { hasPermission } from '@/lib/utils/permissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
 import { getReturnById } from '@/lib/services/return.service';
 import { buildReturnReceiptHtml } from '@/lib/return-receipt-renderer';
 import { isReprintRequest } from '@/lib/receipt-identity.core';
@@ -20,6 +22,16 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
     }
 
     const tenantId = session.user.tenantId;
+    // ARGUS #1134: the receipt carries the same return data as the detail
+    // route, so it takes the same management key instead of being readable by
+    // any logged-in tenant user.
+    if (!hasPermission(session.user, PERMISSIONS.SALE.viewSaleHistory)) {
+      return new Response(htmlPage('Forbidden', 'You do not have permission to view this receipt.'), {
+        status: 403,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    }
+
     const { id } = await props.params;
 
     let returnRecord;
