@@ -68,11 +68,19 @@ export function isFactoryRefreshDue(input: FactoryRefreshDueInput): boolean {
 /**
  * Refetch every active Factory Dashboard query. The queries keep their current
  * data while fetching, so the page stays usable during a refresh.
+ *
+ * ARGUS #1186: `refetchQueries` resolves even when a feed fails, so the caller
+ * used to stamp the failed cycle as a successful update. Every key is refetched
+ * (allSettled keeps them from cancelling each other) and a rejection is
+ * re-thrown so the dashboard never advances "last updated" after a failure.
  */
 export async function refetchFactoryDashboard(queryClient: QueryClient): Promise<void> {
-  await Promise.all(
+  const results = await Promise.allSettled(
     FACTORY_DASHBOARD_QUERY_KEYS.map((queryKey) =>
-      queryClient.refetchQueries({ queryKey, type: 'active' }),
+      queryClient.refetchQueries({ queryKey, type: 'active' }, { throwOnError: true }),
     ),
   );
+  if (results.some((result) => result.status === 'rejected')) {
+    throw new Error('One or more factory dashboard feeds failed to refresh');
+  }
 }
