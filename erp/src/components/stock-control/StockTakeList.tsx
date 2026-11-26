@@ -13,6 +13,7 @@ import {
   Package,
   FolderOpen,
   XCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -99,7 +100,14 @@ export function StockTakeList({ permissions, userId }: StockTakeListProps) {
   // ARGUS #210: a cancel discards counts, so the stock/session caches must
   // refresh with the session list.
   const invalidateStockQueries = useInvalidateStockQueries();
-  const { data: sessionsRes, isLoading } = useStockTakeSessions();
+  const {
+    data: sessionsRes,
+    isLoading,
+    isError,
+    error,
+    isFetching,
+    refetch,
+  } = useStockTakeSessions();
   const { data: categoriesRes } = useCategories();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [scopeType, setScopeType] = useState<'all' | 'category'>('all');
@@ -243,7 +251,7 @@ export function StockTakeList({ permissions, userId }: StockTakeListProps) {
             <AlertTriangle className="h-4 w-4" />
             <span>A stock take is already in progress</span>
           </div>
-        ) : (
+        ) : isError ? null : (
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
               <Button className="bg-espresso text-pearl hover:bg-espresso/90">
@@ -357,6 +365,34 @@ export function StockTakeList({ permissions, userId }: StockTakeListProps) {
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-14 w-full rounded-lg" />
           ))}
+        </div>
+      ) : isError ? (
+        // ARGUS #1166: a failed load must not masquerade as a first-run empty
+        // list (which re-offered "Start New Stock Take" past the API refusal).
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-12 text-center"
+        >
+          <AlertTriangle className="h-10 w-10 text-red-500" />
+          <p className="font-body text-lg font-medium text-red-800">
+            Stock take sessions could not be loaded
+          </p>
+          <p className="max-w-md font-body text-sm text-red-600">
+            {error instanceof Error && error.message
+              ? error.message
+              : 'The session list request failed.'}{' '}
+            This is a load failure, not an empty list.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-red-200 bg-white text-red-700 hover:bg-red-100"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+            {isFetching ? 'Retrying…' : 'Retry'}
+          </Button>
         </div>
       ) : sessions.length === 0 ? (
         <div className="flex flex-col items-center gap-4 py-20 text-center">
