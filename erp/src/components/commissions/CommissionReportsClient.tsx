@@ -260,6 +260,9 @@ export default function CommissionReportsClient() {
   const payoutRemaining = Math.max(0, payoutUnpaid - payoutAmountNumber);
   const payoutIsFull =
     payoutUnpaid > 0 && Math.abs(payoutAmountNumber - payoutUnpaid) < 0.005;
+  // ARGUS #1236: an over-balance amount is invalid, not a partial payout.
+  const payoutExceedsBalance =
+    payoutUnpaid > 0 && payoutAmountNumber > payoutUnpaid + 0.005;
   const insufficientFunds = selectedAccount
     ? payoutAmountNumber > Number(selectedAccount.balance) + 0.005
     : false;
@@ -611,10 +614,18 @@ export default function CommissionReportsClient() {
                     className="font-mono"
                   />
                   <p className="text-xs text-sand-ink">
-                    {payoutIsFull
-                      ? 'Pays the full balance.'
-                      : `Leaves ${formatRupee(payoutRemaining.toFixed(2))} unpaid for a later payout.`}
+                    {payoutExceedsBalance
+                      ? null
+                      : payoutIsFull
+                        ? 'Pays the full balance.'
+                        : `Leaves ${formatRupee(payoutRemaining.toFixed(2))} unpaid for a later payout.`}
                   </p>
+                  {payoutExceedsBalance && (
+                    <p className="text-xs text-[#9B2226]">
+                      Amount cannot exceed the unpaid balance of{' '}
+                      {formatRupee(payoutUnpaid.toFixed(2))}.
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="payment-account">Payment Account</Label>
@@ -685,7 +696,7 @@ export default function CommissionReportsClient() {
                 </div>
               </div>
 
-              {!payoutIsFull && payoutAmountNumber > 0 && (
+              {!payoutIsFull && !payoutExceedsBalance && payoutAmountNumber > 0 && (
                 <div className="rounded-lg border border-[#B7791F]/30 bg-[#FDF6E7] p-3 text-xs text-espresso">
                   Partial payout: {formatRupee(payoutAmountNumber.toFixed(2))} now,{' '}
                   {formatRupee(payoutRemaining.toFixed(2))} stays outstanding.
