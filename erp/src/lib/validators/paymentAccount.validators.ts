@@ -49,12 +49,29 @@ export const UpdatePaymentAccountSchema = z
 
 /**
  * A date-only or ISO timestamp. Stored as a real `Date` so callers never
- * persist a string; mirrors `SaleDateSchema`'s behaviour.
+ * persist a string; mirrors `SaleDateSchema`'s behaviour. ARGUS #1258: the
+ * balance and ledger only include past movements, so a future-dated entry would
+ * post money that has not happened yet and permanently skew the account. The
+ * entry date may be today but never a later Colombo calendar day.
  */
+const COLOMBO_TZ = 'Asia/Colombo';
+
+function colomboDateKey(value: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: COLOMBO_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(value);
+}
+
 const EntryDateSchema = z
   .union([z.string(), z.date()])
   .transform((value) => (value instanceof Date ? value : new Date(value)))
-  .refine((value) => !Number.isNaN(value.getTime()), { message: 'Invalid date' });
+  .refine((value) => !Number.isNaN(value.getTime()), { message: 'Invalid date' })
+  .refine((value) => colomboDateKey(value) <= colomboDateKey(new Date()), {
+    message: 'Entry date cannot be in the future',
+  });
 
 export const FundTransferSchema = z
   .object({

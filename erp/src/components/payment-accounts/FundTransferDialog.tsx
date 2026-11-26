@@ -13,7 +13,7 @@ import { AccountSelect } from './AccountSelect';
 import { AmountDateNoteFields } from './AmountDateNoteFields';
 import { DialogSubmitRow } from './DialogSubmitRow';
 import { formatRupee } from '@/lib/format';
-import { parseMoney, todayIso } from './paymentAccountLabels';
+import { isFutureEntryDate, parseMoney, todayIso } from './paymentAccountLabels';
 import type { PaymentAccount, TransferPayload } from './paymentAccountTypes';
 
 interface FundTransferDialogProps {
@@ -71,6 +71,7 @@ function TransferForm({
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const futureDate = isFutureEntryDate(entryDate);
   const source = accounts.find((account) => account.id === fromAccountId) ?? null;
   const destination = accounts.find((account) => account.id === toAccountId) ?? null;
   const destinationIsPettyCash = Boolean(destination?.pettyCashFundId);
@@ -89,6 +90,7 @@ function TransferForm({
     !exceedsBalance &&
     !sameAccount &&
     !sourceIsPettyCash &&
+    !futureDate &&
     !isSubmitting;
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -187,6 +189,8 @@ function TransferForm({
           onEntryDateChange={setEntryDate}
           note={note}
           onNoteChange={setNote}
+          dateMax={todayIso()}
+          dateError={futureDate ? 'Entry date cannot be in the future' : undefined}
           amountError={
             exceedsBalance && sourceBalance !== null
               ? `Amount exceeds the available balance of ${formatRupee(sourceBalance)}`
