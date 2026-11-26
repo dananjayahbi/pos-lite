@@ -42,8 +42,8 @@ interface SavedReportRecord {
   reportType: string;
   filters: Record<string, unknown>;
   format?: string;
-  storageKey?: string | null;
-  fileUrl?: string | null;
+  /** Server-projected availability; the object key/URL stay server-side. */
+  hasArtifact?: boolean;
   createdAt: string;
   updatedAt: string;
 }
