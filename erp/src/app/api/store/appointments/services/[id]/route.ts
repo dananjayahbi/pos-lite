@@ -31,6 +31,19 @@ export async function GET(
       );
     }
 
+    // ARGUS #1143: service records are part of the appointment module, so a
+    // detail read needs the same gate the services page uses — view access or
+    // the stronger manage key. Authentication alone is not authorization.
+    if (
+      !hasPermission(session.user, PERMISSIONS.APPOINTMENT.viewAppointment) &&
+      !hasPermission(session.user, PERMISSIONS.APPOINTMENT.manageServices)
+    ) {
+      return NextResponse.json(
+        { success: false, error: { code: 'FORBIDDEN', message: 'Insufficient permissions' } },
+        { status: 403 },
+      );
+    }
+
     const { id } = await params;
     const service = await getAppointmentServiceById(tenantId, id);
 
