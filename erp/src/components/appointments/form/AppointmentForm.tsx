@@ -190,12 +190,18 @@ export function AppointmentForm({ initialData, onSubmit, onCancel, isSubmitting,
       ) : null}
 
       <div className="space-y-1.5">
-        <Label className="text-sm font-medium">Title</Label>
+        <Label className="text-sm font-medium">
+          Title <span className="text-espresso/40 font-normal">(optional)</span>
+        </Label>
         <Input
           value={form.title}
           onChange={(e) => update('title', e.target.value)}
           placeholder="e.g., Ayurvedic Consultation"
+          maxLength={200}
         />
+        <p className="text-xs text-espresso/60">
+          Leave blank to use the service or walk-in name.
+        </p>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
