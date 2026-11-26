@@ -5,6 +5,7 @@
  * pagination. These pure helpers keep the chips, filtering and paging rules
  * testable outside the page.
  */
+import { formatShortDate } from '@/lib/format';
 import { SAVED_REPORT_SNAPSHOT_KEY } from '@/lib/reports/savedReportAccess.core';
 
 export type SavedReportsListMode = 'loading' | 'error' | 'empty' | 'ready';
@@ -54,13 +55,36 @@ function humanizeFilterKey(key: string): string {
     .join(' ');
 }
 
+const ISO_DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * ARGUS #1276: stored filters use ISO `YYYY-MM-DD`; the chips printed that raw.
+ * Parse the calendar date in local time (not UTC) so it cannot slip a day and
+ * render the app-wide day-first `01 Oct 2026`.
+ */
+function formatChipDate(value: string): string {
+  const match = ISO_DATE_ONLY.exec(value);
+  if (!match) return value;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(date.getTime()) ? value : formatShortDate(date);
+}
+
 function chipValue(value: unknown): string | null {
   if (value === null || value === undefined) return null;
-  if (typeof value === 'string') return value.trim() === '' ? null : value.trim();
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed === '' ? null : formatChipDate(trimmed);
+  }
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (Array.isArray(value)) {
     const parts = value
-      .map((item) => (typeof item === 'string' || typeof item === 'number' ? String(item) : null))
+      .map((item) =>
+        typeof item === 'string'
+          ? formatChipDate(item)
+          : typeof item === 'number'
+            ? String(item)
+            : null,
+      )
       .filter((item): item is string => item !== null && item.trim() !== '');
     return parts.length > 0 ? parts.join(', ') : null;
   }

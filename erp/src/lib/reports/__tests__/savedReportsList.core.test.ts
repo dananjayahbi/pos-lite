@@ -34,8 +34,8 @@ describe('savedReportFilterChips', () => {
 
     expect(chips).toEqual([
       { key: 'categoryId', label: 'Category', value: 'OILS_LIQUIDS' },
-      { key: 'from', label: 'From', value: '2026-10-01' },
-      { key: 'to', label: 'To', value: '2026-10-31' },
+      { key: 'from', label: 'From', value: '01 Oct 2026' },
+      { key: 'to', label: 'To', value: '31 Oct 2026' },
     ]);
   });
 
