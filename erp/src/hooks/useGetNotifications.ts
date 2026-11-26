@@ -21,6 +21,13 @@ interface NotificationData {
     customerName?: string | null;
     productName?: string | null;
   } | null;
+  /** ARGUS #1119: present for RETURN_PROCESSED alerts; the refunded amount. */
+  relatedReturn?: {
+    id: string;
+    refundAmount: number | string;
+    refundMethod: string;
+    originalSaleId?: string | null;
+  } | null;
 }
 
 interface NotificationsResponse {
