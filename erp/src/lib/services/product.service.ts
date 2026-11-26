@@ -877,6 +877,21 @@ export async function softDeleteVariant(tenantId: string, variantId: string, act
     throw new Error('Variant not found');
   }
 
+  // ARGUS #1147: soft-deleting a variant used to strand its on-hand stock with
+  // no ledger trace (the row simply disappeared from the catalogue and the
+  // valuation). Refuse while units remain so the operator must adjust them to
+  // zero (or record an explicit write-off) first.
+  if (existing.stockQuantity > 0) {
+    throw new ApiError(
+      409,
+      'VARIANT_HAS_STOCK',
+      `Cannot delete ${existing.sku} while ${existing.stockQuantity} unit${
+        existing.stockQuantity === 1 ? ' is' : 's are'
+      } in stock. Adjust the stock to zero first or record a write-off.`,
+      { variantId, stockQuantity: existing.stockQuantity },
+    );
+  }
+
   const updated = await prisma.productVariant.update({
     where: { id: variantId },
     data: { deletedAt: new Date() },
