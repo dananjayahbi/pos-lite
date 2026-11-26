@@ -70,14 +70,30 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
   const lowStockCandidates: LowStockAlertCandidate[] = [];
 
   const result = await prisma.$transaction(async (tx: TxClient) => {
-    // POS sales must belong to an open shift. Management sales may be
-    // recorded without a shift when no shiftId is supplied.
+    // POS sales must belong to an open shift owned by the cashier recording the
+    // sale. Management sales may be recorded without a shift when no shiftId is
+    // supplied (that permission is checked by the route).
     if (input.shiftId) {
       const shift = await tx.shift.findFirst({
-        where: { id: input.shiftId, tenantId, status: 'OPEN' },
+        where: { id: input.shiftId, tenantId },
+        select: { id: true, cashierId: true, status: true },
       });
       if (!shift) {
-        throw new Error('Shift not found or not open');
+        throw new ApiError(400, 'SHIFT_NOT_FOUND', 'Shift not found for this store');
+      }
+      // ARGUS #1125: the shift id is client-supplied. Attributing a sale to
+      // another cashier's shift inflates their expected cash and steals their
+      // accountability, so the owner is enforced here, not only in the UI.
+      if (shift.cashierId !== input.cashierId) {
+        throw new ApiError(
+          403,
+          'SHIFT_NOT_OWNED',
+          'This shift belongs to another cashier - open your own shift before charging',
+          { path: ['shiftId'] },
+        );
+      }
+      if (shift.status !== 'OPEN') {
+        throw new ApiError(400, 'SHIFT_NOT_OPEN', 'Shift is not open');
       }
     }
 
