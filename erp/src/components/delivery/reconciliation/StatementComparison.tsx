@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRupee } from '@/lib/format';
+import { deliveryStatusLabel } from './reconciliationLabels';
 
 type ComparisonStatus =
   | 'MATCHED'
@@ -214,7 +215,10 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
       'Explanation',
     ];
     const lines = [header.map(csvCell).join(',')];
-    for (const row of report.rows) {
+    // ARGUS #1263: export exactly the rows the filters leave on screen
+    // (`rows`), not the unfiltered statement. The summary above already
+    // describes the comparison, so the file must match what the operator sees.
+    for (const row of rows) {
       lines.push(
         [
           row.status,
@@ -480,8 +484,9 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
                 {onlyDifferences && summary.differences === 0 ? (
                   <>
                     <CheckCircle2 className="h-5 w-5" />
-                    No differences in this range - all {summary.matched} matching deliveries tally
-                    with the statement.
+                    No differences in this range - all {summary.matched} matching{' '}
+                    {summary.matched === 1 ? 'delivery tallies' : 'deliveries tally'} with the
+                    statement.
                   </>
                 ) : (
                   <>
@@ -544,9 +549,13 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
                           <td className="px-3 py-2 text-right font-mono">{money(row.system?.fees ?? null)}</td>
                           <td className="px-3 py-2 text-right font-mono">{money(row.statement?.fees ?? null)}</td>
                           <td className="px-3 py-2">
-                            <span className="text-espresso/70">{row.system?.status ?? '-'}</span>
+                            <span className="text-espresso/70">
+                              {deliveryStatusLabel(row.system?.status)}
+                            </span>
                             <span className="mx-1 text-espresso/30">/</span>
-                            <span className="text-espresso/70">{row.statement?.status ?? '-'}</span>
+                            <span className="text-espresso/70">
+                              {deliveryStatusLabel(row.statement?.status)}
+                            </span>
                           </td>
                           <td className="max-w-[360px] px-3 py-2">
                             <span className="flex items-start gap-1.5">
@@ -635,7 +644,7 @@ function ComparisonRowCard({
         </span>
       </div>
 
-      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
+      <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
         <ComparisonField label="System COD" value={money(row.system?.cod ?? null)} />
         <ComparisonField label="Statement COD" value={money(row.statement?.cod ?? null)} />
         <ComparisonField
@@ -649,7 +658,9 @@ function ComparisonRowCard({
         <ComparisonField label="Sheet fee" value={money(row.statement?.fees ?? null)} />
         <ComparisonField
           label="Status found"
-          value={`${row.system?.status ?? '-'} / ${row.statement?.status ?? '-'}`}
+          value={`${deliveryStatusLabel(row.system?.status)} / ${deliveryStatusLabel(
+            row.statement?.status,
+          )}`}
         />
       </dl>
 

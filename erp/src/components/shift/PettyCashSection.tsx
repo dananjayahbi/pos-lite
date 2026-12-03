@@ -115,7 +115,7 @@ export default function PettyCashSection({ shiftId, isOpen }: PettyCashSectionPr
 
   return (
     <section className="rounded-lg border border-mist bg-white p-4 space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-display text-lg text-espresso">Petty Cash Movements</h2>
         {isOpen && (
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

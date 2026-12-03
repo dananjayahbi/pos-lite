@@ -2,7 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import {
+  AlertTriangle,
   Bell,
+  RotateCcw,
   XCircle,
 } from 'lucide-react';
 import {
@@ -22,10 +24,11 @@ import {
   buildSaleVoidedCopy,
   isVoidedSaleAlert,
 } from '@/lib/notifications/sale-alert-copy';
+import { buildReturnProcessedCopy } from '@/lib/notifications/return-alert-copy';
 
 export function NotificationPopover() {
   const router = useRouter();
-  const { data } = useGetNotifications();
+  const { data, isLoading, isError, refetch, isFetching } = useGetNotifications();
   const invalidate = useInvalidateNotifications();
 
   const notifications = data?.data?.notifications ?? [];
@@ -51,9 +54,18 @@ export function NotificationPopover() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          aria-label={
+            unreadCount > 0 && !isError
+              ? `Notifications, ${unreadCount} unread`
+              : 'Notifications'
+          }
+        >
           <Bell className="h-5 w-5 text-espresso" />
-          {unreadCount > 0 && (
+          {unreadCount > 0 && !isError && (
             <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#9B2226] px-1 font-mono text-[10px] font-bold text-white">
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
@@ -62,11 +74,11 @@ export function NotificationPopover() {
       </PopoverTrigger>
       <PopoverContent className="w-[380px] p-0" align="end">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-sand/40 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand/40 px-4 py-3">
           <h3 className="font-display text-sm font-semibold text-espresso">
             Notifications
           </h3>
-          {unreadCount > 0 && (
+          {unreadCount > 0 && !isError && (
             <button
               onClick={handleMarkAllRead}
               className="font-body text-xs font-medium text-terracotta hover:underline"
@@ -78,7 +90,32 @@ export function NotificationPopover() {
 
         {/* List */}
         <div className="max-h-[360px] overflow-y-auto">
-          {notifications.length === 0 ? (
+          {isLoading ? (
+            <div className="space-y-3 p-4">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <div key={index} className="h-12 animate-pulse rounded-lg bg-linen" />
+              ))}
+            </div>
+          ) : isError ? (
+            <div role="alert" className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+              <AlertTriangle className="h-7 w-7 text-red-700" />
+              <p className="font-body text-sm font-medium text-red-800">
+                Notifications could not be loaded
+              </p>
+              <p className="font-body text-xs text-red-800/70">
+                This is not an empty inbox.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void refetch()}
+                disabled={isFetching}
+              >
+                <RotateCcw className="mr-2 h-3.5 w-3.5" />
+                {isFetching ? 'Retrying…' : 'Retry'}
+              </Button>
+            </div>
+          ) : notifications.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-10">
               <Bell className="h-8 w-8 text-mist-ink" />
               <p className="font-body text-sm text-mist-ink">
@@ -100,10 +137,14 @@ export function NotificationPopover() {
               const title = isVoidedSale
                 ? SALE_VOIDED_TITLE
                 : (completedCopy?.title ?? n.title);
+              const returnCopy =
+                n.type === 'RETURN_PROCESSED' && n.relatedReturn
+                  ? buildReturnProcessedCopy(n.relatedReturn)
+                  : null;
               const body = normalizeRupeeText(
                 isVoidedSale && n.relatedSale
                   ? buildSaleVoidedCopy(n.relatedEntityId ?? '', n.relatedSale.totalAmount).body
-                  : (completedCopy?.body ?? n.body),
+                  : (returnCopy ?? completedCopy?.body ?? n.body),
               );
 
               const href = getNotificationHref({
@@ -120,6 +161,7 @@ export function NotificationPopover() {
                     !n.isRead ? 'bg-pearl/60' : ''
                   }`}
                 >
+                  {!n.isRead && <span className="sr-only">Unread. </span>}
                   <div className="mt-0.5 shrink-0">
                     <Icon className="h-4 w-4 text-terracotta" />
                   </div>

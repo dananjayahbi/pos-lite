@@ -31,7 +31,9 @@ export function POHeaderCards({
 }: POHeaderCardsProps) {
   // ARGUS #233: show when the money is due, not when the order was raised.
   const dueDay = poDueDay(orderDate, paymentTermDays);
-  const overdue = Boolean(dueDay && paymentState !== 'PAID' && dueDay < todayIso());
+  const overdue = Boolean(
+    dueDay && paymentState !== 'PAID' && paymentState !== 'CANCELLED' && dueDay < todayIso(),
+  );
 
   return (
     <div className="grid gap-4 md:grid-cols-4">

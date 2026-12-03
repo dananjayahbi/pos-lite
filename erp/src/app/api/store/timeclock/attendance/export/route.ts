@@ -6,6 +6,12 @@ import { getDailyAttendance } from '@/lib/services/timeclock.service';
 import { resolveAttendanceDateRange } from '@/lib/attendance/attendanceRange.core';
 import { toCsv, csvDownloadResponse, type CsvColumn } from '@/lib/export';
 import { toErrorResponse } from '@/lib/api/error-envelope';
+import { staffDisplayName } from '@/lib/utils/staff-name';
+import {
+  formatAttendanceDayLabel,
+  formatAttendanceRoleLabel,
+  formatAttendanceTime,
+} from '@/lib/attendance/attendancePresentation.core';
 
 const STATUS_LABEL: Record<string, string> = {
   PRESENT: 'Present',
@@ -34,15 +40,8 @@ interface ExportRow {
   notes: string | null;
 }
 
-function timeLabel(iso: string | null): string {
-  if (!iso) return '';
-  return new Date(iso).toLocaleTimeString('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 function hours(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return '-';
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return `${h}h ${m}m`;
@@ -94,7 +93,7 @@ export async function GET(request: NextRequest) {
       for (const member of day.staff) {
         rows.push({
           date,
-          staffName: member.fullName ?? member.email,
+          staffName: member.fullName ?? staffDisplayName(member.email),
           email: member.email,
           role: member.role,
           status: STATUS_LABEL[member.status] ?? member.status,
@@ -115,17 +114,17 @@ export async function GET(request: NextRequest) {
     }
 
     const columns: CsvColumn<ExportRow>[] = [
-      { header: 'Date', value: (row) => row.date },
+      { header: 'Date', value: (row) => formatAttendanceDayLabel(row.date) },
       { header: 'Staff', value: (row) => row.staffName },
       { header: 'Email', value: (row) => row.email },
-      { header: 'Role', value: (row) => row.role },
+      { header: 'Role', value: (row) => formatAttendanceRoleLabel(row.role) },
       { header: 'Status', value: (row) => row.status },
-      { header: 'Clock In', value: (row) => timeLabel(row.clockInAt) },
-      { header: 'Clock Out', value: (row) => timeLabel(row.clockOutAt) },
+      { header: 'Clock In', value: (row) => formatAttendanceTime(row.clockInAt) },
+      { header: 'Clock Out', value: (row) => formatAttendanceTime(row.clockOutAt) },
+      { header: 'Punches', value: (row) => String(row.punches) },
       { header: 'Worked', value: (row) => hours(row.totalMinutes) },
       { header: 'Regular', value: (row) => hours(row.regularMinutes) },
       { header: 'Overtime', value: (row) => hours(row.overtimeMinutes) },
-      { header: 'Punches', value: (row) => String(row.punches) },
       { header: 'Needs Review', value: (row) => (row.needsReview ? 'Yes' : '') },
       { header: 'Notes', value: (row) => row.notes ?? '' },
     ];

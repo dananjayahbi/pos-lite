@@ -7,7 +7,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PaymentAccountsPageClient } from '@/components/payment-accounts/PaymentAccountsPageClient';
 
 export const metadata = {
-  title: 'Payment Accounts | AyurPOS',
+  title: 'Payment Accounts | RuhunuWedagedara',
 };
 
 export default async function PaymentAccountsPage() {

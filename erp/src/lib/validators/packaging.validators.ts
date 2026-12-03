@@ -32,14 +32,29 @@ export const PackagingCategorySchema = z
 export const CreatePackagingItemSchema = z.object({
   category: PackagingCategorySchema.default('OTHER'),
   name: z.string().min(1, 'Name is required').max(120),
-  sku: z.string().max(60).optional().or(z.literal('')),
+  sku: z
+    .string()
+    .max(60, 'SKU must be 60 characters or fewer')
+    .optional()
+    .or(z.literal('')),
   /** Let the API derive a unique SKU from the category + name. */
   autoGenerateSku: z.boolean().default(false),
   unit: z.enum(PACKAGING_UNITS).default('PIECE'),
-  quantityOnHand: z.coerce.number().int().min(0).default(0),
-  lowStockThreshold: z.coerce.number().int().min(0).default(0),
+  quantityOnHand: z.coerce
+    .number()
+    .int('On hand must be a whole number')
+    .min(0, 'On hand cannot be negative')
+    .default(0),
+  lowStockThreshold: z.coerce
+    .number()
+    .int('Low stock at must be a whole number')
+    .min(0, 'Low stock at cannot be negative')
+    .default(0),
   autoDeduct: z.boolean().default(false),
-  consumptionPerParcel: z.coerce.number().nonnegative().optional(),
+  consumptionPerParcel: z.coerce
+    .number()
+    .nonnegative('Per parcel cannot be negative')
+    .optional(),
 });
 
 // `autoGenerateSku` is create-only; PATCH never regenerates an existing SKU.
@@ -48,14 +63,26 @@ export const CreatePackagingItemSchema = z.object({
 export const UpdatePackagingItemSchema = z.object({
   category: PackagingCategorySchema.optional(),
   name: z.string().min(1, 'Name is required').max(120).optional(),
-  sku: z.string().max(60).optional().or(z.literal('')),
+  sku: z
+    .string()
+    .max(60, 'SKU must be 60 characters or fewer')
+    .optional()
+    .or(z.literal('')),
   unit: z.enum(PACKAGING_UNITS).optional(),
   // Stock is intentionally absent: it may only move through the adjustment
   // endpoint (`POST /api/store/packaging/:id`), which records a note/reason.
-  lowStockThreshold: z.coerce.number().int().min(0).optional(),
+  lowStockThreshold: z.coerce
+    .number()
+    .int('Low stock at must be a whole number')
+    .min(0, 'Low stock at cannot be negative')
+    .optional(),
   autoDeduct: z.boolean().optional(),
   // `null` clears the per-parcel rate.
-  consumptionPerParcel: z.coerce.number().nonnegative().nullable().optional(),
+  consumptionPerParcel: z.coerce
+    .number()
+    .nonnegative('Per parcel cannot be negative')
+    .nullable()
+    .optional(),
 });
 
 export const PackagingStockAdjustSchema = z.object({

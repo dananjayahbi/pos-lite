@@ -217,27 +217,27 @@ export function WizardStep3Review() {
           <h3 className="text-sm font-semibold text-espresso">Product Details</h3>
         </div>
         <dl className="divide-y divide-mist/50 text-sm">
-          <div className="grid grid-cols-3 gap-2 px-4 py-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 py-2.5">
             <dt className="text-sand-ink">Name</dt>
             <dd className="col-span-2 font-medium text-espresso">
               {step1Data.name}
             </dd>
           </div>
-          <div className="grid grid-cols-3 gap-2 px-4 py-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 py-2.5">
             <dt className="text-sand-ink">Category</dt>
             <dd className="col-span-2 text-espresso">{categoryName}</dd>
           </div>
-          <div className="grid grid-cols-3 gap-2 px-4 py-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 py-2.5">
             <dt className="text-sand-ink">Brand</dt>
             <dd className="col-span-2 text-espresso">{brandName}</dd>
           </div>
-          <div className="grid grid-cols-3 gap-2 px-4 py-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 py-2.5">
             <dt className="text-sand-ink">Tax Rule</dt>
             <dd className="col-span-2 text-espresso">
               {taxRuleLabel(step1Data.taxRule, taxRates)}
             </dd>
           </div>
-          <div className="grid grid-cols-3 gap-2 px-4 py-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 py-2.5">
             <dt className="text-sand-ink">Source</dt>
             <dd className="col-span-2 text-espresso">
               {step1Data.productSource === 'MANUFACTURED'
@@ -246,7 +246,7 @@ export function WizardStep3Review() {
             </dd>
           </div>
           {step1Data.tags.length > 0 && (
-            <div className="grid grid-cols-3 gap-2 px-4 py-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 py-2.5">
               <dt className="text-sand-ink">Tags</dt>
               <dd className="col-span-2 flex flex-wrap gap-1">
                 {step1Data.tags.map((tag) => (
@@ -261,7 +261,7 @@ export function WizardStep3Review() {
             </div>
           )}
           {step1Data.description && (
-            <div className="grid grid-cols-3 gap-2 px-4 py-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 py-2.5">
               <dt className="text-sand-ink">Description</dt>
               <dd className="col-span-2 text-sm text-espresso/80">
                 {step1Data.description}

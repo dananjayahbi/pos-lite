@@ -64,6 +64,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ success: true, data: item });
   } catch (error) {
     console.error('PATCH /api/store/packaging/[id] error:', error);
+    // ARGUS #1195: typed 409 (unit locked while stock is on hand).
+    if (isApiError(error)) return envelopeError(error);
     const mapped = mapDeliveryError(error);
     if (mapped) return mapped;
     return internalError('An unexpected error occurred');

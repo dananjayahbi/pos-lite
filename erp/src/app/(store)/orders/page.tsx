@@ -9,7 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { OrdersPageClient } from './OrdersPageClient';
 
-export const metadata = { title: 'Orders | AyurPOS' };
+export const metadata = { title: 'Orders | RuhunuWedagedara' };
 
 export default async function OrdersPage() {
   const session = await auth();

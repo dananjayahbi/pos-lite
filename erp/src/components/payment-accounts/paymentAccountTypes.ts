@@ -103,6 +103,12 @@ export interface AccountBookResult {
   pageSize: number;
   totalPages: number;
   sums: LedgerSums;
+  balances: {
+    opening: number;
+    movement: number;
+    closing: number;
+    hasDateFilter: boolean;
+  };
 }
 
 export interface CashFlowResult {

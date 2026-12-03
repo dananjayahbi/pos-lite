@@ -44,6 +44,15 @@ export function buildSaleVoidedCopy(
   saleId: string,
   totalAmount: number | string,
 ): { title: string; body: string } {
+  const amount = Number(totalAmount);
+  // ARGUS #1118: a zero-value sale reverses nothing, so "Rs. 0.00 reversed"
+  // was a meaningless line. Say it was a zero-value void instead.
+  if (Number.isFinite(amount) && amount <= 0) {
+    return {
+      title: SALE_VOIDED_TITLE,
+      body: `Sale #${saleShortId(saleId)} was voided. Zero-value sale - no amount was reversed.`,
+    };
+  }
   return {
     title: SALE_VOIDED_TITLE,
     body: `Sale #${saleShortId(saleId)} was voided. ${formatSignedRupee(totalAmount)} reversed.`,

@@ -123,6 +123,8 @@ export function PackagingItemFormDialog({
   }, [categories, form]);
 
   const unit = (form.watch('unit') ?? 'PIECE') as PackagingUnit;
+  // ARGUS #1195: mirror the server rule - no unit change while stock is held.
+  const unitLocked = isEdit && (item?.quantityOnHand ?? 0) > 0;
   const suffix = getPackagingUnitShortLabel(unit);
   const perParcelValue = form.watch('consumptionPerParcel');
   const perParcelRate =
@@ -162,9 +164,9 @@ export function PackagingItemFormDialog({
         </DialogHeader>
 
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 gap-2">
                 <Label>Category</Label>
                 <Button
                   type="button"
@@ -195,8 +197,11 @@ export function PackagingItemFormDialog({
             </div>
             <div className="space-y-1.5">
               <Label>Unit</Label>
+              {/* ARGUS #1195: the server refuses a unit change while stock is
+                  on hand (it would reinterpret the units); mirror that here. */}
               <Select
                 value={form.watch('unit') ?? ''}
+                disabled={unitLocked}
                 onValueChange={(v) => form.setValue('unit', v as PackagingUnit)}
               >
                 <SelectTrigger>
@@ -210,6 +215,12 @@ export function PackagingItemFormDialog({
                   ))}
                 </SelectContent>
               </Select>
+              {unitLocked ? (
+                <p className="text-espresso/50 text-[11px]">
+                  Unit is locked while stock is on hand. Adjust the stock to zero to change
+                  it.
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -246,11 +257,15 @@ export function PackagingItemFormDialog({
                 Auto-generate SKU
               </label>
             ) : null}
+            {/* ARGUS #1193: an over-long SKU was silently refused. */}
+            {form.formState.errors.sku && (
+              <p className="text-terracotta text-sm">{form.formState.errors.sku.message}</p>
+            )}
           </div>
 
           {/* `items-end` keeps the three inputs on one baseline when a long
               unit suffix wraps one of the labels onto a second line. */}
-          <div className="grid grid-cols-3 items-end gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-4">
             <div className="space-y-1.5">
               <Label htmlFor={isEdit ? undefined : 'pkg-qty'}>
                 On Hand{suffix ? ` (${suffix})` : ''}
@@ -283,6 +298,13 @@ export function PackagingItemFormDialog({
                   <p className="text-espresso/40 text-[11px]">
                     Opening stock - later changes use Adjust.
                   </p>
+                  {/* ARGUS #1193: a negative opening quantity used to be
+                      refused silently by the resolver. */}
+                  {form.formState.errors.quantityOnHand && (
+                    <p className="text-terracotta text-sm">
+                      {form.formState.errors.quantityOnHand.message}
+                    </p>
+                  )}
                 </>
               )}
             </div>
@@ -295,6 +317,11 @@ export function PackagingItemFormDialog({
                 min={0}
                 {...form.register('lowStockThreshold')}
               />
+              {form.formState.errors.lowStockThreshold && (
+                <p className="text-terracotta text-sm">
+                  {form.formState.errors.lowStockThreshold.message}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pkg-per-parcel">Per Parcel{suffix ? ` (${suffix})` : ''}</Label>
@@ -308,6 +335,11 @@ export function PackagingItemFormDialog({
                 })}
                 placeholder="1"
               />
+              {form.formState.errors.consumptionPerParcel && (
+                <p className="text-terracotta text-sm">
+                  {form.formState.errors.consumptionPerParcel.message}
+                </p>
+              )}
               {perParcelRate && perParcelRate.effective > 0 ? (
                 <p className="text-espresso/50 text-xs">
                   Dispatch deducts {formatPackagingQuantity(perParcelRate.effective, unit)} per

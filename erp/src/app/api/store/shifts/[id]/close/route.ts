@@ -5,6 +5,7 @@ import { PERMISSIONS } from '@/lib/constants/permissions';
 import { CloseShiftSchema } from '@/lib/validators/shift.validators';
 import { closeShift } from '@/lib/services/shift.service';
 import { serializeNumber } from '@/lib/api/serialize';
+import { isApiError } from '@/lib/api/errors';
 import { prisma } from '@/lib/prisma';
 
 /**
@@ -74,6 +75,9 @@ export async function POST(_request: Request, props: { params: Promise<{ id: str
 
     const result = await closeShift(tenantId, id, session.user.id, {
       closingCashCount: parsed.data.closingCashCount,
+      ...(parsed.data.confirmDiscrepancy !== undefined
+        ? { confirmDiscrepancy: parsed.data.confirmDiscrepancy }
+        : {}),
       ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
     });
 
@@ -107,6 +111,20 @@ export async function POST(_request: Request, props: { params: Promise<{ id: str
 
     return NextResponse.json({ success: true, data: serializeShiftCloseResult(result) });
   } catch (error) {
+    if (isApiError(error)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: error.code,
+            message: error.message,
+            ...(error.details !== undefined ? { details: error.details } : {}),
+          },
+        },
+        { status: error.status },
+      );
+    }
+
     const message = error instanceof Error ? error.message : '';
 
     if (message === 'Shift not found') {

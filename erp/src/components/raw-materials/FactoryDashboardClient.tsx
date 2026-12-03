@@ -78,6 +78,8 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastRefreshCompletedAt, setLastRefreshCompletedAt] = useState<number | null>(null);
+  // ARGUS #1186: a failed cycle must not be stamped as a fresh update.
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
   // Set on mount (inside the effect) so the first automatic refresh happens one
@@ -95,7 +97,12 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
     try {
       await refetchFactoryDashboard(queryClient);
       setLastRefreshCompletedAt(Date.now());
+      setRefreshFailed(false);
       setNow(Date.now());
+    } catch {
+      // Keep the previous "last updated" time and say the refresh failed
+      // instead of implying the failed cycle delivered fresh data (ARGUS #1186).
+      setRefreshFailed(true);
     } finally {
       refreshingRef.current = false;
       setIsRefreshing(false);
@@ -163,10 +170,12 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
         </div>
         <div className="flex items-center gap-3">
           <span
-            className="font-body text-xs text-mist-ink"
+            className={`font-body text-xs ${refreshFailed ? 'text-red-600' : 'text-mist-ink'}`}
+            role={refreshFailed ? 'status' : undefined}
             title={lastUpdatedAt ? new Date(lastUpdatedAt).toLocaleString() : undefined}
           >
             Last updated {formatFactoryLastUpdated(lastUpdatedAt, now)}
+            {refreshFailed ? ' - refresh failed' : ''}
           </span>
           <Button
             variant="outline"
@@ -335,7 +344,7 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
         <RawMaterialAlertsPanel permissions={permissions} />
         {permissions.includes('bom:view') && (
           <div className="rounded-lg border bg-white shadow-sm">
-            <div className="flex items-center justify-between border-b px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
               <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-espresso">
                 <FlaskConical className="h-4 w-4 text-mist-ink" />
                 Production
@@ -359,7 +368,7 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
       </div>
 
       <div id="low-stock-materials" className="rounded-lg border bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
           <div>
             <h2 className="font-display text-lg font-semibold text-espresso">
               Low stock materials
@@ -420,7 +429,7 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
             {stockPopulation.items.map((material) => (
               <li
                 key={material.rawMaterialId}
-                className="flex items-center justify-between px-4 py-3"
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
               >
                 <div>
                   <p className="font-medium text-espresso">{material.name}</p>

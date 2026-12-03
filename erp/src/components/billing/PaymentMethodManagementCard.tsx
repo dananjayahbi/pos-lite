@@ -23,11 +23,11 @@ export default function PaymentMethodManagementCard({
   return (
     <Card className="border-mist">
       <CardHeader>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 gap-3">
           <div>
             <CardTitle className="text-espresso">Payment Method Management</CardTitle>
             <CardDescription>
-              AyurPOS keeps card collection inside PayHere’s hosted flow so card data never touches your store app.
+              RuhunuWedagedara keeps card collection inside PayHere’s hosted flow so card data never touches your store app.
             </CardDescription>
           </div>
           <Badge variant="outline" className={hasSavedBillingToken ? 'border-green-300 text-green-700' : 'border-amber-300 text-amber-700'}>

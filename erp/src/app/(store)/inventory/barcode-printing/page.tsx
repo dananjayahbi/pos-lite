@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { BarcodePrintingClient } from '@/components/inventory/BarcodePrintingClient';
 
 export const metadata = {
-  title: 'Barcode Printing | AyurPOS',
+  title: 'Barcode Printing | RuhunuWedagedara',
 };
 
 export default async function BarcodePrintingPage() {

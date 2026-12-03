@@ -4,7 +4,7 @@ import { denialRouteFor } from '@/lib/auth/page-guards';
 import { canViewCommissionReports } from '@/lib/services/commission-report-access.core';
 import CommissionReportsClient from '@/components/commissions/CommissionReportsClient';
 
-export const metadata = { title: 'Commission Reports | AyurPOS' };
+export const metadata = { title: 'Commission Reports | RuhunuWedagedara' };
 
 /**
  * ARGUS #364: server-side gate matching the commission APIs. Cashiers lack

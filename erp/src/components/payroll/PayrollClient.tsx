@@ -67,6 +67,10 @@ export default function PayrollClient({ initialMonth }: { initialMonth?: string 
   const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
   const canRun = hasPermission(PERMISSIONS.PAYROLL.runPayroll);
+  // ARGUS #1240: paying a run actually moves money, so the owner-only payout
+  // permission is required too (the pay route enforces the same pair).
+  const canPayRun =
+    canRun && hasPermission(PERMISSIONS.PAYROLL.payCommission);
   const [month, setMonth] = useState(() =>
     initialMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth) ? initialMonth : currentPayrollMonth(),
   );
@@ -666,7 +670,7 @@ export default function PayrollClient({ initialMonth }: { initialMonth?: string 
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-3">
-                          {run.status === 'GENERATED' && canRun && (
+                          {run.status === 'GENERATED' && canPayRun && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -678,6 +682,11 @@ export default function PayrollClient({ initialMonth }: { initialMonth?: string 
                             >
                               Mark paid
                             </Button>
+                          )}
+                          {run.status === 'GENERATED' && canRun && !canPayRun && (
+                            <span className="text-mist-ink text-xs">
+                              Owner approval required to pay
+                            </span>
                           )}
                           {run.status === 'GENERATED' && canRun && (
                             <Button

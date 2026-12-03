@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma';
 import Decimal from 'decimal.js';
 import type { TxClient } from '@/lib/services/inventory.service';
 import type { Gender } from '@/generated/prisma/client';
-import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
+import { createAuditLog, createAuditLogInTransaction, AUDIT_ACTIONS } from '@/lib/services/audit.service';
 import { ApiError } from '@/lib/api/errors';
 import { netSpendAfterVoid } from '@/lib/services/customerSpend.core';
 import {
@@ -419,6 +419,14 @@ export async function mergeCustomers(
       where: { tenantId, customerId: duplicateId },
       data: { customerId: primaryId },
     });
+    // ARGUS #1210: the duplicate's store-credit notes are money, not history.
+    // Re-point them inside the same transaction and clear the archived balance,
+    // or the surviving customer is credited twice while the notes stay hidden
+    // on a soft-deleted record.
+    const storeCredits = await tx.storeCredit.updateMany({
+      where: { tenantId, customerId: duplicateId },
+      data: { customerId: primaryId },
+    });
 
     const updated = await tx.customer.update({
       where: { id: primaryId },
@@ -432,10 +440,13 @@ export async function mergeCustomers(
     });
     await tx.customer.update({
       where: { id: duplicateId },
-      data: { deletedAt: new Date(), isActive: false },
+      // The folded balance now lives on the primary (and its StoreCredit rows
+      // moved with it), so the archived duplicate must not keep advertising a
+      // ghost balance.
+      data: { deletedAt: new Date(), isActive: false, creditBalance: 0 },
     });
 
-    return { updated, movedSales: sales.count };
+    return { updated, movedSales: sales.count, movedStoreCredits: storeCredits.count };
   });
 
   await createAuditLog({
@@ -451,6 +462,7 @@ export async function mergeCustomers(
     after: {
       primary: customerAuditSnapshot(moved.updated),
       movedSales: moved.movedSales,
+      movedStoreCredits: moved.movedStoreCredits,
       ...plan.summary,
     },
   });
@@ -624,7 +636,8 @@ export async function redeemCredit(
     },
   });
 
-  void createAuditLog({
+  // ARGUS #1124: commit the redemption audit with the balance change.
+  await createAuditLogInTransaction(tx, {
     tenantId,
     actorId: null,
     actorRole: 'SYSTEM',
@@ -632,7 +645,7 @@ export async function redeemCredit(
     entityId: customerId,
     action: AUDIT_ACTIONS.CUSTOMER_CREDIT_ADJUSTED,
     after: { amountRedeemed: amount.toString(), newBalance: updated.creditBalance.toString() },
-  }).catch(() => {});
+  });
 
   return updated;
 }
@@ -671,7 +684,10 @@ export async function issueCredit(
     },
   });
 
-  void createAuditLog({
+  // ARGUS #1124: write the issuance audit with the same transaction as the
+  // balance update, so a rolled-back void/return cannot leave a credit-issued
+  // audit row describing money that was never issued.
+  await createAuditLogInTransaction(tx, {
     tenantId,
     actorId: null,
     actorRole: 'SYSTEM',
@@ -683,7 +699,7 @@ export async function issueCredit(
       newBalance: updated.creditBalance.toString(),
       note,
     },
-  }).catch(() => {});
+  });
 
   return updated;
 }

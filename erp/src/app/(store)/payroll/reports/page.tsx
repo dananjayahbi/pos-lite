@@ -5,7 +5,7 @@ import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import PayrollReportsClient from '@/components/payroll/PayrollReportsClient';
 
-export const metadata = { title: 'Payroll Reports & Bank Sheets | AyurPOS' };
+export const metadata = { title: 'Payroll Reports & Bank Sheets | RuhunuWedagedara' };
 
 export default async function PayrollReportsPage() {
   const session = await auth();

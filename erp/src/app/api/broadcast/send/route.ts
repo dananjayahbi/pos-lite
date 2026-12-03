@@ -6,7 +6,7 @@ import { requirePermissionResponse } from '@/lib/api/permission-guard';
 import { toErrorResponse } from '@/lib/api/error-envelope';
 import { getProviderConfigStatus } from '@/lib/notifications/provider-status';
 import { BroadcastSendSchema } from '@/lib/validators/broadcast.validators';
-import { fetchBroadcastAudience } from '@/lib/services/broadcast.service';
+import { fetchBroadcastAudience, resolveBroadcastFilters } from '@/lib/services/broadcast.service';
 import {
   BROADCAST_ERROR_SAMPLE_LIMIT,
   createBroadcastRecord,
@@ -67,7 +67,12 @@ export async function POST(request: Request) {
 
     const { channel, subject, message, html, imageUrls, filters } = parsed.data;
 
-    const audience = await fetchBroadcastAudience(tenantId, channel, filters ?? {});
+    // ARGUS #1213: the count/preview endpoint resolves a spend filter against
+    // COMPLETED sales (ARGUS #309), while this route fed the raw min/max into
+    // the stored `Customer.totalSpend` column. Resolve the same way here so the
+    // confirm-dialog count and the queued recipients cannot differ.
+    const audienceFilters = await resolveBroadcastFilters(tenantId, filters ?? {});
+    const audience = await fetchBroadcastAudience(tenantId, channel, audienceFilters);
     // ARGUS #320: match the legacy route's 200-recipient ceiling so one
     // mis-scoped filter cannot queue the whole customer book.
     if (isBroadcastAudienceTooLarge(audience.total)) {

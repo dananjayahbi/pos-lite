@@ -90,7 +90,16 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         message: i.message,
       }));
       return NextResponse.json(
-        { success: false, error: { code: 'VALIDATION_ERROR', message: 'Validation failed', details: errors } },
+        {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            // ARGUS #1185: surface the field message instead of a bare
+            // "Validation failed".
+            message: errors[0]?.message ?? 'Validation failed',
+            details: errors,
+          },
+        },
         { status: 400 },
       );
     }

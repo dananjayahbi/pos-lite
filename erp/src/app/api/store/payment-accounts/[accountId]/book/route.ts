@@ -32,7 +32,13 @@ export async function GET(request: Request, { params }: RouteParams) {
       return NextResponse.json(
         {
           success: false,
-          error: { code: 'VALIDATION_ERROR', message: 'Invalid filters', details: parsed.error.flatten() },
+          error: {
+            code: 'VALIDATION_ERROR',
+            // Surface the specific message (e.g. a reversed range) so the
+            // Account Book can explain it inline (ARGUS #1259).
+            message: parsed.error.issues[0]?.message ?? 'Invalid filters',
+            details: parsed.error.flatten(),
+          },
         },
         { status: 400 },
       );

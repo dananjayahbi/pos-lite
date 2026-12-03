@@ -1,5 +1,7 @@
 import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
+import { hasPermission } from '@/lib/utils/permissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
 import { BroadcastPageClient } from './BroadcastPageClient';
 
 export default async function BroadcastPage() {
@@ -9,8 +11,10 @@ export default async function BroadcastPage() {
     redirect('/login');
   }
 
-  const role = session.user.role;
-  if (role === 'CASHIER' || role === 'STOCK_CLERK') {
+  // ARGUS #1217 — gate on the same permission as the send route and the
+  // history page. A role-only check let DISPATCH_STAFF open a composer whose
+  // audience count/preview reads (and send) all 403.
+  if (!hasPermission(session.user, PERMISSIONS.BROADCAST.send)) {
     redirect('/dashboard');
   }
 

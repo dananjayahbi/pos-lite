@@ -373,7 +373,7 @@ export default function StockMovementsClient() {
       </div>
 
       {/* ── Pagination ─────────────────────────────────────── */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
           Page {page} of {totalPages} &middot; {data.total} total
         </p>

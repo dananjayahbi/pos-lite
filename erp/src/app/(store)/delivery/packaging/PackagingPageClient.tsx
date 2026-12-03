@@ -119,7 +119,7 @@ export function PackagingPageClient() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-espresso text-2xl font-bold">Packaging Stock</h1>
           <p className="text-espresso/60 text-sm">
@@ -273,7 +273,7 @@ export function PackagingPageClient() {
                   : {})}
               />
               {totalPages > 1 && (
-                <div className="mt-3 flex items-center justify-between text-sm">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                   <p className="text-espresso/60">
                     Page {currentPage} of {totalPages} ({filtered.length}{' '}
                     {filtered.length === 1 ? 'item' : 'items'})

@@ -50,7 +50,7 @@ export async function sendEmail(
       return { delivered: false, reason: 'provider-not-configured' };
     }
 
-    const fromAddress = process.env.EMAIL_FROM_ADDRESS || 'noreply@ayurpos.dev';
+    const fromAddress = process.env.EMAIL_FROM_ADDRESS || 'noreply@ruhunuwedagedara.lk';
 
     await resend.emails.send({
       from: fromAddress,
@@ -83,8 +83,8 @@ export async function sendPasswordResetEmail(
 ): Promise<EmailSendResult> {
   const html = `
     <div style="font-family: Inter, Arial, sans-serif; color: #1A1210; line-height: 1.5;">
-      <h2 style="font-family: 'Playfair Display', Georgia, serif; color: #3A2D28; margin-bottom: 8px;">AyurPOS</h2>
-      <p>You requested a password reset for your AyurPOS account.</p>
+      <h2 style="font-family: 'Playfair Display', Georgia, serif; color: #3A2D28; margin-bottom: 8px;">RuhunuWedagedara</h2>
+      <p>You requested a password reset for your RuhunuWedagedara account.</p>
       <p>
         <a href="${resetUrl}" style="display:inline-block;padding:10px 16px;background:#3A2D28;color:#F1EDE6;text-decoration:none;border-radius:8px;">
           Reset password
@@ -95,5 +95,5 @@ export async function sendPasswordResetEmail(
     </div>
   `;
 
-  return sendEmail(to, 'AyurPOS password reset', html);
+  return sendEmail(to, 'RuhunuWedagedara password reset', html);
 }

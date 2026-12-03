@@ -23,6 +23,17 @@ const details = z
   .max(20)
   .optional();
 
+/** `YYYY-MM-DD`, and a real calendar day (rejects `2026-02-31`). */
+function isValidIsoDay(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+  );
+}
+
 export const PaymentAccountTypeSchema = z.nativeEnum(PaymentAccountType);
 export const PaymentAccountStatusSchema = z.nativeEnum(PaymentAccountStatus);
 
@@ -49,12 +60,32 @@ export const UpdatePaymentAccountSchema = z
 
 /**
  * A date-only or ISO timestamp. Stored as a real `Date` so callers never
- * persist a string; mirrors `SaleDateSchema`'s behaviour.
+ * persist a string; mirrors `SaleDateSchema`'s behaviour. ARGUS #1258: the
+ * balance and ledger only include past movements, so a future-dated entry would
+ * post money that has not happened yet and permanently skew the account. The
+ * entry date may be today but never a later Colombo calendar day.
  */
+const COLOMBO_TZ = 'Asia/Colombo';
+
+function colomboDateKey(value: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: COLOMBO_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(value);
+}
+
 const EntryDateSchema = z
   .union([z.string(), z.date()])
   .transform((value) => (value instanceof Date ? value : new Date(value)))
-  .refine((value) => !Number.isNaN(value.getTime()), { message: 'Invalid date' });
+  .refine((value) => !Number.isNaN(value.getTime()), { message: 'Invalid date' })
+  .refine(
+    (value) =>
+      Number.isNaN(value.getTime()) ||
+      colomboDateKey(value) <= colomboDateKey(new Date()),
+    { message: 'Entry date cannot be in the future' },
+  );
 
 export const FundTransferSchema = z
   .object({
@@ -97,17 +128,46 @@ export const PaymentAccountListQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
 });
 
-export const AccountBookQuerySchema = z.object({
-  dateFrom: z.string().optional(),
-  dateTo: z.string().optional(),
-  // SALE_VOID is a derived display/filter source for void reversals, which
-  // share the SALE_REFUND enum value in the database (ARGUS #430).
-  source: z
-    .union([z.nativeEnum(PaymentEntrySource), z.literal('SALE_VOID')])
-    .optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(200).default(50),
-});
+export const AccountBookQuerySchema = z
+  .object({
+    dateFrom: z.string().optional(),
+    dateTo: z.string().optional(),
+    // SALE_VOID is a derived display/filter source for void reversals, which
+    // share the SALE_REFUND enum value in the database (ARGUS #430).
+    source: z
+      .union([z.nativeEnum(PaymentEntrySource), z.literal('SALE_VOID')])
+      .optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(200).default(50),
+  })
+  // ARGUS #1259: reversed and malformed ranges used to reach the ledger as an
+  // empty or all-time book. Reject them here so the route answers 400 and the
+  // sheet can show the reason instead of a valid-looking empty statement.
+  .superRefine((value, ctx) => {
+    const from = value.dateFrom ?? '';
+    const to = value.dateTo ?? '';
+    if (from !== '' && !isValidIsoDay(from)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dateFrom'],
+        message: 'From date must be a valid YYYY-MM-DD date',
+      });
+    }
+    if (to !== '' && !isValidIsoDay(to)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dateTo'],
+        message: 'To date must be a valid YYYY-MM-DD date',
+      });
+    }
+    if (from !== '' && to !== '' && isValidIsoDay(from) && isValidIsoDay(to) && from > to) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dateFrom'],
+        message: 'From date must be on or before the To date',
+      });
+    }
+  });
 
 export type CreatePaymentAccountInput = z.infer<typeof CreatePaymentAccountSchema>;
 export type UpdatePaymentAccountInput = z.infer<typeof UpdatePaymentAccountSchema>;

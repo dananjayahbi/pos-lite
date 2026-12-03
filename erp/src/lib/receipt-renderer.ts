@@ -259,7 +259,7 @@ ${linesHtml}
 
 <div class="footer">
   ${footerLines.map((footerLine) => `<div>${esc(footerLine)}</div>`).join('')}
-  <div class="powered">Powered by AyurPOS</div>
+  <div class="powered">Powered by RuhunuWedagedara</div>
   <div style="font-size:9px;color:#aaa;margin-top:2px;">Printed: ${printTimestamp}</div>
 </div>
 

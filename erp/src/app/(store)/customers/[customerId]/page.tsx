@@ -139,6 +139,7 @@ export default function CustomerDetailPage({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const { data, isLoading, isError, error, isFetching, refetch } = useQuery<{
@@ -236,7 +237,7 @@ export default function CustomerDetailPage({
       <div className="space-y-6 p-6 md:p-8">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-32 w-full" />
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-24" />
           ))}
@@ -370,7 +371,7 @@ export default function CustomerDetailPage({
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-1">
             <CardTitle className="text-xs font-body text-sand-ink uppercase tracking-wide">
@@ -577,7 +578,7 @@ export default function CustomerDetailPage({
 
       {activeTab === 'about' && (
         <div className="rounded-lg border border-sand/30 bg-white p-6 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <p className="text-xs uppercase text-sand-ink tracking-wide mb-1">Gender</p>
               <p className="text-sm text-espresso">
@@ -641,12 +642,24 @@ export default function CustomerDetailPage({
         <CustomerMergeDialog
           open={mergeOpen}
           onOpenChange={setMergeOpen}
-          primary={{ id: customer.id, name: customer.name }}
+          primary={{
+            id: customer.id,
+            name: customer.name,
+            orderCount: customer.orderCount,
+            totalSpend: customer.totalSpend,
+            creditBalance: customer.creditBalance,
+          }}
           onMerged={handleSuccess}
         />
       )}
 
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+      <Dialog
+        open={deleteOpen}
+        onOpenChange={(open) => {
+          setDeleteOpen(open);
+          if (!open) setDeleteAcknowledged(false);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="font-display text-espresso">Delete Customer</DialogTitle>
@@ -654,6 +667,38 @@ export default function CustomerDetailPage({
               This will archive {customer.name} and remove them from the active customer list.
             </DialogDescription>
           </DialogHeader>
+          {customer.orderCount > 0 ? (
+            <div
+              role="alert"
+              className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+            >
+              <p className="font-medium">
+                This customer has {customer.orderCount} completed sale
+                {customer.orderCount === 1 ? '' : 's'} totalling{' '}
+                {formatRupee(customer.totalSpend)}.
+              </p>
+              <p className="text-xs">
+                Archiving hides the customer, their spend and loyalty history from the customer
+                list and lookup. Past sales stay in reports but are no longer linked to an active
+                customer profile. There is no restore action in the app; you would have to re-add
+                the customer manually.
+              </p>
+              <label className="flex items-start gap-2 text-xs font-medium">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={deleteAcknowledged}
+                  onChange={(event) => setDeleteAcknowledged(event.target.checked)}
+                  disabled={deleting}
+                />
+                I understand the purchase history will no longer be accessible for this customer.
+              </label>
+            </div>
+          ) : (
+            <p className="text-sm text-sand-ink">
+              No completed sales are recorded for this customer, so no purchase history is lost.
+            </p>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeleteOpen(false)} disabled={deleting}>
               Cancel
@@ -663,7 +708,7 @@ export default function CustomerDetailPage({
               onClick={() => {
                 void handleDeleteCustomer();
               }}
-              disabled={deleting}
+              disabled={deleting || (customer.orderCount > 0 && !deleteAcknowledged)}
             >
               {deleting ? 'Deleting…' : 'Delete Customer'}
             </Button>

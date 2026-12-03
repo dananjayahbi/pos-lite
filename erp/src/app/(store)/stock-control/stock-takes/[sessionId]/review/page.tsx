@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { StockTakeReview } from '@/components/stock-control/StockTakeReview';
 
 export const metadata = {
-  title: 'Review Stock Take | AyurPOS',
+  title: 'Review Stock Take | RuhunuWedagedara',
 };
 
 export default async function StockTakeReviewPage(props: {
@@ -21,7 +21,11 @@ export default async function StockTakeReviewPage(props: {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <StockTakeReview sessionId={sessionId} permissions={userPermissions} />
+      <StockTakeReview
+        sessionId={sessionId}
+        permissions={userPermissions}
+        userId={session.user.id}
+      />
     </div>
   );
 }

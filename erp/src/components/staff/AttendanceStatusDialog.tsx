@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { Loader2 } from 'lucide-react';
 import { staffDisplayName } from '@/lib/utils/staff-name';
+import { formatAttendanceDayLabel } from '@/lib/attendance/attendancePresentation.core';
 import type { AttendanceDisplayStatus } from '@/lib/attendance/attendanceCalendar.core';
 
 export const ATTENDANCE_STATUS_OPTIONS = [
@@ -133,7 +134,7 @@ function StatusForm({
       <DialogHeader>
         <DialogTitle className="font-display">Mark Attendance</DialogTitle>
         <DialogDescription className="font-body text-sm text-mist-ink">
-          {staffDisplayName(row.email)} · {date}
+          {staffDisplayName(row.email)} · {formatAttendanceDayLabel(date)}
         </DialogDescription>
       </DialogHeader>
 

@@ -74,7 +74,7 @@ export function POLinesEditor({ lines, onChange, errors, disabled }: POLinesEdit
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center justify-between">
+        <CardTitle className="flex flex-wrap items-center justify-between gap-2">
           <span>Order Lines</span>
           <Button type="button" variant="outline" size="sm" onClick={addLine} disabled={disabled}>
             <Plus className="mr-1 h-4 w-4" />
@@ -127,7 +127,7 @@ export function POLinesEditor({ lines, onChange, errors, disabled }: POLinesEdit
                 />
               ) : null}
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label htmlFor={`po-line-${index}-qty`}>Ordered Qty</Label>
                   <Input

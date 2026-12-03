@@ -7,7 +7,7 @@ import { getEffectivePermissions } from '@/lib/constants/permissions';
 import { RawMaterialListClient } from '@/components/raw-materials/RawMaterialListClient';
 
 export const metadata = {
-  title: 'Raw Materials | AyurPOS',
+  title: 'Raw Materials | RuhunuWedagedara',
 };
 
 export default async function RawMaterialsPage() {

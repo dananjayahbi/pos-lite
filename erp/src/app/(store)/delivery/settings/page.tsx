@@ -9,7 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { CourierSettingsForm } from '@/components/delivery/settings/CourierSettingsForm';
 import { PageContainer } from '@/components/shared/PageContainer';
 
-export const metadata = { title: 'Courier Settings | AyurPOS' };
+export const metadata = { title: 'Courier Settings | RuhunuWedagedara' };
 
 export default async function DeliverySettingsPage() {
   const session = await auth();

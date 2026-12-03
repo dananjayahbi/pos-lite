@@ -3,7 +3,7 @@ import { denialRouteFor } from '@/lib/auth/page-guards';
 import { redirect } from 'next/navigation';
 import { CategoriesPageClient } from '@/components/categories/CategoriesPageClient';
 
-export const metadata = { title: 'Categories | AyurPOS' };
+export const metadata = { title: 'Categories | RuhunuWedagedara' };
 
 export default async function CategoriesPage() {
   const session = await auth();

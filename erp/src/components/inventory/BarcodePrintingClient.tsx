@@ -104,9 +104,18 @@ export function BarcodePrintingClient() {
     useState<BarcodeLabelTemplateId>('a4-24up');
   const template = getBarcodeLabelTemplate(templateId);
   const isA4 = !template.continuousRoll;
-  const { data: taxRates } = useTaxRates();
+  const {
+    data: taxRates,
+    isLoading: taxRatesLoading,
+    refetch: refetchTaxRates,
+  } = useTaxRates();
   const vatRate = taxRates?.vatRate ?? 0;
   const ssclRate = taxRates?.ssclRate ?? 0;
+  // ARGUS #1148: retail prices are stored pre-tax, so a failed tax-rate fetch
+  // must never fall back to 0% and print an understated shelf price. The API
+  // always returns a rate object on success, so a missing object means the
+  // request failed (the hook maps HTTP errors to null) - fail closed.
+  const taxRatesUnavailable = !taxRatesLoading && taxRates == null;
 
   const { data, isLoading, isFetching, isError, error, refetch } = useProducts({
     search: deferredSearch.trim() || undefined,
@@ -291,6 +300,12 @@ export function BarcodePrintingClient() {
   );
 
   const handlePrint = useCallback(() => {
+    if (taxRatesUnavailable) {
+      setCopyNotice(
+        'Tax rates could not be loaded, so the shelf price would print ex-VAT. Reload the rates before printing.',
+      );
+      return;
+    }
     if (template.continuousRoll) {
       if (thermalLabels.length === 0) return;
 
@@ -344,7 +359,7 @@ export function BarcodePrintingClient() {
         `,
       },
     );
-  }, [template, thermalLabels, sheetPages]);
+  }, [template, thermalLabels, sheetPages, taxRatesUnavailable]);
 
   const addedIds = useMemo(() => new Set(queue.map((item) => item.variantId)), [queue]);
 
@@ -392,13 +407,43 @@ export function BarcodePrintingClient() {
           <Button
             className="bg-espresso text-pearl hover:bg-espresso/90"
             onClick={handlePrint}
-            disabled={totalLabels === 0}
+            disabled={totalLabels === 0 || taxRatesUnavailable}
+            title={
+              taxRatesUnavailable
+                ? 'Tax rates could not be loaded - printing is blocked to avoid an ex-VAT price'
+                : undefined
+            }
           >
             <Printer className="mr-2 h-4 w-4" />
             Print {isA4 ? 'A4' : 'thermal'}
           </Button>
         </div>
       </div>
+
+      {taxRatesUnavailable ? (
+        <div
+          role="alert"
+          data-testid="barcode-tax-rates-error"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#9B2226]/40 bg-[#9B2226]/5 px-3 py-2"
+        >
+          <span className="font-body text-sm text-[#9B2226]">
+            Tax rates could not be loaded. Printing is blocked because labels would show the
+            pre-tax price instead of the shelf price.
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="border-sand font-body text-espresso"
+            onClick={() => {
+              void refetchTaxRates();
+            }}
+          >
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            Reload rates
+          </Button>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sand/40 bg-pearl px-3 py-2">
         <span className="font-body text-xs font-medium text-espresso">
@@ -564,7 +609,7 @@ export function BarcodePrintingClient() {
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-sand/40 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 gap-2 border-t border-sand/40 px-3 py-2">
               <span
                 data-testid="barcode-products-range"
                 className="font-body text-xs text-mist-ink"
@@ -766,7 +811,7 @@ export function BarcodePrintingClient() {
               {copyNotice ?? ''}
             </div>
 
-            <div className="flex items-center justify-between gap-3 border-t border-sand/40 px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 gap-3 border-t border-sand/40 px-3 py-2.5">
               {isA4 ? (
                 <label
                   htmlFor="fill-last-sheet"
@@ -801,7 +846,7 @@ export function BarcodePrintingClient() {
 
         {/* ── Right: template preview ─────────────────────────────────────── */}
         <section className="rounded-lg border border-sand/40 bg-linen/40">
-          <div className="flex items-center justify-between border-b border-sand/40 px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand/40 px-4 py-2.5">
             <span className="font-body text-sm font-medium text-espresso">
               {template.name} preview
             </span>
@@ -833,7 +878,7 @@ export function BarcodePrintingClient() {
                 <div className="flex flex-col items-center gap-6">
                   {sheetPages.map((labels, index) => (
                     <div key={`preview-${index}`} className="w-full max-w-[560px]">
-                      <div className="mb-1.5 flex items-center justify-between font-body text-xs text-mist-ink">
+                      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 font-body text-xs text-mist-ink">
                         <span>Page {index + 1}</span>
                         <span>
                           {labels.length} label{labels.length === 1 ? '' : 's'}

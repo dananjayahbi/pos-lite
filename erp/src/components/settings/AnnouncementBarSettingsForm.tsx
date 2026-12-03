@@ -49,7 +49,7 @@ export function AnnouncementBarSettingsForm({
   return (
     <div className="space-y-6">
       <div>
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
             <h3 className="text-sm font-semibold text-espresso">Announcement Bar</h3>
             <p className="text-xs text-text-muted mt-0.5">

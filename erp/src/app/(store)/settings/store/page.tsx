@@ -9,7 +9,7 @@ import StoreProfileSettingsForm from '@/components/settings/StoreProfileSettings
 import { receiptIdentityIssues } from '@/lib/settings/receiptIdentity.core';
 import { canManageTaxSettings } from '@/lib/settings/settingsAudit.core';
 
-export const metadata = { title: 'Store Profile | AyurPOS' };
+export const metadata = { title: 'Store Profile | RuhunuWedagedara' };
 
 /**
  * M07-02 (OBS-81) — tenant self-service for the store profile.

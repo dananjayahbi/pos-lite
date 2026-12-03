@@ -27,7 +27,7 @@ import {
 
 /**
  * Reconciliation service — COD settlement ledger + remittance statement import.
- * Trans Express does not return financials via the API, so AyurPOS maintains an
+ * Trans Express does not return financials via the API, so RuhunuWedagedara maintains an
  * expected-receivables ledger and reconciles it against portal CSV/Excel
  * statements.
  */
@@ -103,6 +103,60 @@ export async function getPendingCodAging(tenantId: string) {
   }
 
   return { buckets, count, totalPendingCod: totalAmount };
+}
+
+export interface RemittancePreviewRow {
+  waybill: string | null;
+  orderRef: string | null;
+  barcode: string | null;
+  amount: string | null;
+  fees: string | null;
+  status: string | null;
+  date: string | null;
+}
+
+export interface RemittancePreview {
+  fileName: string;
+  rowCount: number;
+  matchableCount: number;
+  unmatchedCount: number;
+  previewRows: RemittancePreviewRow[];
+}
+
+/**
+ * ARGUS #1264: parse a statement WITHOUT settling anything.
+ *
+ * Choosing a file used to import it immediately. A typo or the wrong export
+ * could clear ledger entries before the operator saw a single row. The route
+ * now calls this for a dry run and the UI requires an explicit confirmation
+ * before `importRemittanceStatement` is allowed to write.
+ */
+export function previewRemittanceStatement(
+  filename: string,
+  buffer: Buffer | string,
+  previewLimit = 20,
+): RemittancePreview {
+  const content = typeof buffer === 'string' ? Buffer.from(buffer, 'utf-8') : buffer;
+  const rows = parseRemittanceFile(filename, content);
+  const matchable = rows.filter(
+    (row) => Boolean(row.waybill || row.orderRef || row.barcode),
+  );
+
+  return {
+    fileName: filename,
+    rowCount: rows.length,
+    matchableCount: matchable.length,
+    unmatchedCount: rows.length - matchable.length,
+    previewRows: rows.slice(0, Math.max(1, previewLimit)).map((row) => ({
+      waybill: row.waybill ?? null,
+      orderRef: row.orderRef ?? null,
+      barcode: row.barcode ?? null,
+      amount: row.amount ?? null,
+      fees: row.fees ?? null,
+      status: row.status ?? null,
+      date: row.date ?? null,
+    })),
+  };
 }
 
 /**

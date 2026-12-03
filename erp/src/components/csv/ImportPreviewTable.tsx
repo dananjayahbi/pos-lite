@@ -298,7 +298,7 @@ export function ImportPreviewTable({ data, mapping, onBack }: ImportPreviewTable
       )}
 
       {/* Action buttons */}
-      <div className="flex items-center justify-between rounded-lg border border-sand bg-pearl px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sand bg-pearl px-4 py-3">
         <Button
           variant="outline"
           onClick={onBack}

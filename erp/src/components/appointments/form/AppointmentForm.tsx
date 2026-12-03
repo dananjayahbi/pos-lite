@@ -190,15 +190,21 @@ export function AppointmentForm({ initialData, onSubmit, onCancel, isSubmitting,
       ) : null}
 
       <div className="space-y-1.5">
-        <Label className="text-sm font-medium">Title</Label>
+        <Label className="text-sm font-medium">
+          Title <span className="text-espresso/40 font-normal">(optional)</span>
+        </Label>
         <Input
           value={form.title}
           onChange={(e) => update('title', e.target.value)}
           placeholder="e.g., Ayurvedic Consultation"
+          maxLength={200}
         />
+        <p className="text-xs text-espresso/60">
+          Leave blank to use the service or walk-in name.
+        </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label className="text-sm font-medium">Start Time</Label>
           <Input
@@ -242,9 +248,9 @@ export function AppointmentForm({ initialData, onSubmit, onCancel, isSubmitting,
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
-          <Label className="text-sm font-medium">Price (LKR)</Label>
+          <Label className="text-sm font-medium">Price (Rs.)</Label>
           <div className="relative">
             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-mist-ink">
               Rs.
@@ -260,7 +266,7 @@ export function AppointmentForm({ initialData, onSubmit, onCancel, isSubmitting,
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label className="text-sm font-medium">Deposit Amount (LKR)</Label>
+          <Label className="text-sm font-medium">Deposit (Rs.)</Label>
           <div className="relative">
             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-mist-ink">
               Rs.

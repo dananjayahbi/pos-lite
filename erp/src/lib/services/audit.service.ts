@@ -1,7 +1,7 @@
 /**
  * Audit Logging Service
  *
- * AyurPOS uses a dual audit architecture:
+ * RuhunuWedagedara uses a dual audit architecture:
  *
  * 1. StockMovement table — source of truth for all inventory quantity changes.
  *    Every adjustment, stock take correction, purchase, and sale creates a

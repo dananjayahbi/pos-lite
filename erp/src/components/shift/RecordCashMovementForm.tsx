@@ -89,7 +89,7 @@ export default function RecordCashMovementForm({ onSubmit }: RecordCashMovementF
 
       {/* Reason */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <Label htmlFor="cm-reason" className="text-espresso font-body">
             Reason
           </Label>

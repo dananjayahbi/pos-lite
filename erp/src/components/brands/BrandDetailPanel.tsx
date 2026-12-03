@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Pencil, Package, CalendarClock, Hash, Tag } from 'lucide-react';
 import { brandDeleteBlockedReason } from '@/lib/brands/brandDelete.core';
+import { formatShortDateTime } from '@/lib/format';
 
 interface BrandDetailPanelProps {
   brand: Brand;
@@ -47,20 +48,6 @@ export function BrandDetailPanel({
   // rule so it never offers a Delete that can only fail at the API (ARGUS #176).
   const productCount = getProductCount(detail ?? brand);
   const deleteBlockedReason = brandDeleteBlockedReason(productCount);
-
-  const formatDate = (iso: string) => {
-    try {
-      return new Date(iso).toLocaleString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-    } catch {
-      return iso;
-    }
-  };
 
   return (
     <div className="flex h-full flex-col rounded-lg border border-sand bg-linen">
@@ -164,12 +151,12 @@ export function BrandDetailPanel({
             <DetailRow
               icon={<CalendarClock className="h-3.5 w-3.5" />}
               label="Created"
-              value={formatDate(detail.createdAt)}
+              value={formatShortDateTime(detail.createdAt)}
             />
             <DetailRow
               icon={<CalendarClock className="h-3.5 w-3.5" />}
               label="Updated"
-              value={formatDate(detail.updatedAt)}
+              value={formatShortDateTime(detail.updatedAt)}
             />
 
             <div>

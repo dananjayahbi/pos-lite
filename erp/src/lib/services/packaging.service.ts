@@ -14,7 +14,7 @@ import {
   packagingCategoryLabel,
   packagingConsumptionUnits,
 } from '@/lib/services/packaging.core';
-import { assertPackagingItemDeletable } from '@/lib/services/packagingGuards.core';
+import { assertPackagingItemDeletable, assertPackagingUnitChangeable } from '@/lib/services/packagingGuards.core';
 import {
   toPackagingHistoryRow,
   type PackagingHistoryRow,
@@ -267,6 +267,14 @@ export async function updatePackagingItem(
   if (input.category !== undefined) {
     await assertPackagingCategoryExists(tenantId, input.category);
   }
+
+  // ARGUS #1195: a unit change while stock is on hand would silently
+  // reinterpret every unit held; refuse it server-side, not just in the UI.
+  assertPackagingUnitChangeable({
+    quantityOnHand: existing.quantityOnHand,
+    currentUnit: existing.unit,
+    nextUnit: input.unit,
+  });
 
   const data: Record<string, unknown> = {};
   if (input.category !== undefined) data.category = input.category;

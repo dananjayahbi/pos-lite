@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { labelTemplateProvenance } from './labelTemplateState';
-import { labelSenderChanges, toLabelSenderSnapshot } from '@/lib/delivery/labelAudit.core';
+import { labelSenderChanges, hasLabelSenderSnapshot, toLabelSenderSnapshot } from '@/lib/delivery/labelAudit.core';
 import { formatShortDateTime } from '@/lib/format';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import type {
@@ -28,6 +28,8 @@ interface LabelTemplateFormProps {
   history?: LabelTemplateHistoryEntry[];
   /** True when a saved override exists that a reset would discard. */
   canReset?: boolean;
+  /** True when any saved template override exists (even a legacy one). */
+  hasSavedOverride?: boolean;
   isResetting?: boolean;
   onReset?: () => void;
 }
@@ -57,6 +59,7 @@ export function LabelTemplateForm({
   meta,
   history = [],
   canReset = false,
+  hasSavedOverride = false,
   isResetting = false,
   onReset,
 }: LabelTemplateFormProps) {
@@ -84,7 +87,7 @@ export function LabelTemplateForm({
           </p>
 
           <p className="text-xs text-sand-ink" data-testid="label-template-provenance">
-            {labelTemplateProvenance(meta)}
+            {labelTemplateProvenance(meta, hasSavedOverride)}
           </p>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -166,6 +169,10 @@ export function LabelTemplateForm({
                 const before = toLabelSenderSnapshot(entry.before);
                 const changes = labelSenderChanges(before, toLabelSenderSnapshot(entry.after));
                 const isReset = before !== null && entry.after === null;
+                // ARGUS #1205 — pre-#306 audit rows recorded no sender values,
+                // so an empty diff must read as "unknown", not "nothing changed".
+                const senderRecorded =
+                  hasLabelSenderSnapshot(entry.before) || hasLabelSenderSnapshot(entry.after);
                 return (
                   <li
                     key={entry.id}
@@ -183,7 +190,11 @@ export function LabelTemplateForm({
                     </p>
                     {changes.length === 0 ? (
                       <p className="mt-1 text-xs text-sand-ink">
-                        {isReset ? 'Saved override removed.' : 'No sender value changed.'}
+                        {isReset
+                          ? 'Saved override removed.'
+                          : senderRecorded
+                            ? 'No sender value changed.'
+                            : 'No sender values were recorded for this change.'}
                       </p>
                     ) : (
                       <ul className="mt-1 space-y-0.5 text-xs text-espresso/70">

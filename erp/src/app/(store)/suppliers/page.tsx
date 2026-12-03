@@ -193,7 +193,7 @@ export default function SuppliersPage() {
       ) : (
         <>
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-semibold text-espresso">Suppliers</h1>
           <p className="text-sm text-muted-foreground">
@@ -291,13 +291,19 @@ export default function SuppliersPage() {
                 <TableRow key={s.id}>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={canEdit ? () => openEdit(s) : undefined}
-                        className="font-medium text-espresso hover:text-terracotta hover:underline"
-                      >
-                        {s.name}
-                      </button>
+                      {canEdit ? (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(s)}
+                          className="font-medium text-espresso hover:text-terracotta hover:underline"
+                        >
+                          {s.name}
+                        </button>
+                      ) : (
+                        // ARGUS #1178: read-only roles get plain text, not a
+                        // focusable button that does nothing.
+                        <span className="font-medium text-espresso">{s.name}</span>
+                      )}
                       {!s.isActive && (
                         <Badge variant="secondary" className="text-muted-foreground">
                           Archived
@@ -390,7 +396,7 @@ export default function SuppliersPage() {
 
       {/* Pagination */}
       {listState !== 'error' && totalPages > 1 && (
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
             Page {page} of {totalPages}
           </p>

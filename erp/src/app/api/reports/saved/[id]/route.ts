@@ -4,6 +4,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { requirePermissionResponse } from '@/lib/api/permission-guard';
 import { savedReportPermission } from '@/lib/reports/savedReportAccess.core';
+import { toSavedReportView } from '@/lib/reports/savedReportArtifact.core';
 import { deleteFile } from '@/lib/storage';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
 import { zSafeShortText } from '@/lib/validators/shared';
@@ -49,7 +50,8 @@ export async function GET(
     );
     if (typeForbidden) return typeForbidden;
 
-    return NextResponse.json({ success: true, data: savedReport });
+    // ARGUS #1274: never hand back the object key or its public URL.
+    return NextResponse.json({ success: true, data: toSavedReportView(savedReport) });
   } catch (error) {
     console.error('GET /api/reports/saved/[id] error:', error);
     return NextResponse.json(

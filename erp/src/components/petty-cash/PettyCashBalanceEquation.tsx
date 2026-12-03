@@ -35,7 +35,7 @@ export function PettyCashBalanceEquation({
   return (
     <Card>
       <CardHeader className="pb-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 gap-2">
           <CardTitle className="text-sm font-normal text-sand-ink">Balance Equation</CardTitle>
           {low.label && (
             <Badge className="bg-terracotta text-pearl" aria-label={low.label}>

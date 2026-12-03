@@ -117,7 +117,7 @@ export function AppointmentSettingsForm() {
           <CardDescription>Configure automated appointment reminders.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 gap-4">
             <div>
               <Label htmlFor="appointment-reminder-24h">24-Hour Reminder</Label>
               <p className="text-sm text-espresso/60">Send reminder 24 hours before appointment</p>
@@ -128,7 +128,7 @@ export function AppointmentSettingsForm() {
               onCheckedChange={(checked) => setDraft((prev) => ({ ...prev, reminder24hEnabled: checked }))}
             />
           </div>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 gap-4">
             <div>
               <Label htmlFor="appointment-reminder-2h">2-Hour Reminder</Label>
               <p className="text-sm text-espresso/60">Send reminder 2 hours before appointment</p>
@@ -211,7 +211,7 @@ export function AppointmentSettingsForm() {
           <CardDescription>Configure how new bookings enter the appointment lifecycle.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 gap-4">
             <div>
               <Label htmlFor="appointment-auto-confirm">Auto-Confirm on Booking</Label>
               <p className="text-sm text-espresso/60">Create new bookings as Confirmed instead of Scheduled</p>
@@ -222,7 +222,7 @@ export function AppointmentSettingsForm() {
               onCheckedChange={(checked) => setDraft((prev) => ({ ...prev, autoConfirmOnBooking: checked }))}
             />
           </div>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 gap-4">
             <div>
               <Label htmlFor="appointment-require-confirmation">Require Confirmation</Label>
               <p className="text-sm text-espresso/60">

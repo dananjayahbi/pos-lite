@@ -348,6 +348,18 @@ export async function getAllProducts(tenantId: string, filters: ProductFilters =
   return { products, total, variantTotal };
 }
 
+/**
+ * ARGUS #1146: purchase cost and wholesale price are commercially sensitive.
+ * Routes serving catalogue/POS payloads strip both unless the caller holds
+ * `product:view_cost_price`. Kept here so every product payload uses one rule.
+ */
+export function omitVariantCostFields<
+  T extends { costPrice?: unknown; wholesalePrice?: unknown },
+>(variant: T): Omit<T, 'costPrice' | 'wholesalePrice'> {
+  const { costPrice: _costPrice, wholesalePrice: _wholesalePrice, ...rest } = variant;
+  return rest;
+}
+
 export async function getProductById(tenantId: string, productId: string) {
   const product = await prisma.product.findUnique({
     where: { id: productId, deletedAt: null },
@@ -863,6 +875,21 @@ export async function softDeleteVariant(tenantId: string, variantId: string, act
 
   if (!existing || existing.tenantId !== tenantId) {
     throw new Error('Variant not found');
+  }
+
+  // ARGUS #1147: soft-deleting a variant used to strand its on-hand stock with
+  // no ledger trace (the row simply disappeared from the catalogue and the
+  // valuation). Refuse while units remain so the operator must adjust them to
+  // zero (or record an explicit write-off) first.
+  if (existing.stockQuantity > 0) {
+    throw new ApiError(
+      409,
+      'VARIANT_HAS_STOCK',
+      `Cannot delete ${existing.sku} while ${existing.stockQuantity} unit${
+        existing.stockQuantity === 1 ? ' is' : 's are'
+      } in stock. Adjust the stock to zero first or record a write-off.`,
+      { variantId, stockQuantity: existing.stockQuantity },
+    );
   }
 
   const updated = await prisma.productVariant.update({

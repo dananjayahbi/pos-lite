@@ -556,7 +556,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                 <Label className="text-espresso mb-2 block text-xs font-semibold">
                   Payment Method
                 </Label>
-                <div className={`grid gap-2 ${lankaQrEnabled ? 'grid-cols-4' : 'grid-cols-3'}`}>
+                <div className={`grid gap-2 ${lankaQrEnabled ? 'grid-cols-1 sm:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'}`}>
                   {paymentMethods.map((m) => (
                     <button
                       key={m}

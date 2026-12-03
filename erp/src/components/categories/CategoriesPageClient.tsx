@@ -28,6 +28,10 @@ export function CategoriesPageClient({ permissions }: CategoriesPageClientProps)
   const categories = data?.data ?? [];
   const canEdit = permissions.includes('product:edit');
   const canDelete = permissions.includes('product:delete');
+  // ARGUS #1149: restore is a recovery, not a destructive action, so the same
+  // permission that edits categories may bring a deleted one back. Managers
+  // hold product:edit but not product:delete, which left this control dead.
+  const canRestore = canEdit || canDelete;
 
   const selectedCategory = categories.find((c) => c.id === selectedId) ?? null;
   const editTarget = categories.find((c) => c.id === editTargetId) ?? null;
@@ -146,11 +150,12 @@ export function CategoriesPageClient({ permissions }: CategoriesPageClientProps)
           categories={categories}
           canEdit={canEdit}
           canDelete={canDelete}
+          canRestore={canRestore}
           selectedId={view === 'active' ? selectedId : null}
           onSelect={view === 'active' ? (c) => setSelectedId(c.id) : undefined}
           onEdit={view === 'active' ? (c) => setEditTargetId(c.id) : undefined}
           onDelete={view === 'active' ? (c) => setDeleteTargetId(c.id) : undefined}
-          onRestore={canDelete ? (c) => restoreMutation.mutate(c.id) : undefined}
+          onRestore={canRestore ? (c) => restoreMutation.mutate(c.id) : undefined}
         />
       </div>
 

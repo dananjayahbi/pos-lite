@@ -49,7 +49,7 @@ export default async function SuspendedPage() {
   redirect(getDefaultRouteForRole(session.user.role));
 }
 
-const supportEmail = process.env.SUPPORT_EMAIL ?? 'support@ayurpos.com';
+const supportEmail = process.env.SUPPORT_EMAIL ?? 'support@ruhunuwedagedara.lk';
 const supportPhone = process.env.SUPPORT_PHONE ?? '+94 11 234 5678';
 
 function SuspendedScreen({ businessName }: { businessName: string }) {
@@ -59,7 +59,7 @@ function SuspendedScreen({ businessName }: { businessName: string }) {
         {/* Wordmark */}
         <div className="flex flex-col items-center gap-2">
           <span className="font-display text-xl font-bold text-espresso">
-            AyurPOS
+            RuhunuWedagedara
           </span>
           <div className="w-12 h-px bg-espresso/20" />
         </div>
@@ -106,7 +106,7 @@ function InformationalScreen() {
         {/* Wordmark */}
         <div className="flex flex-col items-center gap-2">
           <span className="font-display text-xl font-bold text-espresso">
-            AyurPOS
+            RuhunuWedagedara
           </span>
           <div className="w-12 h-px bg-espresso/20" />
         </div>

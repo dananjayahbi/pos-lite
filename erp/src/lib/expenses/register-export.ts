@@ -10,6 +10,7 @@ import {
   EXPENSE_ACCOUNT_EMPTY_LABEL,
   resolveExpenseAccountLabel,
 } from '@/lib/expenses/account-label';
+import { formatExpenseDayYmd } from '@/lib/expenses/expense-date';
 
 export const EXPENSE_CATEGORY_LABELS: Record<string, string> = {
   RENT: 'Rent',
@@ -88,5 +89,5 @@ export function buildExpenseRegisterCsv(rows: ExpenseRegisterRow[]): string {
 }
 
 export function expenseRegisterFilename(now: Date = new Date()): string {
-  return `expense-register-${now.toISOString().slice(0, 10)}.csv`;
+  return `expense-register-${formatExpenseDayYmd(now)}.csv`;
 }

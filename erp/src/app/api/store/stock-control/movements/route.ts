@@ -12,11 +12,21 @@ import { neutralizeCsvFormula, toCsvLines } from '@/lib/export';
 import { stockMovementReasonLabel } from '@/lib/constants/stock-movement';
 import { resolveStockMovementSource } from '@/lib/stock/movement-source';
 import {
-  formatStockMovementTimestamp,
+  formatStockMovementDisplayTimestamp,
   stockMovementDisplayTimeZone,
+  stockMovementUtcIso,
 } from '@/lib/stock/movement-timestamp';
 
 const VALID_REASONS = new Set(Object.values(StockMovementReason));
+
+/**
+ * ARGUS #1157: Prisma `contains` compiles to LIKE/ILIKE, so a literal `%` or
+ * `_` typed into the search box acted as a wildcard (`%` matched everything).
+ * Escape them (and the escape char itself) so search stays literal.
+ */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -97,10 +107,11 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
+      const literalSearch = escapeLikePattern(search);
       where.variant = {
         OR: [
-          { sku: { contains: search, mode: 'insensitive' } },
-          { product: { name: { contains: search, mode: 'insensitive' } } },
+          { sku: { contains: literalSearch, mode: 'insensitive' } },
+          { product: { name: { contains: literalSearch, mode: 'insensitive' } } },
         ],
       };
     }
@@ -142,9 +153,9 @@ export async function GET(request: NextRequest) {
         }),
       ]);
 
-      // ARGUS #200: render the same local timestamp the page shows. Use the
-      // tenant's configured zone when present, otherwise the server zone; the
-      // raw UTC instant stays available in its own column.
+      // ARGUS #200/#1154: render the store clock in the human column and keep
+      // a true UTC ISO instant (…Z) in `Timestamp (UTC)`. The UTC column must
+      // never carry the local wall clock.
       const settings = (tenant?.settings ?? {}) as { timezone?: string };
       const displayTimeZone = stockMovementDisplayTimeZone(settings.timezone);
 
@@ -176,7 +187,7 @@ export async function GET(request: NextRequest) {
         movements.map((m) => {
           const source = resolveStockMovementSource(m);
           return [
-            formatStockMovementTimestamp(m.createdAt, displayTimeZone),
+            formatStockMovementDisplayTimestamp(m.createdAt, displayTimeZone),
             // ARGUS #201: product name, SKU, variant text, actor and note are
             // user-entered. A leading = + - @ must not become a formula.
             neutralizeCsvFormula(m.variant.product.name),
@@ -196,7 +207,7 @@ export async function GET(request: NextRequest) {
             m.purchaseOrderId ?? '',
             m.stockTakeSessionId ?? '',
             m.batchId ?? '',
-            m.createdAt.toISOString(),
+            stockMovementUtcIso(m.createdAt),
           ];
         }),
       );
@@ -205,8 +216,11 @@ export async function GET(request: NextRequest) {
       // end-of-day can fall on the previous UTC date.
       const fromStr = fromParam ? fromParam.trim().slice(0, 10) : '';
       const toStr = toParam ? toParam.trim().slice(0, 10) : '';
+      // ARGUS #1158: an open-ended range used to produce "…-to-.csv". Name the
+      // missing edge explicitly instead of leaving an empty segment.
+      const todayStr = new Date().toISOString().slice(0, 10);
       const filename = fromDate || toDate
-        ? `stock-movements-${fromStr}-to-${toStr}.csv`
+        ? `stock-movements-${fromStr || 'start'}-to-${toStr || todayStr}.csv`
         : 'stock-movements-all.csv';
 
       return new NextResponse(csv, {

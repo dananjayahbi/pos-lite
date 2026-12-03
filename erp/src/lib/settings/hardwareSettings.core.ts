@@ -115,6 +115,14 @@ export function validateHardwareSettings(
   return null;
 }
 
+/**
+ * ARGUS #1284: copy for the hardware form's unsaved-changes guard. The form
+ * previously discarded a typed host/port edit on every sidebar navigation.
+ */
+export function unsavedHardwarePrompt(isDirty: boolean): string | null {
+  return isDirty ? 'You have unsaved hardware settings. Leave without saving?' : null;
+}
+
 /** Explicit hardware-only audit snapshot; unrelated settings never leak. */
 export function hardwareSettingsAuditPayload(
   before: HardwareSettingsSnapshot,

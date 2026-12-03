@@ -45,7 +45,7 @@ import { payslipUrl } from '@/lib/payroll/payslip-links.core';
 import { summarizePayrollHeadcount } from '@/lib/payroll/export-eligibility.core';
 import { PAYROLL_TAX_NOT_CONFIGURED_MESSAGE } from '@/lib/payroll/tax-disclosure.core';
 import { formatRupee } from '@/lib/format';
-import { currentPayrollMonth } from '@/lib/payroll/payroll-month.core';
+import { currentPayrollMonth, payrollMonthLabel } from '@/lib/payroll/payroll-month.core';
 
 interface PayrollRunSummary {
   id: string;
@@ -137,6 +137,7 @@ function PayrollReportsContent() {
   const { hasPermission } = usePermissions();
   const canSend = hasPermission(PERMISSIONS.PAYROLL.runPayroll);
   const [month, setMonth] = useState(() => searchParams.get('month') ?? currentMonth());
+  const monthLabel = payrollMonthLabel(month);
   const [sendingUserId, setSendingUserId] = useState<string | null>(null);
 
   const runsQuery = useQuery<PayrollRunSummary[]>({
@@ -269,7 +270,7 @@ function PayrollReportsContent() {
         <Card className="border-mist">
           <CardContent className="text-sand-ink py-10 text-center text-sm">
             <p>
-              Could not load the {month} payroll run:{' '}
+              Could not load the {monthLabel} payroll run:{' '}
               {runQuery.error instanceof Error
                 ? runQuery.error.message
                 : 'the request failed'}
@@ -291,7 +292,7 @@ function PayrollReportsContent() {
       ) : !summary ? (
         <Card className="border-mist">
           <CardContent className="text-sand-ink py-10 text-center text-sm">
-            No payroll run exists for {month}.{' '}
+            No payroll run exists for {monthLabel}.{' '}
             <Link href={`/payroll?month=${month}`} className="text-terracotta underline">
               Generate it first
             </Link>
@@ -309,7 +310,7 @@ function PayrollReportsContent() {
               }`}
             >
               <p className="text-espresso text-sm font-semibold">
-                {runStatus.statusLabel} - {run.periodMonth}
+                {runStatus.statusLabel} - {payrollMonthLabel(run.periodMonth)}
               </p>
               <p className="text-sand-ink mt-1 text-xs">{runStatus.statusDetail}</p>
             </div>
@@ -329,7 +330,7 @@ function PayrollReportsContent() {
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat
-              label="Paid employees"
+              label={runStatus?.paid ? 'Paid employees' : 'Eligible employees'}
               value={
                 headcount ? `${headcount.paid} of ${headcount.total}` : String(run.items.length)
               }
@@ -352,7 +353,7 @@ function PayrollReportsContent() {
           <Card className="border-mist">
             <CardHeader>
               <CardTitle className="font-display text-espresso text-base">
-                Company cost - {run.periodMonth}
+                Company cost - {payrollMonthLabel(run.periodMonth)}
               </CardTitle>
               <CardDescription>
                 Basic + allowances + OT + commission, employee EPF deduction, and employer EPF/ETF
@@ -433,7 +434,7 @@ function PayrollReportsContent() {
             </CardHeader>
             <CardContent>
               <p className="text-sand-ink mb-3 text-xs">
-                Net pay = Gross - no-pay + advances - employee EPF, per employee.
+                Net pay = Gross - (no-pay + advances) - employee EPF, per employee.
               </p>
               <div className="overflow-x-auto">
                 <Table>
@@ -573,7 +574,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 function CostRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
-    <div className="border-mist/60 flex items-center justify-between rounded-md border px-3 py-2">
+    <div className="border-mist/60 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2">
       <span className="text-sand-ink">{label}</span>
       <span className={strong ? 'text-espresso font-mono font-bold' : 'text-espresso font-mono'}>
         {formatRupee(value)}

@@ -5,7 +5,7 @@ import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import PayrollClient from '@/components/payroll/PayrollClient';
 
-export const metadata = { title: 'Run Payroll | AyurPOS' };
+export const metadata = { title: 'Run Payroll | RuhunuWedagedara' };
 
 export default async function PayrollPage({
   searchParams,

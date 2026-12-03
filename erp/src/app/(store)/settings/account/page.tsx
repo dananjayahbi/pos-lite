@@ -3,7 +3,7 @@ import { auth } from '@/lib/auth';
 import { denialRouteFor } from '@/lib/auth/page-guards';
 import AccountSettingsClient from '@/components/settings/AccountSettingsClient';
 
-export const metadata = { title: 'My Account | AyurPOS' };
+export const metadata = { title: 'My Account | RuhunuWedagedara' };
 
 export default async function AccountSettingsPage() {
   const session = await auth();

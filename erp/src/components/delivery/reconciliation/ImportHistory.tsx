@@ -3,6 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRelativeDate } from '@/lib/format';
 import type { UnmatchedStatementRow } from '@/lib/services/reconciliation-import.core';
+import { importStatusLabel } from './reconciliationLabels';
 
 export interface StatementImportHistoryItem {
   id: string;
@@ -16,6 +17,32 @@ export interface StatementImportHistoryItem {
   parseError?: string | null;
   uploadedAt: string;
   completedAt?: string | null;
+}
+
+const STORE_TIME_ZONE = 'Asia/Colombo';
+
+/**
+ * ARGUS #1266: import history printed only a relative label ("2 days ago") with
+ * no clock time, so an operator could not tell when a statement was uploaded.
+ * Show the absolute day-first, 24-hour Colombo timestamp; the relative label is
+ * kept as a secondary hint.
+ */
+function formatImportTimestamp(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const day = date.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: STORE_TIME_ZONE,
+  });
+  const time = date.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: STORE_TIME_ZONE,
+  });
+  return `${day}, ${time}`;
 }
 
 function statusTone(status: string): string {
@@ -112,9 +139,14 @@ export function ImportHistory({ imports }: { imports: StatementImportHistoryItem
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-espresso">{item.filename}</p>
                     <p className="text-xs text-espresso/50">
-                      {formatRelativeDate(item.uploadedAt) ?? item.uploadedAt}
+                      {formatImportTimestamp(item.uploadedAt)}
+                      {formatRelativeDate(item.uploadedAt) ? (
+                        <span className="text-espresso/35">
+                          {' '}({formatRelativeDate(item.uploadedAt)})
+                        </span>
+                      ) : null}
                       {' · '}
-                      {item.rowCount} rows, {item.matchedCount} matched,{' '}
+                      {item.rowCount} row{item.rowCount === 1 ? '' : 's'}, {item.matchedCount} matched,{' '}
                       {item.discrepancyCount} discrepanc
                       {item.discrepancyCount === 1 ? 'y' : 'ies'}, {item.unmatchedCount} unmatched
                     </p>
@@ -122,7 +154,7 @@ export function ImportHistory({ imports }: { imports: StatementImportHistoryItem
                   <span
                     className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${statusTone(item.status)}`}
                   >
-                    {item.status}
+                    {importStatusLabel(item.status)}
                   </span>
                 </div>
 

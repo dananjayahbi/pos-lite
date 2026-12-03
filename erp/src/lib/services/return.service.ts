@@ -519,8 +519,8 @@ export async function getReturnById(tenantId: string, returnId: string) {
  * units, recovers the refund from the customer's store-credit balance or the
  * payment account it was paid from, and marks the return CANCELLED. The
  * original rows are never deleted; reports and the original sale's returnable
- * quantity exclude CANCELLED returns. Commission clawback is not automatically
- * restored - the operator must review it (documented).
+ * quantity exclude CANCELLED returns. The commission clawback is reversed in
+ * the same transaction, so the seller's ledger follows the cancelled refund.
  */
 export async function cancelReturn(
   tenantId: string,
@@ -584,46 +584,65 @@ export async function cancelReturn(
       });
     }
 
-    // 2. Recover store credit from the customer's balance.
+    // 2. Recover store credit from the customer's balance. The credit-note
+    //    ledger row written by `issueCredit` is reversed too (negative note),
+    //    so the POS/credit-report trail no longer shows an outstanding credit
+    //    for a return that was cancelled (ARGUS #1132).
     if (existing.refundMethod === ReturnRefundMethod.STORE_CREDIT) {
       await tx.customer.update({
         where: { id: customerId as string },
         data: { creditBalance: { decrement: refundAmount.toNumber() } },
       });
+      await tx.storeCredit.create({
+        data: {
+          tenantId,
+          customerId: customerId as string,
+          amount: refundAmount.negated().toFixed(2),
+          note: `Reversal of cancelled return ${returnId.slice(0, 8).toUpperCase()}`,
+        },
+      });
     }
 
-    // 3. Reverse the ledger leg the refund posted (cash/card) so account
-    //    balances and cash flow no longer include the cancelled refund.
-    if (
-      existing.refundMethod === ReturnRefundMethod.CASH ||
-      existing.refundMethod === ReturnRefundMethod.CARD_REVERSAL
-    ) {
-      const entries = await tx.paymentAccountEntry.findMany({
-        where: { tenantId, source: 'SALE_REFUND', sourceId: returnId },
-        select: { accountId: true, debit: true, credit: true },
-      });
-      if (entries.length > 0) {
-        await postLedgerEntries(
-          tx,
-          tenantId,
-          actorId,
-          entries.map((entry) => ({
-            accountId: entry.accountId,
-            source: PaymentEntrySource.SALE_REFUND,
-            sourceId: `return-cancel:${returnId}`,
-            description: `Reversal of cancelled return ${returnId.slice(0, 8).toUpperCase()}`,
-            debit: new Decimal(entry.credit.toString()),
-            credit: new Decimal(entry.debit.toString()),
-            entryDate: new Date(),
-          })),
-        );
-      }
+    // 3. Reverse the ledger leg the refund posted so account balances and
+    //    cash flow no longer include the cancelled refund. The refund leg is
+    //    looked up by document id rather than by refund method, so a legacy
+    //    or re-classified refund is still reversed (ARGUS #1132).
+    const entries = await tx.paymentAccountEntry.findMany({
+      where: { tenantId, source: 'SALE_REFUND', sourceId: returnId },
+      select: { accountId: true, debit: true, credit: true },
+    });
+    if (entries.length > 0) {
+      await postLedgerEntries(
+        tx,
+        tenantId,
+        actorId,
+        entries.map((entry) => ({
+          accountId: entry.accountId,
+          source: PaymentEntrySource.SALE_REFUND,
+          sourceId: `return-cancel:${returnId}`,
+          description: `Reversal of cancelled return ${returnId.slice(0, 8).toUpperCase()}`,
+          debit: new Decimal(entry.credit.toString()),
+          credit: new Decimal(entry.debit.toString()),
+          entryDate: new Date(),
+        })),
+      );
     }
 
     const updated = await tx.return.update({
       where: { id: returnId },
       data: { status: ReturnStatus.CANCELLED },
       include: { lines: true, originalSale: true },
+    });
+
+    // 4. Restore the commission the refund clawed back. The reconciliation
+    //    only sums COMPLETED returns, so once this row is CANCELLED it writes
+    //    the offsetting positive adjustment instead of leaving the seller
+    //    short (ARGUS #1132). Runs in the same transaction as the reversal.
+    await reconcileCommissionForSale({
+      tenantId,
+      saleId: existing.originalSaleId,
+      actorId,
+      tx,
     });
 
     void createAuditLog({

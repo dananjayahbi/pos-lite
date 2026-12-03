@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Plus, Settings2 } from 'lucide-react';
+import { Plus, Settings2, AlertTriangle, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -87,7 +87,7 @@ export function RawMaterialListClient({ permissions }: RawMaterialListClientProp
     [search, category, stockStatus, page],
   );
 
-  const { data, isLoading } = useRawMaterials(filters);
+  const { data, isLoading, isError, error, isFetching, refetch } = useRawMaterials(filters);
   const materials = data?.data ?? [];
   const total = data?.meta?.total ?? 0;
   const totalPages = data?.meta?.totalPages ?? 1;
@@ -124,7 +124,7 @@ export function RawMaterialListClient({ permissions }: RawMaterialListClientProp
 
   return (
     <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-bold text-espresso">Raw Materials</h1>
           <p className="mt-1 font-body text-sm text-mist-ink">
@@ -192,23 +192,53 @@ export function RawMaterialListClient({ permissions }: RawMaterialListClientProp
       </div>
 
       <div className="rounded-lg border bg-white shadow-sm">
-        <RawMaterialTable
-          materials={materials}
-          isLoading={isLoading}
-          canEdit={canEdit}
-          canDelete={canDelete}
-          canAdjust={canAdjust}
-          onEdit={(m) => {
-            setEditing(m);
-            setFormOpen(true);
-          }}
-          onDelete={(m) => setDeleteTarget(m)}
-          onAdjust={(m) => setAdjustTarget(m)}
-          onHistory={(m) => setHistoryTarget(m)}
-        />
+        {isError ? (
+          // ARGUS #1179: a failed load must not render the "no materials yet"
+          // empty state; give the operator the failure and a retry.
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-3 px-4 py-16 text-center"
+          >
+            <AlertTriangle className="h-10 w-10 text-red-500" />
+            <p className="font-body text-lg font-medium text-red-800">
+              Raw materials could not be loaded
+            </p>
+            <p className="max-w-md font-body text-sm text-red-600">
+              {error instanceof Error && error.message
+                ? error.message
+                : 'The raw materials request failed.'}{' '}
+              This is a load failure, not an empty module.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-red-200 text-red-700 hover:bg-red-50"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+              {isFetching ? 'Retrying…' : 'Retry'}
+            </Button>
+          </div>
+        ) : (
+          <RawMaterialTable
+            materials={materials}
+            isLoading={isLoading}
+            canEdit={canEdit}
+            canDelete={canDelete}
+            canAdjust={canAdjust}
+            onEdit={(m) => {
+              setEditing(m);
+              setFormOpen(true);
+            }}
+            onDelete={(m) => setDeleteTarget(m)}
+            onAdjust={(m) => setAdjustTarget(m)}
+            onHistory={(m) => setHistoryTarget(m)}
+          />
+        )}
 
-        {total > 0 && (
-          <div className="flex items-center justify-between border-t px-4 py-3 text-sm text-mist-ink">
+        {!isError && total > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-sm text-mist-ink">
             <span>
               Showing {showFrom}–{showTo} of {total}
             </span>

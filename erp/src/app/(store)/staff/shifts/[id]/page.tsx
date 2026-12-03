@@ -221,28 +221,28 @@ export default function ShiftDetailPage({ params }: { params: Promise<{ id: stri
               <CardTitle className="font-display text-espresso">Cash reconciliation</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sand-ink">Opening float</span>
                 <span className="font-mono text-espresso">{formatRupee(report.cashReconciliation.openingFloat)}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sand-ink">Cash sales</span>
                 <span className="font-mono text-espresso">{formatRupee(report.cashReconciliation.cashSalesAmount)}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sand-ink">Cash refunds</span>
                 <span className="font-mono text-espresso">{formatRupee(report.cashReconciliation.cashRefundAmount)}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sand-ink">Deposits</span>
                 <span className="font-mono text-espresso">{formatRupee(report.cashReconciliation.cashDeposited)}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sand-ink">Petty cash out</span>
                 <span className="font-mono text-espresso">{formatRupee(report.cashReconciliation.pettyCashOut)}</span>
               </div>
               <div className="border-t border-mist pt-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sand-ink">Actual cash counted</span>
                   <span className="font-mono text-espresso">
                     {report.cashReconciliation.actualCashCounted === null
@@ -250,13 +250,13 @@ export default function ShiftDetailPage({ params }: { params: Promise<{ id: stri
                       : formatRupee(report.cashReconciliation.actualCashCounted)}
                   </span>
                 </div>
-                <div className="mt-2 flex items-center justify-between">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-espresso">Expected cash</span>
                   <span className="font-mono text-espresso">
                     {formatRupee(report.cashReconciliation.expectedCashInDrawer)}
                   </span>
                 </div>
-                <div className="mt-2 flex items-center justify-between">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium text-espresso">Cash difference</span>
                   <span className="font-mono text-espresso">
                     {report.cashReconciliation.cashDifference === null
@@ -280,7 +280,7 @@ export default function ShiftDetailPage({ params }: { params: Promise<{ id: stri
                   <div key={`${item.productName}-${item.variantDescription}`} className="rounded-lg border border-mist p-3">
                     <p className="font-medium text-espresso">{item.productName}</p>
                     <p className="text-xs text-sand-ink">{item.variantDescription}</p>
-                    <div className="mt-2 flex items-center justify-between text-sm">
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
                       <span className="text-sand-ink">Qty {item.totalQtySold}</span>
                       <span className="font-mono text-espresso">{formatRupee(item.totalRevenue)}</span>
                     </div>

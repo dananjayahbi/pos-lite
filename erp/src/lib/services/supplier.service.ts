@@ -9,6 +9,7 @@ import { supplierAuditSnapshot } from '@/lib/services/supplierAudit.core';
 import {
   summarizeSupplierPurchaseOrders,
 } from '@/lib/services/supplierPurchaseMetrics.core';
+import { computePurchaseOrderPayable } from '@/lib/services/purchaseOrderPayable.core';
 
 /** Actor passed from the route so the supplier trail records who acted. */
 export interface SupplierActor {
@@ -252,6 +253,27 @@ export async function getSupplierById(tenantId: string, supplierId: string) {
 
 // ── List ─────────────────────────────────────────────────────────────────────
 
+/**
+ * ARGUS #1177: phone search only looked at `phone` and only in its stored
+ * form, so a WhatsApp number copied from the row (or the same mobile in the
+ * other local/E.164 form) found nothing. Return the digit forms a stored
+ * number may use so `0712…`, `9471…` and `+94 71 …` all match.
+ */
+function phoneSearchVariants(search: string): string[] {
+  const digits = search.replace(/\D/g, '');
+  if (digits.length < 3) return [];
+  const variants = new Set<string>([digits]);
+  if (digits.startsWith('0') && digits.length === 10) {
+    const national = digits.slice(1);
+    variants.add(`94${national}`);
+    variants.add(`+94${national}`);
+  } else if (digits.startsWith('94') && digits.length === 11) {
+    variants.add(`0${digits.slice(2)}`);
+    variants.add(`+${digits}`);
+  }
+  return [...variants];
+}
+
 interface GetSuppliersOptions {
   search?: string | undefined;
   page?: number | undefined;
@@ -271,6 +293,7 @@ export async function getSuppliers(tenantId: string, options: GetSuppliersOption
   }
 
   if (options.search) {
+    const phoneVariants = phoneSearchVariants(options.search);
     where.OR = [
       { name: { contains: options.search, mode: 'insensitive' } },
       { contactName: { contains: options.search, mode: 'insensitive' } },
@@ -278,6 +301,13 @@ export async function getSuppliers(tenantId: string, options: GetSuppliersOption
       // field post-M06-01) — searchable like Customer's phone, same contains/
       // insensitive convention (prefix and substring both match).
       { phone: { contains: options.search, mode: 'insensitive' } },
+      // ARGUS #1177: the WhatsApp column is displayed on the row, so it must
+      // be searchable, and the local / +94 spellings must match each other.
+      { whatsappNumber: { contains: options.search, mode: 'insensitive' } },
+      ...phoneVariants.flatMap((phone) => [
+        { phone: { contains: phone, mode: 'insensitive' } },
+        { whatsappNumber: { contains: phone, mode: 'insensitive' } },
+      ]),
     ];
   }
 
@@ -292,6 +322,15 @@ export async function getSuppliers(tenantId: string, options: GetSuppliersOption
           select: {
             status: true,
             totalAmount: true,
+            discountAmount: true,
+            lines: {
+              select: {
+                orderedQty: true,
+                receivedQty: true,
+                expectedCostPrice: true,
+                actualCostPrice: true,
+              },
+            },
             payments: { select: { amount: true } },
           },
         },
@@ -310,6 +349,14 @@ export async function getSuppliers(tenantId: string, options: GetSuppliersOption
         purchaseOrders.map((po) => ({
           status: po.status,
           totalAmount: po.totalAmount.toNumber(),
+          // ARGUS #1176: the supplier "Due" must match the PO payable, which
+          // uses received quantities at actual cost rather than the expected
+          // order total.
+          payableAmount: computePurchaseOrderPayable(
+            po.lines,
+            po.discountAmount,
+            po.totalAmount,
+          ).payable,
           paidAmount: po.payments.reduce(
             (sum, payment) => sum + payment.amount.toNumber(),
             0,

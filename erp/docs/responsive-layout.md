@@ -53,3 +53,29 @@ top of the app sidebar from `md` upwards.
 
 `tests/34_reports_analytics.spec.ts` also covers the report directory and the
 report sidebar at the default 1280 px viewport.
+
+## Mobile pass (Feature update #15)
+
+A full sweep at 360-430 px reinforced the rules above with shared primitives so
+individual pages do not have to rediscover them:
+
+- **Dialogs** cap their height at `calc(100dvh - 2rem)` and scroll internally, so
+  a tall form is reachable on a phone instead of running off the viewport.
+- **Sheets** cap at `100dvh` and scroll internally; a right-hand sheet stays
+  `w-3/4` (or its explicit `w-*` class) and the store navigation sheet is `w-72`.
+- **Barcode label dialog** no longer forces `min-w-[700px]`: it is full width
+  below `sm` and only expands to the A4 preview at `sm` and up.
+- **Dense grids** that used a bare `grid-cols-2..6` now start at one column and
+  add the columns at `sm`, so stat cards, form rows and KPI tiles stack instead
+  of squeezing to unusable widths. Intentional two-up toggles (split-payment
+  method switch, import preview key/value list) keep two columns.
+- **Toolbars and header rows** that used `flex items-center justify-between`
+  also wrap (`flex-wrap gap-2`), so a title and its action buttons do not push
+  each other off-screen on a phone.
+- Tables keep their `overflow-x-auto` wrapper; the card/table switch in rule 2
+  still applies to the densest reports.
+
+The store shell was already mobile-first: the sidebar becomes a `Sheet` drawer
+below `md`, a compact header replaces the desktop bar, and the POS workspace
+stacks the ticket above the summary rail below `md`.
+

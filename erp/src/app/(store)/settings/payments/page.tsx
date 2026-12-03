@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { readLankaQrSettingsFromTenantSettings } from '@/lib/payments/lanka-qr-config';
 import PaymentSettingsForm from '@/components/settings/PaymentSettingsForm';
 
-export const metadata = { title: 'Payment Settings | AyurPOS' };
+export const metadata = { title: 'Payment Settings | RuhunuWedagedara' };
 
 export default async function PaymentSettingsPage() {
   const session = await auth();

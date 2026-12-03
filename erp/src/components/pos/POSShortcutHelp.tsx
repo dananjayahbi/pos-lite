@@ -65,7 +65,7 @@ export function POSShortcutHelp() {
             {POS_SHORTCUT_HELP.map((entry) => (
               <li
                 key={entry.label}
-                className="flex items-center justify-between gap-4 border-b border-mist/30 pb-2 last:border-b-0 last:pb-0"
+                className="flex flex-wrap items-center justify-between gap-2 gap-4 border-b border-mist/30 pb-2 last:border-b-0 last:pb-0"
               >
                 <span className="font-body text-sm text-espresso">{entry.label}</span>
                 <span className="flex shrink-0 items-center gap-1">

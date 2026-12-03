@@ -89,7 +89,7 @@ export default function SubscriptionOverviewCard({
   return (
     <Card className="border-t-[3px] border-t-espresso bg-pearl">
       <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-lg text-espresso">{planName}</CardTitle>
           <Badge variant="outline" className={badge.className}>
             {badge.label}

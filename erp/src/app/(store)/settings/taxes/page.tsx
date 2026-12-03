@@ -13,7 +13,7 @@ import {
 } from '@/lib/settings/taxIdentity.core';
 import { readTaxSchedule, todayIso } from '@/lib/settings/taxSettingsChange.core';
 
-export const metadata = { title: 'Tax Settings | AyurPOS' };
+export const metadata = { title: 'Tax Settings | RuhunuWedagedara' };
 
 export default async function TaxSettingsPage() {
   const session = await auth();

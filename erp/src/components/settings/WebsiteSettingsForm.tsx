@@ -572,7 +572,7 @@ export default function WebsiteSettingsForm({ tenantSlug = '' }: { tenantSlug?: 
             </div>
 
             {/* Save bar */}
-            <div className="sticky bottom-0 bg-white border-t border-mist px-6 py-4 flex items-center justify-between">
+            <div className="sticky bottom-0 bg-white border-t border-mist px-6 py-4 flex flex-wrap items-center justify-between gap-2">
               <Button
                 variant="ghost"
                 size="sm"

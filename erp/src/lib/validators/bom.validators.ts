@@ -36,13 +36,22 @@ const BomIngredientsSchema = z
 
 export const CreateBomSchema = z.object({
   variantId: z.string().min(1, 'Finished product variant is required'),
-  name: z.string().trim().min(1, 'Name is required').max(160),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Name is required')
+    .max(160, 'Name must be 160 characters or fewer'),
   notes: z.string().trim().max(500).optional(),
   ingredients: BomIngredientsSchema,
 });
 
 export const UpdateBomSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required').max(160).optional(),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Name is required')
+    .max(160, 'Name must be 160 characters or fewer')
+    .optional(),
   notes: z.string().trim().max(500).optional(),
   isActive: z.boolean().optional(),
   ingredients: BomIngredientsSchema.optional(),

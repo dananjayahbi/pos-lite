@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { ApiError } from '@/lib/api/errors';
-import { AUDIT_ACTIONS, createAuditLog } from '@/lib/services/audit.service';
+import { AUDIT_ACTIONS, createAuditLog, createAuditLogInTransaction } from '@/lib/services/audit.service';
 import { lockForUpdate } from '@/lib/api/race-guard';
 import { assertSufficientFunds, postLedgerEntries } from '@/lib/services/paymentAccount.service';
 import { adjustFundBalanceTx, assertFundCanSpend, checkFundLowBalance } from '@/lib/services/petty-cash.service';
@@ -242,7 +242,7 @@ export async function reconcileCommissionForSale(input: ReconcileCommissionForSa
     },
   });
 
-  void createAuditLog({
+  const auditInput = {
     tenantId: input.tenantId,
     actorId: input.actorId ?? null,
     actorRole: input.actorId ? 'UNKNOWN' : 'SYSTEM',
@@ -262,7 +262,17 @@ export async function reconcileCommissionForSale(input: ReconcileCommissionForSa
       adjustmentEarned: plan.adjustmentEarned.toFixed(2),
       outstanding: true,
     },
-  }).catch(() => {});
+  } satisfies Parameters<typeof createAuditLog>[0];
+
+  if (input.tx) {
+    // ARGUS #1124: the clawback audit row must commit or roll back with the
+    // negative CommissionRecord it describes. Writing it on the global client
+    // from inside the void transaction left a phantom "clawed back" entry when
+    // the transaction later failed.
+    await createAuditLogInTransaction(input.tx, auditInput);
+  } else {
+    void createAuditLog(auditInput).catch(() => {});
+  }
 
   return adjustment;
 }
@@ -706,9 +716,12 @@ export async function getCommissionSummaryForTenant(
   periodStart: Date,
   periodEnd: Date,
 ) {
+  // ARGUS #1234: deactivated staff keep their unpaid commission liability in
+  // the report until it is settled. Previously the `isActive: true` filter made
+  // the liability vanish the moment a cashier was deactivated.
   const users = await prisma.user.findMany({
-    where: { tenantId, isActive: true },
-    select: { id: true, email: true, fullName: true, role: true },
+    where: { tenantId },
+    select: { id: true, email: true, fullName: true, role: true, isActive: true },
   });
 
   const summaries = await Promise.all(
@@ -743,6 +756,7 @@ export async function getCommissionSummaryForTenant(
         email: user.email,
         fullName: user.fullName?.trim() || null,
         role: user.role,
+        isActive: user.isActive,
         totalEarned: balance.totalEarned,
         totalPaid: balance.totalPaid,
         unpaid: balance.unpaid,
@@ -750,7 +764,11 @@ export async function getCommissionSummaryForTenant(
     }),
   );
 
-  return summaries.filter(
-    (s) => s.totalEarned !== '0.00' || s.totalPaid !== '0.00',
+  // Active staff appear whenever they earned or were paid in the period;
+  // deactivated staff only while an outstanding balance remains.
+  return summaries.filter((s) =>
+    s.isActive
+      ? s.totalEarned !== '0.00' || s.totalPaid !== '0.00'
+      : Number(s.unpaid) !== 0,
   );
 }

@@ -8,7 +8,7 @@ import { Prisma } from '@/generated/prisma/client';
 import { LOW_STOCK_PRODUCT_SCOPE_SQL, LOW_STOCK_SQL_PREDICATE } from '@/lib/inventory/lowStockPredicate';
 import { lowStockCardSubtitle } from '@/lib/dashboard/lowStockNote.core';
 import { formatRupee } from '@/lib/format';
-import { saleAccountingDateWhere } from '@/lib/reports/accounting';
+import { netRefundAmount, saleAccountingDateWhere } from '@/lib/reports/accounting';
 import { getDefaultRouteForRole } from '@/lib/utils/default-route';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -21,12 +21,13 @@ import {
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { PERMISSIONS } from '@/lib/constants/permissions';
+import { hasPermission } from '@/lib/utils/permissions';
 import { ShoppingBag, TrendingUp, AlertTriangle, Users } from 'lucide-react';
 import { StockSummaryWidgets } from '@/components/dashboard/StockSummaryWidgets';
 import { RecentStockMovementsCard } from '@/components/dashboard/RecentStockMovementsCard';
 import { QuickNav } from '@/components/dashboard/QuickNav';
 import { AnalyticsSection } from '@/components/dashboard/AnalyticsSection';
-import { endOfLocalDay, startOfLocalDay } from '@/components/dashboard/charts/analytics';
+import { endOfZonedDay, startOfZonedDay, STORE_TIME_ZONE } from '@/lib/dashboard/dayRange';
 import { formatRecentSaleTimestamp } from '@/components/dashboard/recentSaleTime';
 import { formatVariantLabel } from '@/lib/products/variant-label';
 import {
@@ -90,11 +91,59 @@ function TableSkeleton() {
   );
 }
 
-async function TodayStats({ tenantId }: { tenantId: string }) {
-  const todayStart = startOfLocalDay(new Date());
-  const todayEnd = endOfLocalDay(todayStart);
+async function TodayStats({
+  tenantId,
+  showSales,
+  showStock,
+}: {
+  tenantId: string;
+  showSales: boolean;
+  showStock: boolean;
+}) {
+  // ARGUS #1114: "today" is the store's Colombo calendar day, independent of
+  // whatever timezone the dashboard server process runs in.
+  const todayStart = startOfZonedDay(new Date(), STORE_TIME_ZONE);
+  const todayEnd = endOfZonedDay(new Date(), STORE_TIME_ZONE);
 
-  const [todaySales, totalCustomers, lowStockResult] = await Promise.all([
+  // ARGUS #1108: each panel is also a server-side data boundary. A stock-only
+  // role must not receive management sales/customer totals at all, so the
+  // queries themselves are skipped, not just the cards.
+  const salesCards = showSales ? await buildSalesCards(tenantId, todayStart, todayEnd) : null;
+
+  let stockCard: React.ReactNode = null;
+  if (showStock) {
+    const lowStockResult = await prisma.$queryRaw<[{ count: bigint }]>`
+        SELECT COUNT(*) as count
+        FROM "product_variants" pv
+        JOIN "products" p ON pv."productId" = p."id"
+        WHERE pv."tenantId" = ${tenantId}
+          AND pv."deletedAt" IS NULL
+          AND ${Prisma.raw(LOW_STOCK_PRODUCT_SCOPE_SQL)}
+          AND ${Prisma.raw(LOW_STOCK_SQL_PREDICATE)}
+      `;
+    const lowStockCount = Number(lowStockResult[0]?.count ?? 0);
+    stockCard = (
+      <StatCard
+        label="Low Stock Alerts"
+        value={lowStockCount}
+        icon={<AlertTriangle className="h-6 w-6" />}
+        sub={lowStockCardSubtitle(lowStockCount)}
+      />
+    );
+  }
+
+  if (!salesCards && !stockCard) return null;
+
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {salesCards}
+      {stockCard}
+    </div>
+  );
+}
+
+async function buildSalesCards(tenantId: string, todayStart: Date, todayEnd: Date) {
+  const [todaySales, todayReturns, totalCustomers] = await Promise.all([
     prisma.sale.findMany({
       where: {
         tenantId,
@@ -103,32 +152,50 @@ async function TodayStats({ tenantId }: { tenantId: string }) {
         // backdated sale counted on its own day and not on completion time.
         ...saleAccountingDateWhere(todayStart, todayEnd),
       },
-      select: { totalAmount: true },
+      select: { totalAmount: true, taxAmount: true },
+    }),
+    // ARGUS #1104: refunds issued today reduce today's net revenue.
+    prisma.return.findMany({
+      where: {
+        tenantId,
+        status: 'COMPLETED',
+        createdAt: { gte: todayStart, lte: todayEnd },
+      },
+      select: {
+        refundAmount: true,
+        taxAmount: true,
+        originalSale: { select: { subtotal: true, discountAmount: true } },
+      },
     }),
     prisma.customer.count({
       where: { tenantId, isActive: true, deletedAt: null },
     }),
-    prisma.$queryRaw<[{ count: bigint }]>`
-        SELECT COUNT(*) as count
-        FROM "product_variants" pv
-        JOIN "products" p ON pv."productId" = p."id"
-        WHERE pv."tenantId" = ${tenantId}
-          AND pv."deletedAt" IS NULL
-          AND ${Prisma.raw(LOW_STOCK_PRODUCT_SCOPE_SQL)}
-          AND ${Prisma.raw(LOW_STOCK_SQL_PREDICATE)}
-      `,
   ]);
 
-  const todayRevenue = todaySales.reduce((sum, s) => sum + Number(s.totalAmount), 0);
-  const lowStockCount = Number(lowStockResult[0]?.count ?? 0);
+  const grossRevenue = todaySales.reduce((sum, s) => sum + Number(s.totalAmount), 0);
+  // ARGUS #1105: one stated basis, matching the P&L / Top Products — revenue
+  // excl. tax. The tax portion is shown separately instead of being silently
+  // folded into "revenue".
+  const taxCollected = todaySales.reduce((sum, s) => sum + Number(s.taxAmount), 0);
+  const todayRefunds = todayReturns.reduce(
+    (sum, row) =>
+      sum +
+      netRefundAmount(
+        Number(row.refundAmount) - Number(row.taxAmount),
+        row.originalSale.subtotal,
+        row.originalSale.discountAmount,
+      ).toNumber(),
+    0,
+  );
+  const netRevenue = grossRevenue - taxCollected - todayRefunds;
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <>
       <StatCard
-        label="Today's Revenue"
-        value={formatRupee(todayRevenue)}
+        label="Today's Revenue (excl. tax)"
+        value={formatRupee(netRevenue)}
         icon={<TrendingUp className="h-6 w-6" />}
-        sub={`${todaySales.length} transaction${todaySales.length !== 1 ? 's' : ''}`}
+        sub={`${todaySales.length} transaction${todaySales.length !== 1 ? 's' : ''} · ${formatRupee(taxCollected)} tax · ${formatRupee(todayRefunds)} refunded`}
       />
       <StatCard
         label="Today's Sales"
@@ -142,13 +209,7 @@ async function TodayStats({ tenantId }: { tenantId: string }) {
         icon={<Users className="h-6 w-6" />}
         sub="All time"
       />
-      <StatCard
-        label="Low Stock Alerts"
-        value={lowStockCount}
-        icon={<AlertTriangle className="h-6 w-6" />}
-        sub={lowStockCardSubtitle(lowStockCount)}
-      />
-    </div>
+    </>
   );
 }
 
@@ -317,6 +378,14 @@ export default async function StoreDashboardPage() {
     select: { name: true },
   });
 
+  // ARGUS #1108: STOCK_CLERK's default route is the dashboard, but it has no
+  // sales/report permission. Management sales panels are gated here (server
+  // side) and their queries are skipped entirely for roles without access.
+  const canViewSales =
+    hasPermission(session.user, PERMISSIONS.REPORT.viewSalesReport) ||
+    hasPermission(session.user, PERMISSIONS.SALE.viewSaleHistory);
+  const canViewStock = hasPermission(session.user, PERMISSIONS.STOCK.viewStock);
+
   return (
     <div className="space-y-8 p-6">
       {/* Header */}
@@ -326,11 +395,13 @@ export default async function StoreDashboardPage() {
       </div>
 
       {/* KPI Cards */}
-      <Suspense fallback={<StatsSkeleton />}>
-        <TodayStats tenantId={tenantId} />
-      </Suspense>
+      {(canViewSales || canViewStock) && (
+        <Suspense fallback={<StatsSkeleton />}>
+          <TodayStats tenantId={tenantId} showSales={canViewSales} showStock={canViewStock} />
+        </Suspense>
+      )}
 
-      {permissions.includes(PERMISSIONS.STOCK.viewStock) && (
+      {canViewStock && (
         <div className="space-y-4">
           <div>
             <h2 className="text-espresso text-lg font-semibold">Inventory Snapshot</h2>
@@ -346,65 +417,71 @@ export default async function StoreDashboardPage() {
       {/* Quick Navigation */}
       <QuickNav permissions={permissions} userRole={session.user.role} />
 
-      {/* Analytics Charts */}
-      <div className="space-y-4">
-        <div>
-          <h2 className="text-espresso text-lg font-semibold">Business Analytics</h2>
-          <p className="text-sand-ink mt-1 text-sm">Key metrics and trends from the last 7 days.</p>
-        </div>
+      {/* Analytics Charts — sales data requires sale/report access. */}
+      {canViewSales && (
+        <div className="space-y-4">
+          <div>
+            <h2 className="text-espresso text-lg font-semibold">Business Analytics</h2>
+            <p className="text-sand-ink mt-1 text-sm">Key metrics and trends from the last 7 days.</p>
+          </div>
 
-        <Suspense
-          fallback={
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <div className="border-mist bg-pearl h-80 animate-pulse rounded-xl border lg:col-span-2" />
-              <div className="border-mist bg-pearl h-72 animate-pulse rounded-xl border" />
-              <div className="border-mist bg-pearl h-72 animate-pulse rounded-xl border" />
-            </div>
-          }
-        >
-          <AnalyticsSection tenantId={tenantId} />
-        </Suspense>
-      </div>
+          <Suspense
+            fallback={
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <div className="border-mist bg-pearl h-80 animate-pulse rounded-xl border lg:col-span-2" />
+                <div className="border-mist bg-pearl h-72 animate-pulse rounded-xl border" />
+                <div className="border-mist bg-pearl h-72 animate-pulse rounded-xl border" />
+              </div>
+            }
+          >
+            <AnalyticsSection tenantId={tenantId} />
+          </Suspense>
+        </div>
+      )}
 
       {/* Bottom panels */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Recent Sales */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-espresso text-base font-semibold">Recent Sales</CardTitle>
-            <Link href="/sales" className="text-terracotta text-xs hover:underline">
-              View all →
-            </Link>
-          </CardHeader>
-          <CardContent className="px-0">
-            <Suspense fallback={<TableSkeleton />}>
-              <RecentSales tenantId={tenantId} />
-            </Suspense>
-          </CardContent>
-        </Card>
+        {canViewSales && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-espresso text-base font-semibold">Recent Sales</CardTitle>
+              <Link href="/sales" className="text-terracotta text-xs hover:underline">
+                View all →
+              </Link>
+            </CardHeader>
+            <CardContent className="px-0">
+              <Suspense fallback={<TableSkeleton />}>
+                <RecentSales tenantId={tenantId} />
+              </Suspense>
+            </CardContent>
+          </Card>
+        )}
 
-        {/* Low Stock Alerts */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-espresso text-base font-semibold">
-              Low Stock Alerts
-            </CardTitle>
-            <Link
-              href="/stock-control/low-stock"
-              className="text-terracotta text-xs hover:underline"
-            >
-              View all →
-            </Link>
-          </CardHeader>
-          <CardContent className="px-0">
-            <Suspense fallback={<TableSkeleton />}>
-              <LowStockItems tenantId={tenantId} />
-            </Suspense>
-          </CardContent>
-        </Card>
+        {/* Low Stock Alerts — stock data only. */}
+        {canViewStock && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <CardTitle className="text-espresso text-base font-semibold">
+                Low Stock Alerts
+              </CardTitle>
+              <Link
+                href="/stock-control/low-stock"
+                className="text-terracotta text-xs hover:underline"
+              >
+                View all →
+              </Link>
+            </CardHeader>
+            <CardContent className="px-0">
+              <Suspense fallback={<TableSkeleton />}>
+                <LowStockItems tenantId={tenantId} />
+              </Suspense>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
-      {permissions.includes(PERMISSIONS.STOCK.viewStock) && <RecentStockMovementsCard />}
+      {canViewStock && <RecentStockMovementsCard />}
     </div>
   );
 }

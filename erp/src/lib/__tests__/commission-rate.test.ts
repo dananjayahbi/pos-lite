@@ -30,9 +30,13 @@ describe('commissionRate validation (M03-05 / ARGUS #342)', () => {
   });
 
   it('rejects malformed shapes', () => {
-    for (const bad of ['-5', 'abc', '1e30', '5.', '.5', '']) {
+    for (const bad of ['-5', 'abc', '1e30', '5.', '.5']) {
       expect(parseRate(bad), `${bad} must be rejected`).toBe(false);
     }
+  });
+
+  it('treats a blank rate as "no commission" (ARGUS #1222)', () => {
+    expect(parseRate('')).toBe(true);
   });
 
   it('the rejection message names the 0-100 bound', () => {

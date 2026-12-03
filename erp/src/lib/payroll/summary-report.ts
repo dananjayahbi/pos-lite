@@ -162,7 +162,7 @@ export function generateSummaryReportXlsx(
     ]),
     [],
     detailTotalRow,
-    ['Net = Gross - No-pay + advances - Employee EPF'],
+    ['Net = Gross - (No-pay + advances) - Employee EPF'],
   ];
   const detailSheet = XLSX.utils.aoa_to_sheet(detailAoa);
   detailSheet['!cols'] = new Array(10).fill({ wch: 16 });

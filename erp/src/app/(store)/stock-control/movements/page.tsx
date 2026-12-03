@@ -5,7 +5,7 @@ import { StockMovementHistory } from '@/components/stock-control/StockMovementHi
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 export const metadata = {
-  title: 'Movement History | AyurPOS',
+  title: 'Movement History | RuhunuWedagedara',
 };
 
 export default async function MovementHistoryPage() {

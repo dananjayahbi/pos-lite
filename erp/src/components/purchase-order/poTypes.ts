@@ -8,7 +8,7 @@
 export type PODiscountType = 'PERCENTAGE' | 'FIXED';
 
 /** Server-derived payment state; a part payment is not "Unpaid" (ARGUS #228). */
-export type PurchaseOrderPaymentState = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
+export type PurchaseOrderPaymentState = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
 
 /** One editable row in the create form, before it becomes an API line. */
 export interface POLineDraft {

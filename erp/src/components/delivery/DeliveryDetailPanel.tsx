@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRupee, formatShortDateTime } from '@/lib/format';
 import { collectableCodAmount } from '@/lib/delivery/cod';
 import { describePayment } from '@/lib/delivery/payment';
+import { deliverySourceLabel } from '@/components/orders/orderAmount';
 import {
   deliveryLinesTotal,
   toDeliveryLineRows,
@@ -34,7 +35,8 @@ function OrderInfoCard({ delivery }: { delivery: DeliveryDetail }) {
   const address: DeliveryAddress = delivery.address ?? ({} as DeliveryAddress);
   const rows = [
     { label: 'Order Ref', value: delivery.orderRef },
-    { label: 'Source', value: delivery.source ?? '-' },
+    // ARGUS #1187: reuse the Dispatch Orders wording instead of the raw enum.
+    { label: 'Source', value: deliverySourceLabel(delivery.source) },
     { label: 'COD (goods + shipping)', value: formatRupee(collectableCodAmount(delivery).toNumber()) },
     { label: 'Payment', value: describePayment(delivery.paymentMethod, delivery.paymentStatus) },
     { label: 'Goods Value', value: formatRupee(delivery.codAmount ?? 0) },
@@ -72,7 +74,7 @@ function OrderInfoCard({ delivery }: { delivery: DeliveryDetail }) {
         </div>
         <dl className="space-y-2">
           {rows.map((row) => (
-            <div key={row.label} className="flex items-center justify-between">
+            <div key={row.label} className="flex flex-wrap items-center justify-between gap-2">
               <dt className="text-sm text-espresso/50">{row.label}</dt>
               <dd className="text-sm font-medium text-espresso">{row.value}</dd>
             </div>
@@ -164,7 +166,7 @@ function ShipmentStatusCard({
         <CardTitle className="text-espresso">Shipment</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <p className="text-xs text-espresso/50">Shipment status</p>
             <div className="mt-1">
@@ -189,7 +191,7 @@ function ShipmentStatusCard({
           </p>
         )}
 
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs text-espresso/50">Waybill</p>
             <p className="text-sm font-medium text-espresso">{waybill ?? '-'}</p>

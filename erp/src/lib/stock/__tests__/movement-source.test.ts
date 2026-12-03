@@ -57,14 +57,14 @@ describe('stock movement source resolution', () => {
       kind: 'batch',
       label: 'Batch',
       id: batchId,
-      href: `/inventory/batches?variantId=${variantId}`,
+      href: `/inventory/batches?variantId=${variantId}&batchId=${batchId}`,
     });
   });
 
-  it('falls back to the unfiltered batch list without a variant id', () => {
+  it('falls back to the batch list with the batch highlighted without a variant id', () => {
     expect(resolveStockMovementSource({ batchId })).toMatchObject({
       kind: 'batch',
-      href: '/inventory/batches',
+      href: `/inventory/batches?batchId=${batchId}`,
     });
   });
 

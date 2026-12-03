@@ -301,7 +301,7 @@ function LedgerEntryCard({
         )}
       </div>
 
-      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
+      <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5">
         <LedgerField label="Expected COD" value={formatRupee(Number(entry.expectedCod))} />
         <LedgerField
           label="Net Payout"

@@ -38,6 +38,7 @@ import {
   formatEntryDate,
   formatEntryTime,
   parseMoney,
+  validateBookDateRange,
 } from './paymentAccountLabels';
 import { LEDGER_SOURCE_FILTERS } from './paymentAccountTypes';
 import type {
@@ -83,8 +84,13 @@ function BookBody({ account }: { account: PaymentAccount }) {
     page,
   };
 
+  // ARGUS #1259: do not send a reversed or malformed range to the API - it used
+  // to come back as a valid-looking empty or all-time book.
+  const rangeError = validateBookDateRange(dateFrom, dateTo);
+
   const { data, isLoading, isError, error } = useQuery<AccountBookResult>({
     queryKey: paymentAccountKeys.book(filters),
+    enabled: rangeError === null,
     queryFn: () =>
       getJson<AccountBookResult>(
         `/api/store/payment-accounts/${account.id}/book${buildQuery({
@@ -100,6 +106,7 @@ function BookBody({ account }: { account: PaymentAccount }) {
   const header = data?.account ?? account;
   const entries = data?.entries ?? [];
   const sums = data?.sums ?? { debit: 0, credit: 0 };
+  const balances = data?.balances;
 
   const resetPage = () => setPage(1);
 
@@ -121,7 +128,7 @@ function BookBody({ account }: { account: PaymentAccount }) {
           )}
         </DialogDescription>
         <p className="font-body text-sm text-sand-ink">
-          Balance:{' '}
+          Current balance (all time):{' '}
           <span className="font-mono text-base font-semibold text-espresso">
             {formatRupee(header.balance)}
           </span>
@@ -198,7 +205,11 @@ function BookBody({ account }: { account: PaymentAccount }) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        {isLoading ? (
+        {rangeError ? (
+          <p role="alert" className="font-body text-sm text-[#9B2226]">
+            {rangeError}
+          </p>
+        ) : isLoading ? (
           <div className="space-y-2">
             {Array.from({ length: 6 }).map((_, index) => (
               <Skeleton key={index} className="h-10 w-full" />
@@ -260,8 +271,24 @@ function BookBody({ account }: { account: PaymentAccount }) {
           </div>
         )}
 
-        {!isLoading && !isError && (
+        {!rangeError && !isLoading && !isError && (
           <div className="mt-3 rounded-lg border border-mist bg-linen/30 px-4 py-2">
+            {balances?.hasDateFilter && (
+              <div className="mb-2 flex flex-wrap items-center justify-end gap-6 border-b border-mist pb-2 font-body text-sm">
+                <span className="text-sand-ink">
+                  Opening balance:{' '}
+                  <span className="font-mono text-espresso">
+                    {formatRupee(balances.opening)}
+                  </span>
+                </span>
+                <span className="text-sand-ink">
+                  Closing balance:{' '}
+                  <span className="font-mono font-semibold text-espresso">
+                    {formatRupee(balances.closing)}
+                  </span>
+                </span>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-end gap-6 font-body text-sm">
               <span className="text-sand-ink">
                 Total debit:{' '}
@@ -281,7 +308,7 @@ function BookBody({ account }: { account: PaymentAccount }) {
           </div>
         )}
 
-        {!isLoading && !isError && data && (
+        {!rangeError && !isLoading && !isError && data && (
           <div className="mt-3">
             <LedgerPagination
               page={data.page}

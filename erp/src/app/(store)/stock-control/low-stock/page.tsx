@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { LowStockList } from '@/components/stock-control/LowStockList';
 
 export const metadata = {
-  title: 'Low Stock | AyurPOS',
+  title: 'Low Stock | RuhunuWedagedara',
 };
 
 export default async function LowStockPage() {

@@ -13,6 +13,11 @@ export interface CreateSalePayload {
   cartDiscountAmount: number;
   /** Manual cart discount before promotions; lets the API clamp correctly. */
   manualCartDiscountAmount?: number | undefined;
+  /**
+   * The sale total the terminal displayed. The API recomputes the total from
+   * the lines/discounts/tax and rejects a mismatch (ARGUS #1122).
+   */
+  expectedTotalAmount?: number | undefined;
   authorizingManagerId?: string;
   customerId?: string | undefined;
   /**

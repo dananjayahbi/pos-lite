@@ -48,6 +48,14 @@ export function formatAuditRoleLabel(role: string | null | undefined): string {
 }
 
 /**
+ * `CustomerPricingRule` → `Customer Pricing Rule`. ARGUS #1280: the table
+ * humanised the model name inline while the detail modal still printed it raw.
+ */
+export function formatAuditEntityLabel(entityType: string): string {
+  return formatAuditActionLabel(entityType);
+}
+
+/**
  * Day-first timestamp with seconds and a timezone label, e.g.
  * `22 Nov 2026, 10:04:33 UTC`. Invalid values return `-`.
  */

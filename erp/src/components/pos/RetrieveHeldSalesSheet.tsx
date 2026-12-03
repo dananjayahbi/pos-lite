@@ -228,7 +228,7 @@ export function RetrieveHeldSalesSheet({
                         onClick={() => retrieveSale(sale)}
                         className="flex-1 text-left hover:opacity-80 transition-opacity"
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-mono text-sm text-espresso font-semibold">
                             {shortId}
                           </span>

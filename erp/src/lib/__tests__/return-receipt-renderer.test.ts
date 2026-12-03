@@ -334,7 +334,7 @@ describe('buildReturnReceiptHtml', () => {
     const html = buildReturnReceiptHtml(makeReturn(), makeTenant(), 'Nimal', 'Kamal');
 
     expect(html).toContain('Thank you for shopping with us!');
-    expect(html).toContain('Powered by AyurPOS');
+    expect(html).toContain('Powered by RuhunuWedagedara');
     expect(html).toContain('window.print()');
   });
 

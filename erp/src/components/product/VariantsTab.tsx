@@ -131,7 +131,12 @@ export function VariantsTab({ productId, variants, permissions, productName, bra
         `/api/store/products/${productId}/variants/${variantId}`,
         { method: 'DELETE' },
       );
-      if (!res.ok) throw new Error('Failed to delete variant');
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        throw new Error(body?.error?.message ?? 'Failed to delete variant');
+      }
       return res.json();
     },
     onSuccess: () => {
@@ -140,8 +145,10 @@ export function VariantsTab({ productId, variants, permissions, productName, bra
       queryClient.invalidateQueries({ queryKey: ['products'] });
       setDeleteTarget(null);
     },
-    onError: () => {
-      toast.error('Failed to delete variant');
+    onError: (error: Error) => {
+      // ARGUS #1147: surface the 409 (stock still on hand) instead of a generic
+      // failure message.
+      toast.error(error.message || 'Failed to delete variant');
     },
   });
 
@@ -198,7 +205,7 @@ export function VariantsTab({ productId, variants, permissions, productName, bra
   return (
     <>
       {/* Toolbar */}
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 gap-2">
         {canCreate ? (
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="mr-1.5 h-4 w-4" />
@@ -483,8 +490,14 @@ function VariantRows({
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-mist-ink hover:text-red-600"
+                className="text-mist-ink hover:text-red-600 disabled:opacity-40"
                 onClick={onDelete}
+                disabled={variant.stockQuantity > 0}
+                title={
+                  variant.stockQuantity > 0
+                    ? `${variant.stockQuantity} unit${variant.stockQuantity === 1 ? '' : 's'} in stock - adjust to zero before deleting`
+                    : undefined
+                }
                 aria-label={`Delete variant ${variant.sku}`}
               >
                 <Trash2 className="h-3.5 w-3.5" />

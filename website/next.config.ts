@@ -10,6 +10,9 @@ import type { NextConfig } from 'next';
  */
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Ship a minimal server bundle (server.js + traced node_modules) so the
+  // production VPS only runs prebuilt artifacts instead of installing deps.
+  output: 'standalone',
   poweredByHeader: false,
   // Allow cross-origin requests in dev mode. The browser reaches us via the
   // /etc/hosts-mapped `ruhunuwedagedara.lk` hostname, so Next.js sees those

@@ -79,7 +79,7 @@ export function BrandsPageClient({ permissions }: BrandsPageClientProps) {
     <div className="flex gap-6 p-6">
       {/* Left panel */}
       <div className="w-3/5 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="font-display text-2xl font-semibold text-espresso">Brands</h1>
             <p className="text-sm text-mist-ink">

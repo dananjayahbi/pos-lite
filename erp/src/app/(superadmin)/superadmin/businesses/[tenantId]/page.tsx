@@ -61,7 +61,7 @@ async function BusinessStatsContent({ tenantId }: { tenantId: string }) {
         <CardHeader>
           <CardTitle className="font-display text-espresso">Business Snapshot</CardTitle>
         </CardHeader>
-        <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:grid-cols-3">
           <div>
             <p className="text-mist-ink text-xs">Currency</p>
             <p className="text-espresso font-medium">{stats.settings.currency}</p>

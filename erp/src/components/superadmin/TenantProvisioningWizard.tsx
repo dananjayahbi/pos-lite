@@ -86,7 +86,7 @@ export default function TenantProvisioningWizard() {
       </h1>
 
       {/* Step Indicator */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {STEPS.map((label, i) => {
           const step = i + 1;
           const isActive = currentStep === step;

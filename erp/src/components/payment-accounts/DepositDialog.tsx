@@ -14,7 +14,7 @@ import { AccountTypeBadge } from './AccountTypeBadge';
 import { AmountDateNoteFields } from './AmountDateNoteFields';
 import { DialogSubmitRow } from './DialogSubmitRow';
 import { formatRupee } from '@/lib/format';
-import { parseMoney, todayIso } from './paymentAccountLabels';
+import { isFutureEntryDate, parseMoney, todayIso } from './paymentAccountLabels';
 import type { DepositPayload, PaymentAccount } from './paymentAccountTypes';
 
 interface DepositDialogProps {
@@ -64,6 +64,7 @@ function DepositForm({ account, accounts, onSubmit, onCancel }: DepositFormProps
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const futureDate = isFutureEntryDate(entryDate);
   const source = accounts.find((candidate) => candidate.id === fromAccountId) ?? null;
   const sourceBalance = parseMoney(source?.balance ?? null);
   const amountNumber = parseMoney(amount);
@@ -72,7 +73,7 @@ function DepositForm({ account, accounts, onSubmit, onCancel }: DepositFormProps
   const exceedsSource =
     amountValid && sourceBalance !== null && amountNumber !== null && amountNumber > sourceBalance;
 
-  const canSubmit = amountValid && !exceedsSource && !isSubmitting;
+  const canSubmit = amountValid && !exceedsSource && !futureDate && !isSubmitting;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -108,7 +109,7 @@ function DepositForm({ account, accounts, onSubmit, onCancel }: DepositFormProps
           <p className="font-body text-[11px] uppercase tracking-wide text-mist-ink">
             Target account
           </p>
-          <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 gap-2">
             <div className="min-w-0">
               <p className="truncate font-display text-sm font-semibold text-espresso">
                 {account.name}
@@ -158,6 +159,8 @@ function DepositForm({ account, accounts, onSubmit, onCancel }: DepositFormProps
           onEntryDateChange={setEntryDate}
           note={note}
           onNoteChange={setNote}
+          dateMax={todayIso()}
+          dateError={futureDate ? 'Entry date cannot be in the future' : undefined}
           amountError={
             exceedsSource && sourceBalance !== null
               ? `Amount exceeds the available balance of ${formatRupee(sourceBalance)}`

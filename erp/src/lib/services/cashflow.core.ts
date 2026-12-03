@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import { formatRupee } from '@/lib/format';
 
 type Decimalish = number | string | { toString(): string };
 
@@ -51,6 +52,79 @@ export function reconcileCash(openingCash: Decimalish, lines: CashBridgeLineInpu
 export interface RefundMethodTotal {
   method: string;
   total: Decimalish;
+}
+
+// ── Negative closing cash (ARGUS #1256) ─────────────────────────────────────
+
+export interface CashPositionInput {
+  openingCash: Decimalish;
+  closingCash: Decimalish;
+  /** First day of the report window. */
+  windowStart: Date | string;
+  /** Earliest ledger entry for the tenant, when one exists. */
+  ledgerStartDate: Date | string | null;
+}
+
+export interface CashPositionInsight {
+  isNegative: boolean;
+  /** How far below zero the ledger closing falls (positive amount). */
+  shortfall: number;
+  /** The window starts before the tenant's first ledger entry. */
+  predatesLedgerStart: boolean;
+  /** First ledger entry date (`YYYY-MM-DD`), when known. */
+  ledgerStartDate: string | null;
+  message: string | null;
+}
+
+function dateKey(value: Date | string): string | null {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/**
+ * Explain a negative ledger closing cash instead of presenting it as truth.
+ *
+ * A historical window can start before the store's first ledger entry, so the
+ * "opening cash" is an incomplete history and the closing figure goes negative
+ * even though the payment accounts hold positive balances. The report must say
+ * that, rather than showing an unexplained negative balance (ARGUS #1256).
+ */
+export function describeCashPosition(input: CashPositionInput): CashPositionInsight {
+  const closing = new Decimal(input.closingCash.toString());
+  const isNegative = closing.lessThan(0);
+  const ledgerStart = input.ledgerStartDate ? dateKey(input.ledgerStartDate) : null;
+  const windowStart = dateKey(input.windowStart);
+  const predatesLedgerStart = Boolean(
+    isNegative && ledgerStart && windowStart && windowStart < ledgerStart,
+  );
+
+  if (!isNegative) {
+    return {
+      isNegative: false,
+      shortfall: 0,
+      predatesLedgerStart: false,
+      ledgerStartDate: ledgerStart,
+      message: null,
+    };
+  }
+
+  const shortfall = closing.abs().toDecimalPlaces(2).toNumber();
+  const opening = new Decimal(input.openingCash.toString()).toDecimalPlaces(2).toNumber();
+
+  const message = predatesLedgerStart
+    ? `Closing cash is negative (${formatRupee(-shortfall)}) because this period starts before the store's ledger begins (first entry ${ledgerStart}). The opening cash of ${formatRupee(opening)} is an incomplete history, so the negative closing is a bookkeeping gap, not an overdraft.`
+    : `Closing cash is negative (${formatRupee(-shortfall)}) even though the payment accounts report positive balances. The window records more credits than ledger-supported funding, so treat this as a data gap - check the opening balances and entries before relying on the closing figure.`;
+
+  return {
+    isNegative: true,
+    shortfall,
+    predatesLedgerStart,
+    ledgerStartDate: ledgerStart,
+    message,
+  };
 }
 
 // ── Ledger vs income-statement reconciliation (ARGUS #418) ──────────────────
@@ -567,6 +641,58 @@ export function splitCashRefunds(refunds: RefundMethodTotal[]): {
     total: total.toDecimalPlaces(2).toNumber(),
     cash: cash.toDecimalPlaces(2).toNumber(),
     nonCash: total.minus(cash).toDecimalPlaces(2).toNumber(),
+    byMethod,
+  };
+}
+
+// ── Cash vs accrual sales (ARGUS #1252) ──────────────────────────────────────
+
+/**
+ * Tender methods that settle a sale without money entering a cash or bank
+ * account. Store credit redeems a customer balance and exchange credit is the
+ * value of a returned item; neither is cash income.
+ */
+export const NON_CASH_TENDER_METHODS = new Set([
+  'STORE_CREDIT',
+  'EXCHANGE_CREDIT',
+  'NONE',
+]);
+
+export interface CashSalesSplit {
+  grossSales: number;
+  cashSales: number;
+  nonCashSales: number;
+  byMethod: Array<{ method: string; total: string }>;
+}
+
+/**
+ * Split sales income into cash-settled and credit-settled portions.
+ *
+ * "Net Cash Income" used to be gross sales minus cash refunds, so a sale fully
+ * paid with store credit was reported as cash income even though no money moved
+ * (ARGUS #1252). Payment rows identify the credit-settled part; the remainder
+ * (including sales with no payment rows) keeps its previous cash treatment, so
+ * grossSales = cashSales + nonCashSales always reconciles.
+ */
+export function splitCashSales(
+  grossSales: Decimalish,
+  methods: RefundMethodTotal[],
+): CashSalesSplit {
+  const gross = new Decimal(grossSales.toString());
+  let nonCash = new Decimal(0);
+  const byMethod = methods.map((row) => {
+    const amount = new Decimal(row.total.toString());
+    if (NON_CASH_TENDER_METHODS.has(row.method)) {
+      nonCash = nonCash.plus(amount);
+    }
+    return { method: row.method, total: amount.toFixed(2) };
+  });
+
+  nonCash = nonCash.toDecimalPlaces(2);
+  return {
+    grossSales: gross.toDecimalPlaces(2).toNumber(),
+    cashSales: Decimal.max(gross.minus(nonCash), 0).toDecimalPlaces(2).toNumber(),
+    nonCashSales: nonCash.toNumber(),
     byMethod,
   };
 }

@@ -20,7 +20,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useGetStockValuation } from '@/hooks/useGetStockValuation';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { formatRupee } from '@/lib/format';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 import { VALUATION_COST_BASIS_NOTE } from '@/lib/pricing/valuationBasis';
 import {
   buildValuationCsv,
@@ -32,7 +32,7 @@ type SortColumn = 'categoryName' | 'variantCount' | 'retailValue' | 'costValue' 
 type SortDirection = 'asc' | 'desc';
 
 function formatTimestamp(iso: string): string {
-  return formatStockMovementTimestamp(iso);
+  return formatStockMovementDisplayTimestamp(iso);
 }
 
 function marginColor(percent: number): string {
@@ -201,7 +201,17 @@ export function StockValuationClient() {
             <RefreshCw className={`mr-2 h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
             {isRefreshing ? 'Recalculating…' : 'Refresh'}
           </Button>
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={isExporting || isLoading}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExport}
+            disabled={isExporting || isLoading || !valuation}
+            title={
+              !valuation
+                ? 'No valuation snapshot yet - use Refresh to build one.'
+                : undefined
+            }
+          >
             <Download className="mr-2 h-4 w-4" />
             {isExporting ? 'Exporting…' : 'Export CSV'}
           </Button>
@@ -217,6 +227,14 @@ export function StockValuationClient() {
             </p>
           </CardContent>
         </Card>
+      )}
+
+      {/* No snapshot: Export stays disabled until Refresh builds one. */}
+      {!isLoading && !valuation && !isError && (
+        <p className="font-body text-sm text-mist-ink">
+          No stock valuation snapshot is available yet. Use Refresh to build one before
+          exporting.
+        </p>
       )}
 
       {/* KPI cards */}

@@ -115,7 +115,7 @@ export function LowStockList({ permissions }: LowStockListProps) {
       </nav>
 
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-3">
             <h1 className="font-display text-2xl font-bold text-espresso">Low Stock Variants</h1>
@@ -269,7 +269,7 @@ export function LowStockList({ permissions }: LowStockListProps) {
               </TableHeader>
               <TableBody>
                 {variants.map((v) => {
-                  const isOutOfStock = v.stock_quantity === 0;
+                  const isOutOfStock = Number(v.stock_quantity) === 0;
                   // ARGUS #214: the list/shortfall predicate used the override;
                   // show that same effective threshold here.
                   const effectiveThreshold =
@@ -340,7 +340,7 @@ export function LowStockList({ permissions }: LowStockListProps) {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <p className="font-body text-sm text-mist-ink">
                 Page {page} of {totalPages} ({total} {total === 1 ? 'variant' : 'variants'})
               </p>

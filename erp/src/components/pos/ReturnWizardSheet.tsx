@@ -256,7 +256,7 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
         }}
       >
         <SheetHeader className="px-6 py-4 border-b border-mist/30 bg-linen">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <SheetTitle className="font-display text-lg text-espresso">
               Return Items
             </SheetTitle>
@@ -373,7 +373,7 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
         </div>
 
         {/* Navigation footer */}
-        <div className="px-6 py-3 border-t border-mist/30 bg-linen flex items-center justify-between">
+        <div className="px-6 py-3 border-t border-mist/30 bg-linen flex flex-wrap items-center justify-between gap-2">
           {step === 1 ? (
             <Button
               variant="outline"

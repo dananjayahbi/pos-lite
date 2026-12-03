@@ -41,7 +41,9 @@ import {
   type AttendanceCalendarSettings,
   type AttendanceDisplayStatus,
 } from '@/lib/attendance/attendanceCalendar.core';
+import { formatAttendanceDayLabel } from '@/lib/attendance/attendancePresentation.core';
 import { summarizeDailyAttendance } from '@/lib/attendance/attendanceSummary.core';
+import { resolveAttendanceDateRange } from '@/lib/attendance/attendanceRange.core';
 import { summarizePunchIntervals } from '@/lib/attendance/punchIntervals.core';
 import {
   AttendanceStatusDialog,
@@ -160,6 +162,8 @@ export default function TimeclockPage() {
   const [bulkStatus, setBulkStatus] = useState<AttendanceStatusValue>('LEAVE');
   const [exportFrom, setExportFrom] = useState('');
   const [exportTo, setExportTo] = useState('');
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery<{
     success: boolean;
@@ -197,7 +201,15 @@ export default function TimeclockPage() {
 
   // ARGUS #359: the global header has a clock widget, but the Attendance page
   // should let the person clock in/out where they review their own day.
-  const { data: selfStatus } = useQuery<{
+  // ARGUS #1228: a failed status request must not look like "Not clocked in" —
+  // that invites a duplicate clock-in. Track the query error explicitly and
+  // keep the clock buttons out of reach until the real status is known.
+  const {
+    data: selfStatus,
+    error: selfStatusError,
+    isLoading: selfStatusLoading,
+    refetch: refetchSelfStatus,
+  } = useQuery<{
     success: boolean;
     data: {
       clockedInAt: string | null;
@@ -279,7 +291,12 @@ export default function TimeclockPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const { data: calendarData } = useQuery<{ success: boolean; data: AttendanceCalendarSettings }>({
+  const {
+    data: calendarData,
+    isLoading: calendarLoading,
+    error: calendarError,
+    refetch: refetchCalendar,
+  } = useQuery<{ success: boolean; data: AttendanceCalendarSettings }>({
     queryKey: ['attendance-settings'],
     queryFn: async () => {
       const res = await fetch('/api/store/timeclock/settings');
@@ -323,7 +340,7 @@ export default function TimeclockPage() {
       return json;
     },
     onSuccess: () => {
-      toast.success(`${date} is now a holiday  -  no absences were recorded.`);
+      toast.success(`${formatAttendanceDayLabel(date)} is now a holiday  -  no absences were recorded.`);
       queryClient.invalidateQueries({ queryKey: ['attendance'] });
       queryClient.invalidateQueries({ queryKey: ['attendance-settings'] });
     },
@@ -344,6 +361,53 @@ export default function TimeclockPage() {
   const punchesSummary = punchesRow
     ? summarizePunchIntervals(punchesRow.records)
     : null;
+
+  // ARGUS #1229: validate the range before requesting, and download via a blob
+  // so a 4xx/5xx JSON error is shown inline instead of saved as a CSV file.
+  const handleExport = async () => {
+    const range = resolveAttendanceDateRange({
+      from: exportFrom || date,
+      to: exportTo || date,
+    });
+    if (!range.ok) {
+      setExportError(range.message);
+      return;
+    }
+    setExportError(null);
+    setExporting(true);
+    try {
+      const res = await fetch(
+        `/api/store/timeclock/attendance/export?from=${encodeURIComponent(
+          range.from,
+        )}&to=${encodeURIComponent(range.to)}`,
+      );
+      if (!res.ok) {
+        const parsed = await readJsonBody<{ error?: { message?: string } }>(res);
+        setExportError(
+          parsed.ok
+            ? parsed.value?.error?.message ?? 'Attendance export failed'
+            : 'Attendance export failed',
+        );
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download =
+        range.from === range.to
+          ? `attendance-${range.from}.csv`
+          : `attendance-${range.from}-to-${range.to}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportError('Attendance export failed');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const allSelected = rows.length > 0 && selectedUserIds.length === rows.length;
   const toggleAllRows = () =>
@@ -413,14 +477,28 @@ export default function TimeclockPage() {
           <div className="mr-auto">
             <p className="text-espresso text-sm font-semibold">My clock</p>
             <p className="text-sand-ink mt-1 text-xs">
-              {selfStatus?.data.clockedInAt
-                ? `Clocked in at ${formatTime(selfStatus.data.clockedInAt)}${
-                    selfStatus.data.needsReview ? ' - open beyond the maximum shift' : ''
-                  }.`
-                : 'Not clocked in.'}
+              {selfStatusError
+                ? 'Clock status could not be loaded.'
+                : selfStatusLoading
+                  ? 'Checking clock status…'
+                  : selfStatus?.data.clockedInAt
+                    ? `Clocked in at ${formatTime(selfStatus.data.clockedInAt)}${
+                        selfStatus.data.needsReview ? ' - open beyond the maximum shift' : ''
+                      }.`
+                    : 'Not clocked in.'}
             </p>
           </div>
-          {selfStatus?.data.clockedInAt ? (
+          {selfStatusError ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                void refetchSelfStatus();
+              }}
+            >
+              Retry
+            </Button>
+          ) : selfStatusLoading ? null : selfStatus?.data.clockedInAt ? (
             <Button
               type="button"
               variant="outline"
@@ -449,7 +527,10 @@ export default function TimeclockPage() {
               id="attendance-export-from"
               type="date"
               value={exportFrom || date}
-              onChange={(event) => setExportFrom(event.target.value)}
+              onChange={(event) => {
+                setExportFrom(event.target.value);
+                setExportError(null);
+              }}
               className="mt-1 w-40 border-mist"
             />
           </div>
@@ -461,21 +542,29 @@ export default function TimeclockPage() {
               id="attendance-export-to"
               type="date"
               value={exportTo || date}
-              onChange={(event) => setExportTo(event.target.value)}
+              onChange={(event) => {
+                setExportTo(event.target.value);
+                setExportError(null);
+              }}
               className="mt-1 w-40 border-mist"
             />
           </div>
-          <Button variant="outline" asChild>
-            <a
-              href={`/api/store/timeclock/attendance/export?from=${encodeURIComponent(
-                exportFrom || date,
-              )}&to=${encodeURIComponent(exportTo || date)}`}
-              download
-            >
-              <Download className="mr-2 h-4 w-4" />
-              Export CSV
-            </a>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              void handleExport();
+            }}
+            disabled={exporting}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            {exporting ? 'Exporting…' : 'Export CSV'}
           </Button>
+          {exportError ? (
+            <p className="w-full text-sm text-[#9B2226]" role="alert">
+              {exportError}
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -584,7 +673,11 @@ export default function TimeclockPage() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-normal text-sand-ink">Overtime Today</CardTitle>
+            <CardTitle className="text-sm font-normal text-sand-ink">
+              {date === todayYmd()
+                ? 'Overtime Today'
+                : `Overtime (${formatAttendanceDayLabel(date)})`}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="font-display text-3xl font-bold text-terracotta">
@@ -599,7 +692,7 @@ export default function TimeclockPage() {
         {canManage && selectedUserIds.length > 0 && (
           <div className="mb-3 flex flex-wrap items-end gap-3 rounded-lg border border-mist bg-linen/40 p-3">
             <p className="text-espresso mr-auto text-sm font-medium">
-              {selectedUserIds.length} selected for {date}
+              {selectedUserIds.length} selected for {formatAttendanceDayLabel(date)}
             </p>
             <div>
               <Label htmlFor="bulk-attendance-status" className="font-body text-xs text-sand-ink">
@@ -810,13 +903,13 @@ export default function TimeclockPage() {
             <DialogTitle className="font-display">Punches for the day</DialogTitle>
             <DialogDescription>
               {punchesRow
-                ? `${punchesRow.fullName ?? staffDisplayName(punchesRow.email)} on ${date}. The table shows the earliest clock-in and latest clock-out; every interval and the gaps between them are listed here.`
+                ? `${punchesRow.fullName ?? staffDisplayName(punchesRow.email)} on ${formatAttendanceDayLabel(date)}. The table shows the earliest clock-in and latest clock-out; every interval and the gaps between them are listed here.`
                 : ''}
             </DialogDescription>
           </DialogHeader>
           {punchesSummary ? (
             <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                 <div className="rounded-lg border border-mist p-3">
                   <p className="text-xs uppercase tracking-wide text-sand-ink">Punches</p>
                   <p className="font-display text-xl text-espresso">{punchesSummary.count}</p>
@@ -886,6 +979,32 @@ export default function TimeclockPage() {
 
       {canManage && calendarData ? (
         <AttendanceCalendarCard calendar={calendarData.data} onSaved={invalidate} />
+      ) : canManage && calendarError ? (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="font-display text-espresso">
+              Attendance calendar could not be loaded
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-[#9B2226]">
+              {calendarError instanceof Error
+                ? calendarError.message
+                : 'The calendar settings request failed. The editor is hidden until they load.'}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="border-mist text-espresso"
+              onClick={() => {
+                void refetchCalendar();
+              }}
+              disabled={calendarLoading}
+            >
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
       ) : null}
 
       <AttendanceStatusDialog

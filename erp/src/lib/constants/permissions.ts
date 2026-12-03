@@ -312,6 +312,31 @@ export const ASSIGNABLE_ROLES: AssignableRole[] = [
   'FACTORY_MANAGER',
 ];
 
+/**
+ * Human label for a role enum value (ARGUS #1282): `STOCK_CLERK` →
+ * `Stock Clerk`. The roster and editor printed the raw uppercase identifier,
+ * so every role surface now renders this instead.
+ */
+const ROLE_LABELS: Record<string, string> = {
+  OWNER: 'Owner',
+  MANAGER: 'Manager',
+  CASHIER: 'Cashier',
+  STOCK_CLERK: 'Stock Clerk',
+  DISPATCH_STAFF: 'Dispatch Staff',
+  FACTORY_MANAGER: 'Factory Manager',
+  SUPER_ADMIN: 'Super Admin',
+};
+
+export function roleLabel(role: string | null | undefined): string {
+  if (!role) return 'Unknown';
+  const known = ROLE_LABELS[role];
+  if (known) return known;
+  return role
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
 export const ROLE_PERMISSIONS: Record<AssignableRole, PermissionKey[]> = {
   OWNER: [...ALL_PERMISSIONS],
   MANAGER: ALL_PERMISSIONS.filter((permission) => !managerExcluded.has(permission)),

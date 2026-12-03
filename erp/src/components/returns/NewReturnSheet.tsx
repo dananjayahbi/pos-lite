@@ -85,7 +85,9 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
   const [refundMethod, setRefundMethod] = useState<RefundMethod>('CASH');
   const [restockItems, setRestockItems] = useState(true);
   const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [cardReversalRef, setCardReversalRef] = useState('');
+  const [cardRefError, setCardRefError] = useState<string | null>(null);
 
   const {
     data: sale,
@@ -191,11 +193,19 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
   const { mutate: submitReturn, isPending } = useMutation({
     mutationFn: async () => {
       if (selectedLines.length === 0) throw new Error('Select at least one item to return');
+      // ARGUS #1133: the server requires a 5-character reason; validate here so
+      // the click produces a visible field error instead of a silent no-op.
+      if (reason.trim().length < 5) {
+        throw new Error('Enter a reason of at least 5 characters');
+      }
       if (effectiveRefundMethod === 'STORE_CREDIT' && !storeCreditAvailable) {
         throw new Error('Store credit requires a sale linked to a customer');
       }
       if (tenderMismatchReasons[effectiveRefundMethod]) {
         throw new Error(tenderMismatchReasons[effectiveRefundMethod]);
+      }
+      if (effectiveRefundMethod === 'CARD_REVERSAL' && cardReversalRef.trim().length === 0) {
+        throw new Error('Enter the bank reference number for the card reversal');
       }
 
       if (!currentUserId) throw new Error('Session expired, please refresh');
@@ -273,15 +283,37 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
     setRefundMethod('CASH');
     setRestockItems(true);
     setReason('');
+    setReasonError(null);
     setCardReversalRef('');
+    setCardRefError(null);
   }
 
-  const canSubmit =
-    selectedLines.length > 0 &&
-    !isPending &&
-    (effectiveRefundMethod !== 'STORE_CREDIT' || storeCreditAvailable) &&
-    !tenderMismatchReasons[effectiveRefundMethod] &&
-    (effectiveRefundMethod !== 'CARD_REVERSAL' || cardReversalRef.trim().length > 0);
+  // ARGUS #1133: validate on the click so the user sees which field blocked
+  // the return. A disabled button (the previous behaviour) explained nothing.
+  function handleSubmit() {
+    if (isPending) return;
+    if (selectedLines.length === 0) {
+      toast.error('Select at least one item to return');
+      return;
+    }
+    let invalid = false;
+    if (reason.trim().length < 5) {
+      setReasonError('Reason is required - at least 5 characters.');
+      invalid = true;
+    } else {
+      setReasonError(null);
+    }
+    if (effectiveRefundMethod === 'CARD_REVERSAL' && cardReversalRef.trim().length === 0) {
+      setCardRefError('Reversal reference number is required for card reversals.');
+      invalid = true;
+    } else {
+      setCardRefError(null);
+    }
+    if (invalid) return;
+    submitReturn();
+  }
+
+  const canSubmit = !isPending;
 
   return (
     <Sheet
@@ -421,19 +453,19 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
                 </p>
               ) : (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm text-espresso">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-espresso">
                     <span>Goods (after discounts)</span>
                     <span className="font-mono">
                       {formatRupee(Number(refundPreview.goodsSubtotal))}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-sm text-espresso">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-espresso">
                     <span>Tax refunded</span>
                     <span className="font-mono">
                       {formatRupee(Number(refundPreview.taxTotal))}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between border-t border-mist/50 pt-1.5 text-sm font-semibold text-espresso">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-mist/50 pt-1.5 text-sm font-semibold text-espresso">
                     <span>Total refund</span>
                     <span className="font-mono text-base">
                       {formatRupee(Number(refundPreview.totalRefund))}
@@ -453,7 +485,7 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
               {/* Refund method */}
               <div>
                 <Label className="mb-2 block text-xs font-semibold text-espresso">Refund Method</Label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {(['CASH', 'CARD_REVERSAL', 'STORE_CREDIT', 'EXCHANGE'] as const).map((m) => {
                     const unavailableReason =
                       m === 'STORE_CREDIT' && !storeCreditAvailable
@@ -514,10 +546,21 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
                   <Input
                     id="card-reversal-ref"
                     value={cardReversalRef}
-                    onChange={(e) => setCardReversalRef(e.target.value)}
+                    onChange={(e) => {
+                      setCardReversalRef(e.target.value);
+                      if (cardRefError) setCardRefError(null);
+                    }}
                     placeholder="Bank reference number"
                     maxLength={50}
+                    aria-invalid={cardRefError ? true : undefined}
+                    aria-describedby={cardRefError ? 'card-reversal-ref-error' : undefined}
+                    className={cardRefError ? 'border-red-300 focus-visible:ring-red-200' : undefined}
                   />
+                  {cardRefError && (
+                    <p id="card-reversal-ref-error" role="alert" className="mt-1.5 text-xs text-red-700">
+                      {cardRefError}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -538,15 +581,31 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
               {/* Reason */}
               <div>
                 <Label htmlFor="return-reason" className="mb-1.5 block text-xs font-semibold text-espresso">
-                  Reason <span className="font-normal text-sand-ink">(optional)</span>
+                  Reason <span className="font-normal text-sand-ink">(required, min 5 characters)</span>
                 </Label>
                 <Input
                   id="return-reason"
                   value={reason}
-                  onChange={(e) => setReason(e.target.value)}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    if (reasonError) setReasonError(null);
+                  }}
+                  onBlur={() => {
+                    if (reason.trim().length > 0 && reason.trim().length < 5) {
+                      setReasonError('Reason is required - at least 5 characters.');
+                    }
+                  }}
                   placeholder="e.g. Customer changed mind, defective item…"
                   maxLength={200}
+                  aria-invalid={reasonError ? true : undefined}
+                  aria-describedby={reasonError ? 'return-reason-error' : undefined}
+                  className={reasonError ? 'border-red-300 focus-visible:ring-red-200' : undefined}
                 />
+                {reasonError && (
+                  <p id="return-reason-error" role="alert" className="mt-1.5 text-xs text-red-700">
+                    {reasonError}
+                  </p>
+                )}
               </div>
             </>
           )}
@@ -564,7 +623,7 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
             Cancel
           </Button>
           <Button
-            onClick={() => submitReturn()}
+            onClick={handleSubmit}
             disabled={!canSubmit}
             className="bg-espresso text-pearl hover:bg-espresso/90"
           >

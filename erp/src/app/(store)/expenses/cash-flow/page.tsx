@@ -108,6 +108,15 @@ function ledgerCategoryLabel(category: string) {
   );
 }
 
+/**
+ * ARGUS #1255: the cash bridge now separates return refunds from void
+ * reversals instead of one "sale refund" line, so it uses the same human
+ * vocabulary as the ledger breakdown rather than raw enum text.
+ */
+function cashBridgeSourceLabel(source: string) {
+  return LEDGER_CATEGORY_LABELS[source] ?? source.replaceAll('_', ' ').toLowerCase();
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default function CashFlowPage() {
@@ -149,6 +158,24 @@ export default function CashFlowPage() {
     enabled: queryDates !== null && canView && !permissionLoading,
   });
 
+  // ARGUS #422: a reversed or incomplete range is a validation error, not an
+  // empty statement.
+  const rangeValidation = validateCashFlowRange(dateFrom, dateTo);
+
+  /**
+   * ARGUS #1254: editing a generated range into an invalid one used to leave
+   * the old figures on screen under the new date labels. Any edit that makes
+   * the range invalid clears the generated query, so the stale report cannot
+   * outlive the range it was produced for.
+   */
+  function updateRange(nextFrom: string, nextTo: string) {
+    setDateFrom(nextFrom);
+    setDateTo(nextTo);
+    if (queryDates && !validateCashFlowRange(nextFrom, nextTo).ok) {
+      setQueryDates(null);
+    }
+  }
+
   function handleGenerate() {
     if (!rangeValidation.ok) return;
     setQueryDates({ from: dateFrom, to: dateTo });
@@ -179,10 +206,6 @@ export default function CashFlowPage() {
 
   const netCashFlowNum = data ? parseFloat(data.netCashFlow) : 0;
 
-  // ARGUS #422: a reversed or incomplete range is a validation error, not an
-  // empty statement.
-  const rangeValidation = validateCashFlowRange(dateFrom, dateTo);
-
   // Expense bar widths: share of total expenses, not of the largest category.
   const totalExpenseValue = data ? parseFloat(data.totalExpenses) : 0;
 
@@ -205,7 +228,7 @@ export default function CashFlowPage() {
           <Input
             type="date"
             value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
+            onChange={(e) => updateRange(e.target.value, dateTo)}
             className="w-44 border-mist"
           />
         </div>
@@ -214,7 +237,7 @@ export default function CashFlowPage() {
           <Input
             type="date"
             value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
+            onChange={(e) => updateRange(dateFrom, e.target.value)}
             className="w-44 border-mist"
           />
         </div>
@@ -272,8 +295,8 @@ export default function CashFlowPage() {
         </div>
       )}
 
-      {/* No query yet */}
-      {reportState.mode === 'idle' && (
+      {/* No query yet - the range error replaces this prompt when invalid */}
+      {reportState.mode === 'idle' && rangeValidation.ok && (
         <div className="py-16 text-center text-sand-ink">
           Select a date range and click &quot;Generate Report&quot; to view the cash flow statement.
         </div>
@@ -310,8 +333,8 @@ export default function CashFlowPage() {
         </div>
       )}
 
-      {/* Report */}
-      {reportState.showReport && data && (
+      {/* Report - never rendered for a range that is no longer valid */}
+      {reportState.showReport && rangeValidation.ok && data && (
         <div className="space-y-6">
           {/* Metric Cards */}
           <div className="grid gap-4 md:grid-cols-3">
@@ -372,14 +395,35 @@ export default function CashFlowPage() {
                 <span className="font-mono text-espresso">{formatRupee(data.openingCash)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-sand-ink">Net movement in period</span>
-                <span className="font-mono text-espresso">{formatRupee(data.netCashFlow)}</span>
+                <span className="text-sand-ink">
+                  Net movement in period
+                  {data.shiftCash.operatingNet !== 0 && (
+                    <span className="text-mist-ink"> (ledger + shift cash)</span>
+                  )}
+                </span>
+                <span className="font-mono text-espresso">
+                  {formatRupee(data.shiftCashBridge.combinedNetCashFlow)}
+                </span>
               </div>
               <div className="my-2 border-t border-mist" />
               <div className="flex justify-between font-semibold">
-                <span className="text-espresso">Closing cash</span>
+                <span className="text-espresso">
+                  Closing cash
+                  {data.shiftCash.operatingNet !== 0 && (
+                    <span className="font-normal text-mist-ink"> (incl. shift cash)</span>
+                  )}
+                </span>
                 <span className="font-mono text-espresso">{formatRupee(data.closingCash)}</span>
               </div>
+              {data.cashPosition.message && (
+                <div
+                  role="status"
+                  className="mt-3 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p>{data.cashPosition.message}</p>
+                </div>
+              )}
               {data.cashBridge.length > 0 && (
                 <div className="mt-3 space-y-1 border-t border-mist pt-3">
                   <p className="text-xs uppercase tracking-wide text-mist-ink">
@@ -388,7 +432,7 @@ export default function CashFlowPage() {
                   {data.cashBridge.map((line) => (
                     <div key={line.source} className="flex justify-between text-sm">
                       <span className="text-sand-ink">
-                        {line.source.replaceAll('_', ' ').toLowerCase()}
+                        {cashBridgeSourceLabel(line.source)}
                       </span>
                       <span className="font-mono text-espresso">{formatRupee(line.net)}</span>
                     </div>
@@ -588,6 +632,12 @@ export default function CashFlowPage() {
                 <span className="text-sand-ink">Gross Sales</span>
                 <span className="font-mono text-espresso">{formatRupee(data.grossIncome)}</span>
               </div>
+              {parseFloat(data.nonCashIncome) !== 0 && (
+                <div className="flex justify-between text-mist-ink">
+                  <span>Non-cash sales (store credit / exchange)</span>
+                  <span className="font-mono">-{formatRupee(data.nonCashIncome)}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-sand-ink">Cash refunds</span>
                 <span className="font-mono text-terracotta">-{formatRupee(data.cashRefunds)}</span>

@@ -85,6 +85,15 @@ export function PaymentAccountsPageClient() {
   });
 
   const accounts = accountsQuery.data?.accounts ?? [];
+  // ARGUS #1260: the Ledger tab's account filter and its KPI scope must cover
+  // every account, independent of the Accounts-tab search/status. This query
+  // always asks for the unfiltered list (and reuses the cache when that list is
+  // already what the Accounts tab is showing).
+  const ledgerAccountsQuery = useQuery<PaymentAccountListResult>({
+    queryKey: paymentAccountKeys.list({ search: '', status: 'ALL' }),
+    queryFn: () => getJson<PaymentAccountListResult>('/api/store/payment-accounts'),
+  });
+  const ledgerAccounts = ledgerAccountsQuery.data?.accounts ?? [];
   const totalBalance = accountsQuery.data?.totalBalance ?? 0;
   const activeCount = accounts.filter((account) => account.status === 'ACTIVE').length;
   // ARGUS #433: a closed account's frozen balance must not win "Highest".
@@ -323,7 +332,7 @@ export function PaymentAccountsPageClient() {
         </TabsContent>
 
         <TabsContent value="cash-flow">
-          <CashFlowTable accounts={accounts} />
+          <CashFlowTable accounts={ledgerAccounts} />
         </TabsContent>
       </Tabs>
 

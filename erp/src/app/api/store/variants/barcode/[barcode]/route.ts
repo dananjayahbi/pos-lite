@@ -58,12 +58,13 @@ export async function GET(
     const {
       product,
       costPrice: _cost,
+      wholesalePrice: _wholesale,
       ...variantFields
     } = variant;
 
     const data = {
       ...variantFields,
-      ...(canViewCost ? { costPrice: variant.costPrice } : {}),
+      ...(canViewCost ? { costPrice: variant.costPrice, wholesalePrice: variant.wholesalePrice } : {}),
       productId: product.id,
       productName: product.name,
       taxRule: product.taxRule,

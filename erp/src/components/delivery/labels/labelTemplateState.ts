@@ -92,9 +92,16 @@ export function labelTemplateErrorMessage(error: unknown, fallback: string): str
  * when. A reset is worth stating explicitly because it discards the saved
  * overrides.
  */
-export function labelTemplateProvenance(meta: LabelTemplateMeta | null | undefined): string {
+export function labelTemplateProvenance(
+  meta: LabelTemplateMeta | null | undefined,
+  hasSavedOverride = false,
+): string {
   if (!meta?.updatedAt) {
-    return 'Using the Store Profile defaults; no template override has been saved.';
+    // ARGUS #1204 — a legacy override predates the provenance metadata. Saying
+    // "no override" while the page offers to reset one is contradictory.
+    return hasSavedOverride
+      ? 'A saved template override exists; no change details were recorded.'
+      : 'Using the Store Profile defaults; no template override has been saved.';
   }
   const action = meta.action === 'reset' ? 'Reset to Store Profile defaults' : 'Saved';
   const who = meta.updatedByEmail

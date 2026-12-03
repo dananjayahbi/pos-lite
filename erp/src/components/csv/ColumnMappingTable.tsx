@@ -110,7 +110,7 @@ export function ColumnMappingTable({
           <thead>
             <tr className="border-b border-sand bg-linen">
               <th className="px-4 py-2 text-left font-body font-semibold text-espresso">
-                AyurPOS Field
+                RuhunuWedagedara Field
               </th>
               <th className="px-4 py-2 text-left font-body font-semibold text-espresso">
                 CSV Column
@@ -163,7 +163,7 @@ export function ColumnMappingTable({
       </div>
 
       {/* Validation bar */}
-      <div className="flex items-center justify-between rounded-lg border border-sand bg-pearl px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sand bg-pearl px-4 py-3">
         <p className="font-body text-sm">
           <span className="text-green-700">
             {mappedRequiredCount} required field{mappedRequiredCount !== 1 ? 's' : ''} mapped

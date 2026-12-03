@@ -5,10 +5,14 @@ import { buildSaleVoidedCopy } from './sale-alert-copy';
  * ARGUS #52 — rewrite the sale-completed alerts for a sale that was just
  * voided, so recipients no longer see "Sale Completed" with a stale amount.
  *
+ * ARGUS #1117: the rewritten row is marked READ, not unread. A void is the end
+ * of a transaction, not new work for the owner - re-surfacing every void kept
+ * the unread inbox dominated by dead sales. The row stays in the ledger (and
+ * keeps the "Voided" copy) for anyone reviewing "all".
+ *
  * Existing rows keep their `SALE_COMPLETED` type (no new enum value/migration);
- * their title/body become the void copy and they are marked unread again so
- * the status change is noticed. If the sale predates the alerts (or they were
- * cleared), owner/manager recipients get a fresh void alert instead.
+ * if the sale predates the alerts (or they were cleared), owner/manager
+ * recipients still get a void record, also written as read.
  *
  * Intentionally non-transactional: it runs after the void transaction commits
  * and is best-effort, matching the other notification producers.
@@ -26,7 +30,7 @@ export async function notifySaleVoided(
       relatedEntityType: 'Sale',
       relatedEntityId: sale.id,
     },
-    data: { title, body, isRead: false },
+    data: { title, body, isRead: true },
   });
 
   if (updated.count > 0) return updated.count;
@@ -46,6 +50,7 @@ export async function notifySaleVoided(
       body,
       relatedEntityType: 'Sale',
       relatedEntityId: sale.id,
+      isRead: true,
     })),
   });
 

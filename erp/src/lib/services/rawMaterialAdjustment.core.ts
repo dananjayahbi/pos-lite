@@ -67,6 +67,19 @@ function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
 
+/**
+ * ARGUS #1181: audit rows written before the Decimal migration stored the
+ * quantities as JSON numbers, while newer rows store fixed-scale strings
+ * (`"-10.5000"`). Accept both so a legacy adjustment still shows its delta,
+ * before and after values.
+ */
+function asQuantityString(value: unknown): string | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : null;
+  }
+  return asString(value);
+}
+
 export function mapRawMaterialAdjustmentAudit(
   row: RawMaterialAdjustmentAuditRow,
 ): RawMaterialAdjustmentHistoryItem {
@@ -81,8 +94,8 @@ export function mapRawMaterialAdjustmentAudit(
     actorName: row.actorName ?? 'System',
     reason: isRawMaterialAdjustmentReason(reasonText) ? reasonText : null,
     reasonText,
-    quantityDelta: asString(after?.['quantityDelta']),
-    quantityBefore: asString(after?.['quantityBefore']),
-    quantityAfter: asString(after?.['quantityAfter']),
+    quantityDelta: asQuantityString(after?.['quantityDelta']),
+    quantityBefore: asQuantityString(after?.['quantityBefore']),
+    quantityAfter: asQuantityString(after?.['quantityAfter']),
   };
 }

@@ -16,7 +16,7 @@ import {
 import { ChevronLeft, ChevronRight, History } from 'lucide-react';
 import { useStockMovements } from '@/hooks/useStockMovements';
 import { staffDisplayName } from '@/lib/utils/staff-name';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 
 // ── Reason badge ─────────────────────────────────────────────────────────────
 
@@ -51,7 +51,7 @@ function ReasonBadge({ reason }: { reason: string }) {
 // ── Date formatting ──────────────────────────────────────────────────────────
 
 function formatDateTime(dateStr: string): string {
-  return formatStockMovementTimestamp(dateStr);
+  return formatStockMovementDisplayTimestamp(dateStr);
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -233,7 +233,7 @@ export function StockHistoryTab({ productId }: StockHistoryTabProps) {
 
       {/* Pagination */}
       {meta.totalPages > 1 && (
-        <div className="flex items-center justify-between px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <p className="font-body text-sm text-mist-ink">
             Page {meta.page} of {meta.totalPages} · {meta.total} movements
           </p>

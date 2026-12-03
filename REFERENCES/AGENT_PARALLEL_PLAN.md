@@ -288,6 +288,89 @@ column, which the agent is not allowed to add.
   agent owns, or serial cleanups.
 
 
+## Batch 14f - 184-task refill, autonomous waves of 50
+
+Operator policy for this run (updated): **5 concurrent agents maximum** (rate limits).
+Claim at most **50** tasks per wave. Subagents **never run tests** (no vitest, no
+build); the orchestrator runs `tsc` + the full suite once per wave and spawns a
+single fix agent if anything fails.
+
+Wave pipeline (repeat until the pending queue is empty):
+
+1. Claim up to 50 via Atlas MCP `claim_next_task`; save full details to
+   `C:\Users\Tuf\AppData\Local\Temp\opencode\poslite-batch\in_progress.json`
+   (read-only `GET /api/v1/projects/pos-lite/tasks/` + `/api/v1/tasks/<id>/`,
+   because the MCP search is capped at 5 rows with no pagination).
+2. Reset the 5 worktrees to `argus_qa`, split the 50 into 5 balanced module groups
+   (JSON packets under `...\poslite-batch\tasks\`), spawn 5 `general` subagents
+   with `AGENT_RULES.md`. One commit per task.
+3. Merge the 5 branches into `argus_qa` (`merge.py`), resolve conflicts.
+4. Orchestrator verification: `npx tsc --noEmit` + full `npx vitest run`. One fix
+   agent (or direct fix) for failures; re-run.
+5. `prep_submit.py` builds one patch per task + manifest, served over
+   `http://127.0.0.1:8765`; submit each task through Atlas MCP
+   (`log_task_progress` -> 3x `update_dod_item` -> `submit_for_review`).
+6. Log the wave result here and claim the next 50.
+
+Global UI task **Feature update #15 (mobile responsive)** is held by the
+orchestrator and done as one final pass on `argus_qa` after the last merge, so it
+cannot conflict with module branches.
+
+## Batch 14f results
+
+**Wave 1 (50 tasks):** implemented by 5 agents (reports 10, sales 10, pos 9,
+catalog/stock 10, payroll/appointments 10) plus the global mobile pass (#15) by
+the orchestrator. Merged into `argus_qa`; `tsc` clean, **3210 tests / 431 files**
+green. All 50 submitted to `IN_REVIEW`. Only follow-up needed was the em-dash UI
+guard on two placeholder values (`fe87f1e`). Three tasks (#1226, #1239, #1244)
+had no source defect: routes and methods verified, live HTML 404 is the stale
+`.next` route manifest, documented in `erp/docs/dev-server-cache-404.md`.
+
+**Wave 2 (49 tasks + #15 already done):** claimed and split stock 10,
+purchasing/delivery 10, payroll 10, reports/admin 11, customers/promotions 8.
+
+**Wave 2 (49 tasks):** implemented by 5 agents (stock 10, purchasing/delivery 10,
+payroll 10, reports/admin 11, customers/promotions 8). Merged into `argus_qa`;
+`tsc` clean, **3212 tests / 431 files** green. All 49 submitted.
+Integration notes: two cosmetic merge conflicts (pagination rows where the
+responsive pass added `flex-wrap` and the agents added an `isError` guard) were
+resolved keeping both. Four tests pinned the old behaviour the tasks changed on
+purpose (blank commission rate, zero-value void copy, batch source link) and were
+updated with the behaviour change.
+
+**Wave 3 (50 tasks, priority-25 polish):** claimed and split 10 per agent across
+reports/stock-movements/P&L, catalog/stock/factory, delivery/rates, customers/
+waybill/broadcast, staff/POS/sales.
+
+**Wave 3 (50 tasks, priority-25 polish):** implemented by 5 agents (reports/
+stock-movements/P&L, catalog/stock/factory, delivery/rates, customers/waybill/
+broadcast, staff/POS/sales). Merged; `tsc` clean, **3212 tests / 431 files**
+green; all 50 submitted. One em-dash guard hit in the label preview copy and one
+retry-card conflict in `FailedDeliveriesClient.tsx` (two agents added the same
+retry); both fixed. Also picked up a leaked `batchId` link contract update and
+`flex-wrap`+`isError` merge resolutions from wave 2.
+
+**Wave 4 (final 35 tasks, priority-25 polish):** claimed after the queue reached
+0 pending; 7 per agent (attendance/commissions, payroll reports/petty cash, cash
+flow/payment accounts, reconciliation/recovery, saved-reports/audit/admin).
+The board has no pending tasks left; 184 tasks are claimed across the four waves.
+
+**Wave 4 (final 35 tasks, priority-25 polish):** implemented 7 per agent
+(attendance/commissions, payroll reports/petty cash, cash flow/payment accounts,
+reconciliation/recovery, saved-reports/audit/admin). Merged; one real integration
+conflict in `cashflow.service.ts` where #1253 moved `closingCash` and #1256 used it
+for the new cash-position insight - resolved by computing closing cash first.
+`tsc` clean, **3212 tests / 431 files** green; all 35 submitted.
+
+## Batch 14f final state
+
+All **184 previously pending tasks** (waves: 50 + 49 + 50 + 35) are implemented,
+merged into `argus_qa`, and submitted to `IN_REVIEW`. Board reads
+**0 pending, 0 in progress, 184 in review**. Each wave ran 5 parallel worktree
+agents with no test execution inside the agents; the orchestrator ran `tsc` and
+the full suite once per wave and fixed all fallout itself (4 contract updates,
+3 em-dash copy fixes, 3 merge conflicts, 1 ordering bug).
+
 ## Guardrails
 
 - Enforce security/money rules server-side, not only in UI.

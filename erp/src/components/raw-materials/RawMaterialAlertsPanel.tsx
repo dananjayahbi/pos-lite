@@ -87,7 +87,7 @@ export function RawMaterialAlertsPanel({ permissions }: RawMaterialAlertsPanelPr
             </div>
             <ul className="divide-y">
               {alerts.slice(0, 6).map((alert) => (
-                <li key={alert.rawMaterialId} className="flex items-center justify-between py-2">
+                <li key={alert.rawMaterialId} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <div>
                     <p className="text-sm font-medium text-espresso">{alert.name}</p>
                     <p className="text-xs text-mist-ink">

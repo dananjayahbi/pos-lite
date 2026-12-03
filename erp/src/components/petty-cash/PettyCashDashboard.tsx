@@ -162,7 +162,14 @@ export default function PettyCashDashboard({
   // cascading render) is needed when the fund query refreshes.
   const [categoryEdits, setCategoryEdits] = useState<string[] | null>(null);
 
-  const { data: response, isLoading } = useQuery<FundResponse>({
+  const {
+    data: response,
+    isLoading,
+    isError: loadError,
+    error: loadErrorValue,
+    isFetching,
+    refetch,
+  } = useQuery<FundResponse>({
     queryKey: ['petty-cash'],
     queryFn: async () => {
       const res = await fetch('/api/store/petty-cash');
@@ -382,6 +389,30 @@ export default function PettyCashDashboard({
               <Skeleton key={i} className="h-28 w-full" />
             ))}
           </div>
+        ) : loadError ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="font-display text-espresso">
+                Could not load petty cash
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-sm text-sand-ink">
+                {loadErrorValue instanceof Error
+                  ? loadErrorValue.message
+                  : 'The request failed before the fund could be loaded.'}
+              </p>
+              <Button
+                variant="outline"
+                className="border-mist text-espresso"
+                onClick={() => void refetch()}
+                disabled={isFetching}
+              >
+                {isFetching && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
         ) : response?.multipleFunds ? (
           <Card>
             <CardHeader>
@@ -521,7 +552,7 @@ export default function PettyCashDashboard({
                   {EXPENSE_CATEGORIES.map((cat) => (
                     <label
                       key={cat}
-                      className="flex items-center justify-between rounded-lg border border-mist px-3 py-2"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-mist px-3 py-2"
                     >
                       <span className="text-sm text-espresso">{CATEGORY_LABEL[cat] ?? cat}</span>
                       <Switch

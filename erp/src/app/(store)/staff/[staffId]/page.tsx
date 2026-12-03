@@ -151,6 +151,18 @@ export default function StaffDetailPage({
   const { data: sessionData } = useSession();
   const { hasPermission } = usePermissions();
 
+  const sessionRole = (sessionData?.user?.role as string) ?? '';
+  const sessionUserId = sessionData?.user?.id ?? '';
+  // ARGUS #1221: every hook must run before the loading/error/not-found early
+  // returns. This `useMemo` used to sit below them, so the first data render
+  // ran one hook more than the skeleton render and React threw, crashing every
+  // staff detail page before the profile could paint.
+  // ARGUS #346: an editor only sees roles their own role may assign.
+  const editableRoles = useMemo(
+    () => assignableRolesFor(sessionRole) as AssignableRole[],
+    [sessionRole],
+  );
+
   const [activeTab, setActiveTab] = useState<Tab>('profile');
   const [editOpen, setEditOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -214,7 +226,11 @@ export default function StaffDetailPage({
           {staffDetailErrorTitle(kind)}
         </p>
         <p className="text-sm text-sand-ink">
-          {error instanceof Error ? error.message : 'Please try again.'}
+          {kind === 'not-found'
+            ? 'This staff member does not exist in this store or has been removed.'
+            : error instanceof Error
+              ? error.message
+              : 'Please try again.'}
         </p>
         <div className="flex justify-center gap-2">
           {kind !== 'not-found' && (
@@ -247,13 +263,6 @@ export default function StaffDetailPage({
     );
   }
 
-  const sessionRole = (sessionData?.user?.role as string) ?? '';
-  const sessionUserId = sessionData?.user?.id ?? '';
-  // ARGUS #346: an editor only sees roles their own role may assign.
-  const editableRoles = useMemo(
-    () => assignableRolesFor(sessionRole) as AssignableRole[],
-    [sessionRole],
-  );
   // ARGUS #339: same gate as the API (staff:manage) plus the role hierarchy —
   // a manager must not reset an OWNER/manager above them.
   const canSetPassword =
@@ -911,7 +920,12 @@ function EditStaffForm({
             min="0"
             max="100"
             placeholder="e.g. 5.00"
-            {...form.register('commissionRate')}
+            {...form.register('commissionRate', {
+              setValueAs: (value) =>
+                value === '' || value === null || value === undefined
+                  ? undefined
+                  : String(value),
+            })}
           />
         </div>
       </div>

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { hasPermission } from '@/lib/utils/permissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
 
 export async function GET() {
   try {
@@ -18,6 +20,19 @@ export async function GET() {
       return NextResponse.json(
         { success: false, error: { code: 'UNAUTHORIZED', message: 'No tenant associated' } },
         { status: 401 },
+      );
+    }
+
+    // ARGUS #1159: the hub rendered these rows to every role. Movement history
+    // is stock data, so the API now enforces the same `stock:view` key as the
+    // movements list (and the hub page).
+    if (!hasPermission(session.user, PERMISSIONS.STOCK.viewStock)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'Insufficient permissions' },
+        },
+        { status: 403 },
       );
     }
 

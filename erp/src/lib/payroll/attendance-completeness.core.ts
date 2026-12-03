@@ -125,6 +125,11 @@ export function summarizeAttendanceCompleteness(
     (total, row) => total + row.completeness.missingDays,
     0,
   );
+  // Only the PARTIAL staff's own gap belongs in the partial message; the run
+  // total above also counts NO_DATA staff and must not be attributed to them.
+  const partialMissingDays = rows
+    .filter((row) => row.completeness.status === 'PARTIAL')
+    .reduce((total, row) => total + row.completeness.missingDays, 0);
 
   const messages: string[] = [];
   if (staffWithNoData.length > 0) {
@@ -138,8 +143,8 @@ export function summarizeAttendanceCompleteness(
     messages.push(
       `Attendance is incomplete for ${staffWithPartial.length} ${
         staffWithPartial.length === 1 ? 'employee' : 'employees'
-      } (${names(staffWithPartial)}): ${missingDays} working ${
-        missingDays === 1 ? 'day has' : 'days have'
+      } (${names(staffWithPartial)}): ${partialMissingDays} working ${
+        partialMissingDays === 1 ? 'day has' : 'days have'
       } no record and are treated as absent.`,
     );
   }

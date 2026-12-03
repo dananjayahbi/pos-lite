@@ -74,7 +74,7 @@ function PackagingAdjustForm({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="border-espresso/10 bg-espresso/[0.03] flex items-center justify-between rounded-lg border px-3 py-2">
+          <div className="border-espresso/10 bg-espresso/[0.03] flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
             <span className="text-espresso/60 text-sm">Current stock</span>
             <span className="text-espresso text-sm font-semibold">
               {formatPackagingQuantity(current, item.unit)}
@@ -94,7 +94,9 @@ function PackagingAdjustForm({
             />
             {Number.isFinite(parsed) && delta !== 0 ? (
               <p className="text-espresso/50 text-xs">
-                {delta > 0 ? `Adds ${delta}` : `Removes ${Math.abs(delta)}`} to inventory
+                {delta > 0
+                  ? `Adds ${delta} to inventory`
+                  : `Removes ${Math.abs(delta)} from inventory`}
               </p>
             ) : null}
             {error ? <p className="text-terracotta text-sm">{error}</p> : null}

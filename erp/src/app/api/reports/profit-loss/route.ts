@@ -54,6 +54,11 @@ export async function GET(request: NextRequest) {
       return errorJson("BAD_REQUEST", "Invalid date parameters", 400);
     }
 
+    // ARGUS #1164: an inverted range is invalid input, not a zero statement.
+    if (from.getTime() > to.getTime()) {
+      return errorJson("VALIDATION_ERROR", "From must be on or before To", 400);
+    }
+
     // ── 1. Revenue: completed sales aggregate ────────────────────
     // Revenue only from sales that actually have line items: legacy zero-line
     // sales carry a header subtotal but no product revenue/COGS, so counting
@@ -222,11 +227,13 @@ export async function GET(request: NextRequest) {
     // ── 7. Monthly data (last 12 months) ─────────────────────────
     // Same accounting basis as the period totals above: product revenue
     // (subtotal − cart discount), product COGS, and returns netted in the month
-    // they were processed.
+    // they were processed. ARGUS #1160: timestamps are stored in UTC, so a raw
+    // DATE_TRUNC bucketed the first 5h30m of each store (Asia/Colombo) month
+    // into the previous month. Shift to the store wall clock before truncating.
     const monthlyRevenue = await prisma.$queryRaw<
       { month: Date; revenue: Decimal; sale_count: bigint }[]
     >(Prisma.sql`
-      SELECT DATE_TRUNC('month', COALESCE("saleDate", "createdAt")) AS month,
+      SELECT DATE_TRUNC('month', COALESCE("saleDate", "createdAt") + interval '5 hours 30 minutes') AS month,
              COALESCE(SUM("subtotal" - "discountAmount"), 0) AS revenue,
              COUNT(*)::bigint AS sale_count
       FROM sales
@@ -237,14 +244,14 @@ export async function GET(request: NextRequest) {
         )
         AND COALESCE("saleDate", "createdAt") >= ${from}
         AND COALESCE("saleDate", "createdAt") <= ${to}
-      GROUP BY DATE_TRUNC('month', COALESCE("saleDate", "createdAt"))
+      GROUP BY DATE_TRUNC('month', COALESCE("saleDate", "createdAt") + interval '5 hours 30 minutes')
       ORDER BY month
     `);
 
     const monthlyCogs = await prisma.$queryRaw<
       { month: Date; cogs: Decimal }[]
     >(Prisma.sql`
-      SELECT DATE_TRUNC('month', COALESCE(s."saleDate", s."createdAt")) AS month,
+      SELECT DATE_TRUNC('month', COALESCE(s."saleDate", s."createdAt") + interval '5 hours 30 minutes') AS month,
              COALESCE(SUM(COALESCE(sl."costPriceSnapshot", pv."costPrice") * sl."quantity"), 0) AS cogs
       FROM sale_lines sl
       JOIN sales s ON sl."saleId" = s."id"
@@ -253,14 +260,14 @@ export async function GET(request: NextRequest) {
         AND s."status" = 'COMPLETED'
         AND COALESCE(s."saleDate", s."createdAt") >= ${from}
         AND COALESCE(s."saleDate", s."createdAt") <= ${to}
-      GROUP BY DATE_TRUNC('month', COALESCE(s."saleDate", s."createdAt"))
+      GROUP BY DATE_TRUNC('month', COALESCE(s."saleDate", s."createdAt") + interval '5 hours 30 minutes')
       ORDER BY month
     `);
 
     const monthlyReturns = await prisma.$queryRaw<
       { month: Date; returns: Decimal }[]
     >(Prisma.sql`
-      SELECT DATE_TRUNC('month', r."createdAt") AS month,
+      SELECT DATE_TRUNC('month', r."createdAt" + interval '5 hours 30 minutes') AS month,
              COALESCE(SUM(
                r."refundAmount" * CASE
                  WHEN s."subtotal" = 0 THEN 1
@@ -273,14 +280,14 @@ export async function GET(request: NextRequest) {
         AND r."status" = 'COMPLETED'
         AND r."createdAt" >= ${from}
         AND r."createdAt" <= ${to}
-      GROUP BY DATE_TRUNC('month', r."createdAt")
+      GROUP BY DATE_TRUNC('month', r."createdAt" + interval '5 hours 30 minutes')
       ORDER BY month
     `);
 
     const monthlyReturnedCogs = await prisma.$queryRaw<
       { month: Date; returned_cogs: Decimal }[]
     >(Prisma.sql`
-      SELECT DATE_TRUNC('month', r."createdAt") AS month,
+      SELECT DATE_TRUNC('month', r."createdAt" + interval '5 hours 30 minutes') AS month,
              COALESCE(SUM(COALESCE(sl."costPriceSnapshot", pv."costPrice") * rl."quantity"), 0) AS returned_cogs
       FROM return_lines rl
       JOIN returns r ON rl."returnId" = r."id"
@@ -290,20 +297,20 @@ export async function GET(request: NextRequest) {
         AND r."status" = 'COMPLETED'
         AND r."createdAt" >= ${from}
         AND r."createdAt" <= ${to}
-      GROUP BY DATE_TRUNC('month', r."createdAt")
+      GROUP BY DATE_TRUNC('month', r."createdAt" + interval '5 hours 30 minutes')
       ORDER BY month
     `);
 
     const monthlyExpenses = await prisma.$queryRaw<
       { month: Date; expenses: Decimal }[]
     >(Prisma.sql`
-      SELECT DATE_TRUNC('month', "expenseDate") AS month,
+      SELECT DATE_TRUNC('month', "expenseDate" + interval '5 hours 30 minutes') AS month,
              COALESCE(SUM("amount"), 0) AS expenses
       FROM expenses
       WHERE "tenantId" = ${tenantId}
         AND "expenseDate" >= ${from}
         AND "expenseDate" <= ${to}
-      GROUP BY DATE_TRUNC('month', "expenseDate")
+      GROUP BY DATE_TRUNC('month', "expenseDate" + interval '5 hours 30 minutes')
       ORDER BY month
     `);
 

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, Ban, ChevronLeft, ChevronRight, RotateCcw, Copy, Check, Pencil } from 'lucide-react';
+import { Eye, Ban, ChevronLeft, ChevronRight, RotateCcw, Copy, Check, Pencil, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatRupee, formatShortDate, formatShortTime } from '@/lib/format';
 import { copyTextToClipboard } from '@/lib/clipboard';
@@ -177,9 +177,10 @@ export function SaleHistoryTable() {
   // Void dialog
   const [voidSaleTarget, setVoidSaleTarget] = useState<Sale | null>(null);
   const [voidLoading, setVoidLoading] = useState(false);
+  const [voidError, setVoidError] = useState<string | null>(null);
 
   // Fetch sales
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: [SALES_QUERY_KEY, status, paymentMethod, dateRange, page, limit],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -198,11 +199,13 @@ export function SaleHistoryTable() {
 
       const res = await fetch(`/api/store/sales?${params.toString()}`);
       if (!res.ok) throw new Error('Failed to fetch sales');
-      return res.json() as Promise<{
+      const json = (await res.json()) as {
         success: boolean;
         data: Sale[];
         meta: { page: number; limit: number; total: number; totalPages: number };
-      }>;
+      };
+      if (!json.success) throw new Error('Failed to fetch sales');
+      return json;
     },
   });
 
@@ -226,26 +229,41 @@ export function SaleHistoryTable() {
   const handleVoid = async () => {
     if (!voidSaleTarget) return;
     setVoidLoading(true);
+    setVoidError(null);
     try {
       const res = await fetch(`/api/store/sales/${voidSaleTarget.id}/void`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
       });
       if (!res.ok) {
         const json = (await res.json().catch(() => null)) as {
           error?: { message?: string };
         } | null;
-        toast.error(json?.error?.message ?? 'Failed to void sale');
+        const message = json?.error?.message ?? 'Failed to void sale';
+        // ARGUS #1123: surface the failure inside the dialog and keep it open
+        // so the cashier can read why the sale could not be reversed instead
+        // of being left with a dialog that looks like it did nothing.
+        setVoidError(message);
+        toast.error(message);
         return;
       }
       toast.success(
         `Sale ${getShortId(voidSaleTarget.id)} has been voided and stock restored`,
       );
       void queryClient.invalidateQueries({ queryKey: [SALES_QUERY_KEY] });
+      // The void moves money and stock the shift report/ledger read, so refresh
+      // every cached view that shows the sale or the drawer.
+      void queryClient.invalidateQueries({ queryKey: ['current-shift'] });
+      void queryClient.invalidateQueries({ queryKey: ['shift-detail'] });
+      void queryClient.invalidateQueries({ queryKey: ['shift-detail-report'] });
+      setVoidSaleTarget(null);
     } catch {
-      toast.error('Network error. Please try again.');
+      const message = 'Network error. Please try again.';
+      setVoidError(message);
+      toast.error(message);
     } finally {
       setVoidLoading(false);
-      setVoidSaleTarget(null);
     }
   };
 
@@ -305,6 +323,28 @@ export function SaleHistoryTable() {
           {Array.from({ length: 5 }).map((_, i) => (
             <Skeleton key={i} className="h-10 rounded bg-linen" />
           ))}
+        </div>
+      ) : isError ? (
+        // ARGUS #1129: a failed fetch must not read as "no sales". Show an
+        // explicit load-failure state with a retry, and keep the filters so
+        // the operator can retry the same view.
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-10 text-center"
+        >
+          <AlertTriangle className="h-8 w-8 text-red-700" />
+          <div>
+            <p className="font-body text-sm font-semibold text-red-800">
+              Sales could not be loaded
+            </p>
+            <p className="text-sand-ink mt-1 font-body text-xs">
+              The sales list is unavailable - this is a load failure, not an empty ledger.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+            <RotateCcw className="mr-2 h-3.5 w-3.5" />
+            {isFetching ? 'Retrying…' : 'Retry'}
+          </Button>
         </div>
       ) : filteredSales.length === 0 ? (
         <div className="py-8 text-center">
@@ -426,7 +466,10 @@ export function SaleHistoryTable() {
                     {canVoid && sale.status === 'COMPLETED' && (
                       <button
                         type="button"
-                        onClick={() => setVoidSaleTarget(sale)}
+                        onClick={() => {
+                          setVoidError(null);
+                          setVoidSaleTarget(sale);
+                        }}
                         disabled={sale.lines.some((line) => (line.returnedQuantity ?? 0) > 0)}
                         title={
                           sale.lines.some((line) => (line.returnedQuantity ?? 0) > 0)
@@ -482,7 +525,7 @@ export function SaleHistoryTable() {
 
       {/* Pagination */}
       {meta.totalPages > 1 && (
-        <div className="flex items-center justify-between pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <p className="font-body text-xs text-mist-ink">
             Page {meta.page} of {meta.totalPages} ({meta.total} sales)
           </p>
@@ -513,7 +556,10 @@ export function SaleHistoryTable() {
       <Dialog
         open={voidSaleTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setVoidSaleTarget(null);
+          if (!open) {
+            setVoidSaleTarget(null);
+            setVoidError(null);
+          }
         }}
       >
         <DialogContent className="sm:max-w-md">
@@ -527,9 +573,17 @@ export function SaleHistoryTable() {
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
+            {voidError && (
+              <p className="w-full text-left font-body text-sm text-[#9B2226]">
+                {voidError}
+              </p>
+            )}
             <Button
               variant="outline"
-              onClick={() => setVoidSaleTarget(null)}
+              onClick={() => {
+                setVoidSaleTarget(null);
+                setVoidError(null);
+              }}
               disabled={voidLoading}
             >
               Cancel

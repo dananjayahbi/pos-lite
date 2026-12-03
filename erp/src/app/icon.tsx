@@ -7,7 +7,7 @@ import { auth } from '@/lib/auth';
  * Tenant-aware favicon.
  *
  * The ERP is multi-tenant, so the browser tab icon must match the tenant the
- * operator is signed in to instead of a fixed AyurPOS mark. The tenant is
+ * operator is signed in to instead of a fixed RuhunuWedagedara mark. The tenant is
  * resolved, most-specific first, from:
  *
  *   1. the `x-tenant-slug` header `src/proxy.ts` sets for tenant subdomains,
@@ -79,7 +79,7 @@ async function resolveTenantIconInfo(): Promise<TenantIconInfo | null> {
       });
       if (byDomain) return byDomain;
 
-      const suffix = '.ayurpos.com';
+      const suffix = '.ruhunuwedagedara.lk';
       if (host.endsWith(suffix)) {
         const subdomain = host.slice(0, -suffix.length);
         const bySubdomain = await prisma.tenant.findFirst({

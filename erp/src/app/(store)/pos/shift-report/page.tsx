@@ -135,7 +135,7 @@ function ShiftReportPageContent() {
     <ReportSurface>
       <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 print:max-w-none print:space-y-3 print:p-0">
       {/* Header */}
-      <div className="flex items-center justify-between print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
         <Link
           href="/staff/shifts"
           className="inline-flex items-center gap-1.5 text-sm text-sand-ink hover:text-espresso font-body transition-colors"
@@ -166,7 +166,7 @@ function ShiftReportPageContent() {
       {/* 1. Shift Summary */}
       <section className="rounded-lg border border-mist bg-white p-4 space-y-1">
         <h2 className="font-display text-lg text-espresso mb-2">Shift Summary</h2>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
           <Row label="Shift ID" value={shift.id.slice(-8).toUpperCase()} />
           <Row label="Cashier" value={shift.cashierName} />
           <Row label="Opened" value={formatDateTime(shift.openedAt)} />
@@ -189,6 +189,14 @@ function ShiftReportPageContent() {
         <Row label="Cash Sales" value={formatRupee(sales.cashSalesAmount)} />
         <Row label="Card Sales" value={formatRupee(sales.cardSalesAmount)} />
         <Row label="LankaQR Sales" value={formatRupee(sales.lankaqrSalesAmount)} />
+        <Row
+          label="Store Credit Sales"
+          value={formatRupee(sales.storeCreditSalesAmount)}
+        />
+        <Row
+          label="Exchange Credit Sales"
+          value={formatRupee(sales.exchangeCreditSalesAmount)}
+        />
         <Row label="Voided Sales" value={String(sales.voidedSalesCount)} />
         <Row label="Total Discounts Given" value={formatRupee(sales.totalDiscountAmount)} />
       </section>

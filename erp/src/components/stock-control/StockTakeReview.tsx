@@ -41,17 +41,19 @@ import {
 import { useStockTakeSession, type StockTakeItemDetail } from '@/hooks/useStockTakeSession';
 import { StockTakeId } from '@/components/stock-control/StockTakeId';
 import { staffDisplayName } from '@/lib/utils/staff-name';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 
 interface StockTakeReviewProps {
   sessionId: string;
   permissions: string[];
+  /** ARGUS #1167: maker-checker - the initiator can never approve their own count. */
+  userId: string;
 }
 
 type TabKey = 'all' | 'discrepancies' | 'matches';
 
 function formatDateTime(dateStr: string): string {
-  return formatStockMovementTimestamp(dateStr);
+  return formatStockMovementDisplayTimestamp(dateStr);
 }
 
 function DiscrepancyBadge({ value }: { value: number }) {
@@ -64,7 +66,7 @@ function DiscrepancyBadge({ value }: { value: number }) {
   return <span className="text-mist-ink">0</span>;
 }
 
-export function StockTakeReview({ sessionId, permissions }: StockTakeReviewProps) {
+export function StockTakeReview({ sessionId, permissions, userId }: StockTakeReviewProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   // ARGUS #210: approval applies stock corrections, so every stock cache and
@@ -190,6 +192,9 @@ export function StockTakeReview({ sessionId, permissions }: StockTakeReviewProps
 
   const isReadOnly = status === 'APPROVED' || status === 'REJECTED';
   const isPending = status === 'PENDING_APPROVAL';
+  // ARGUS #1167: the API refuses self-approval (maker-checker). Offer a
+  // disabled control with the reason instead of a button guaranteed to fail.
+  const isInitiator = sessionData.initiatedById === userId;
 
   // Computed data
   const allItems = sessionData.items;
@@ -221,6 +226,12 @@ export function StockTakeReview({ sessionId, permissions }: StockTakeReviewProps
 
   // Actions
   async function handleApprove() {
+    // ARGUS #1167: the API enforces maker-checker; never even send the request.
+    if (isInitiator) {
+      toast.error('You cannot approve a stock take you initiated');
+      setApproveDialogOpen(false);
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch(
@@ -362,7 +373,7 @@ export function StockTakeReview({ sessionId, permissions }: StockTakeReviewProps
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
             <div>
               <dt className="text-xs font-medium uppercase tracking-wider text-mist-ink">
                 Session ID
@@ -376,7 +387,9 @@ export function StockTakeReview({ sessionId, permissions }: StockTakeReviewProps
                 Scope
               </dt>
               <dd className="text-sm text-espresso">
-                {sessionData.categoryId ? 'Category' : 'Full Store'}
+                {sessionData.categoryId
+                  ? (sessionData.categoryName ?? 'Category Filter')
+                  : 'Full Store'}
               </dd>
             </div>
             <div>
@@ -598,11 +611,18 @@ export function StockTakeReview({ sessionId, permissions }: StockTakeReviewProps
       {isPending && (
         <div className="sticky bottom-0 z-10 -mx-4 border-t border-sand bg-white/95 px-4 py-4 shadow-[0_-2px_10px_rgba(0,0,0,0.05)] backdrop-blur-sm sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-            <p className="text-sm text-mist-ink">
-              {discrepancyItems.length === 0
-                ? `${allItems.length} items verified with no discrepancies`
-                : `${discrepancyItems.length} discrepanc${discrepancyItems.length !== 1 ? 'ies' : 'y'} found across ${allItems.length} items (net: ${netVariance > 0 ? '+' : ''}${netVariance})`}
-            </p>
+            <div>
+              <p className="text-sm text-mist-ink">
+                {discrepancyItems.length === 0
+                  ? `${allItems.length} items verified with no discrepancies`
+                  : `${discrepancyItems.length} discrepanc${discrepancyItems.length !== 1 ? 'ies' : 'y'} found across ${allItems.length} items (net: ${netVariance > 0 ? '+' : ''}${netVariance})`}
+              </p>
+              {isInitiator && (
+                <p className="mt-1 text-xs font-medium text-amber-700">
+                  You initiated this count, so another approver must approve it.
+                </p>
+              )}
+            </div>
             <div className="flex gap-3">
               <Button
                 variant="outline"
@@ -617,7 +637,12 @@ export function StockTakeReview({ sessionId, permissions }: StockTakeReviewProps
                 Reject
               </Button>
               <Button
-                disabled={submitting}
+                disabled={submitting || isInitiator}
+                title={
+                  isInitiator
+                    ? 'You cannot approve a stock take you initiated'
+                    : undefined
+                }
                 onClick={() => setApproveDialogOpen(true)}
               >
                 <CheckCircle2 className="mr-2 h-4 w-4" />

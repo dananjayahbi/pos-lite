@@ -70,7 +70,7 @@ async function generateOrderRef(tx: TxClient, tenantId: string): Promise<string>
 }
 
 export async function getDeliveries(tenantId: string, filters: DeliveryFilters) {
-  const { status, statuses, source, search, dateFrom, dateTo, includeCounts, page, limit } = filters;
+  const { status, statuses, source, search, dateFrom, dateTo, includeCounts, includeRecoverySummary, page, limit } = filters;
 
   const where: Prisma.DeliveryWhereInput = { tenantId, deletedAt: null };
   if (source) where.source = source;
@@ -114,7 +114,7 @@ export async function getDeliveries(tenantId: string, filters: DeliveryFilters) 
     where.status = status;
   }
 
-  const [total, items, statusGroups] = await Promise.all([
+  const [total, items, statusGroups, recoveryGroups] = await Promise.all([
     prisma.delivery.count({ where }),
     prisma.delivery.findMany({
       where,
@@ -141,11 +141,42 @@ export async function getDeliveries(tenantId: string, filters: DeliveryFilters) 
           _count: { _all: true },
         })
       : Promise.resolve([]),
+    // ARGUS #1207: the recovery KPI cards must describe the WHOLE failed and
+    // returned queue, not the current page. Aggregate server-side over the
+    // same search scope, pinned to the two recoverable statuses.
+    includeRecoverySummary === '1'
+      ? prisma.delivery.groupBy({
+          by: ['status'],
+          where: { ...countWhere, status: { in: ['FAILED', 'RETURNED'] } },
+          _count: { _all: true },
+          _sum: { codAmount: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const statusCounts = Object.fromEntries(
     statusGroups.map((group) => [group.status, group._count._all]),
   );
+
+  const recoverySummary =
+    includeRecoverySummary === '1'
+      ? recoveryGroups.reduce(
+          (summary, group) => {
+            const count = group._count._all;
+            const cod = Number(group._sum.codAmount ?? 0);
+            if (group.status === 'FAILED') summary.failed += count;
+            if (group.status === 'RETURNED') summary.returned += count;
+            summary.total += count;
+            summary.codTotal += Number.isFinite(cod) ? cod : 0;
+            return summary;
+          },
+          { total: 0, failed: 0, returned: 0, codTotal: 0 },
+        )
+      : undefined;
+
+  if (recoverySummary) {
+    recoverySummary.codTotal = Math.round((recoverySummary.codTotal + Number.EPSILON) * 100) / 100;
+  }
 
   return {
     items,
@@ -153,6 +184,7 @@ export async function getDeliveries(tenantId: string, filters: DeliveryFilters) 
     page,
     limit,
     ...(includeCounts === '1' ? { statusCounts } : {}),
+    ...(recoverySummary ? { recoverySummary } : {}),
   };
 }
 

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { ArrowLeft, PieChart } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, PieChart, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -36,13 +36,70 @@ const CHANNEL_CLASS: Record<BroadcastHistoryItem['channel'], string> = {
   WHATSAPP: 'border border-emerald-200 bg-emerald-50 text-emerald-700',
 };
 
+const CRITERIA_MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function criteriaAmount(value: unknown): string | null {
+  const amount = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(amount)) return null;
+  return `Rs. ${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * ARGUS #1216 — turn the stored targeting blob into the rules it actually
+ * describes. Handles both the current keys and the legacy `tag`/`spendMin`
+ * shape written by the first WhatsApp composer.
+ */
+function describeBroadcastCriteria(
+  criteria: Record<string, unknown>,
+  channel: BroadcastHistoryItem['channel'],
+): string[] {
+  const parts: string[] = [];
+
+  const tags =
+    typeof criteria.tags === 'string'
+      ? criteria.tags.trim()
+      : typeof criteria.tag === 'string'
+        ? criteria.tag.trim()
+        : '';
+  if (tags) parts.push(`Tags: ${tags}`);
+
+  if (typeof criteria.gender === 'string' && criteria.gender && criteria.gender !== 'ALL') {
+    const gender = criteria.gender.charAt(0) + criteria.gender.slice(1).toLowerCase();
+    parts.push(`Gender: ${gender}`);
+  }
+
+  const minSpend = criteriaAmount(criteria.minSpend ?? criteria.spendMin);
+  if (minSpend) parts.push(`Min spend ${minSpend}`);
+
+  const maxSpend = criteriaAmount(criteria.maxSpend ?? criteria.spendMax);
+  if (maxSpend) parts.push(`Max spend ${maxSpend}`);
+
+  const month = Number(criteria.birthdayMonth);
+  if (Number.isInteger(month) && month >= 1 && month <= 12) {
+    parts.push(`Birthday ${CRITERIA_MONTHS[month - 1]}`);
+  }
+
+  if (parts.length === 0) {
+    parts.push(
+      channel === 'EMAIL'
+        ? 'All customers with a valid email address'
+        : 'All customers with a phone number',
+    );
+  }
+
+  return parts;
+}
+
 function n(value: unknown, fallback = 0) {
   return typeof value === 'number' ? value : fallback;
 }
 
 export function BroadcastHistoryClient() {
   const [selected, setSelected] = useState<BroadcastHistoryItem | null>(null);
-  const { data, isLoading } = useQuery<{ success: boolean; data: BroadcastHistoryItem[] }>({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery<{ success: boolean; data: BroadcastHistoryItem[] }>({
     queryKey: ['broadcast-history'],
     queryFn: async () => {
       const res = await fetch('/api/broadcast/history');
@@ -77,6 +134,27 @@ export function BroadcastHistoryClient() {
         <div className="space-y-3">
           {Array.from({ length: 5 }).map((_, index) => <Skeleton key={index} className="h-28 w-full" />)}
         </div>
+      ) : isError ? (
+        // ARGUS #1214: an outage must never look like a store that never sent
+        // a campaign - show an explicit load failure with a retry.
+        <Card className="border-mist">
+          <CardContent
+            role="alert"
+            className="flex flex-col items-center gap-3 px-4 py-16 text-center"
+          >
+            <AlertTriangle className="h-8 w-8 text-red-700" />
+            <div>
+              <p className="font-medium text-red-800">Broadcast history could not be loaded</p>
+              <p className="mt-1 text-sm text-red-800/80">
+                This is a load failure - it does not mean no broadcasts were sent.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+              <RotateCcw className="mr-2 h-3.5 w-3.5" />
+              {isFetching ? 'Retrying…' : 'Retry'}
+            </Button>
+          </CardContent>
+        </Card>
       ) : broadcasts.length === 0 ? (
         <Card className="border-mist">
           <CardContent className="py-16 text-center text-sand-ink">No broadcasts sent yet.</CardContent>
@@ -170,8 +248,13 @@ export function BroadcastHistoryClient() {
 
                 <Card className="border-mist">
                   <CardHeader><CardTitle className="text-base text-espresso">Targeting snapshot</CardTitle></CardHeader>
-                  <CardContent className="font-mono text-xs text-sand-ink break-all">
-                    {JSON.stringify(selected.criteria ?? {}, null, 2)}
+                  <CardContent className="text-sm text-sand-ink">
+                    <p>
+                      {describeBroadcastCriteria(
+                        selected.criteria ?? {},
+                        selected.channel,
+                      ).join(' · ')}
+                    </p>
                   </CardContent>
                 </Card>
 

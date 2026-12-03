@@ -86,7 +86,7 @@ function DetailsEditor({ rows, onChange, disabled }: DetailsEditorProps) {
 
   return (
     <div className="rounded-lg border border-mist bg-linen/30 p-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Label className="font-body text-espresso">Account details</Label>
         <span className="font-body text-[11px] text-mist-ink">
           {rows.length}/{DETAILS_MAX_ROWS}

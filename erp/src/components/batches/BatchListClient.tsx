@@ -27,6 +27,11 @@ export function BatchListClient() {
 
   const page = Number(searchParams.get('page') ?? '1');
   const search = searchParams.get('search') ?? undefined;
+  // ARGUS #1155: a movement ledger row links here with the variant + exact
+  // batch it came from. Both are applied so the referenced batch resolves
+  // instead of the link landing on an unrelated/empty list.
+  const variantId = searchParams.get('variantId') ?? undefined;
+  const batchId = searchParams.get('batchId') ?? undefined;
   const expiryStatusRaw = searchParams.get('expiryStatus') ?? undefined;
   const expiryStatus =
     expiryStatusRaw === 'EXPIRED' || expiryStatusRaw === 'EXPIRING_SOON' || expiryStatusRaw === 'OK'
@@ -50,11 +55,13 @@ export function BatchListClient() {
     page,
     limit: 25,
     ...(search ? { search } : {}),
+    ...(variantId ? { variantId } : {}),
     ...(expiryStatus ? { expiryStatus } : {}),
   });
 
   const batches = data?.data ?? [];
   const meta = data?.meta;
+  const linkedBatchVisible = batchId ? batches.some((b) => b.id === batchId) : false;
 
   function updateParams(patch: Record<string, string | null>) {
     const params = new URLSearchParams(searchParams.toString());
@@ -91,14 +98,32 @@ export function BatchListClient() {
         </Select>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 md:grid-cols-4">
         <SummaryCard title="Total batches" value={meta?.totalBatches ?? 0} />
         <SummaryCard title="Healthy" value={meta?.healthyCount ?? 0} variant="ok" />
         <SummaryCard title="Expiring soon" value={meta?.expiringSoonCount ?? 0} variant="warn" />
         <SummaryCard title="Expired" value={meta?.expiredCount ?? 0} variant="danger" />
       </div>
 
-      <BatchTable batches={batches} isLoading={isLoading} />
+      {(variantId || batchId) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sand/60 bg-linen/50 px-3 py-2 text-sm text-espresso">
+          <span>Showing batches for the product on this movement.</span>
+          {batchId && !isLoading && !linkedBatchVisible && (
+            <span className="text-amber-700">
+              Batch not found in this list - it may have been fully consumed.
+            </span>
+          )}
+          <button
+            type="button"
+            className="ml-auto text-xs font-medium text-terracotta hover:underline"
+            onClick={() => updateParams({ variantId: null, batchId: null, page: '1' })}
+          >
+            Clear batch filter
+          </button>
+        </div>
+      )}
+
+      <BatchTable batches={batches} isLoading={isLoading} highlightBatchId={batchId} />
     </div>
   );
 }

@@ -71,7 +71,13 @@ export function AddCustomerPricingRuleDialog({
   rule = null,
 }: AddCustomerPricingRuleDialogProps) {
   const { data: variants = [] } = useVariantOptions();
-  const { data: tags = [], isLoading: tagsLoading } = useCustomerTagOptions(open);
+  const {
+    data: tags = [],
+    isLoading: tagsLoading,
+    isError: tagsError,
+    isFetching: tagsFetching,
+    refetch: refetchTags,
+  } = useCustomerTagOptions(open);
   const isEditing = rule !== null;
 
   return (
@@ -94,6 +100,9 @@ export function AddCustomerPricingRuleDialog({
           variants={variants}
           tags={tags}
           tagsLoading={tagsLoading}
+          tagsError={tagsError}
+          tagsFetching={tagsFetching}
+          onRetryTags={() => void refetchTags()}
           rule={rule}
           onSubmit={onSubmit}
           onCancel={() => onOpenChange(false)}
@@ -108,6 +117,9 @@ interface CustomerPricingRuleFormProps {
   variants: VariantOption[];
   tags: CustomerTagOption[];
   tagsLoading: boolean;
+  tagsError: boolean;
+  tagsFetching: boolean;
+  onRetryTags: () => void;
   rule: CustomerPricingRuleRow | null;
   onSubmit: (draft: CustomerPricingRuleDraft) => void;
   onCancel: () => void;
@@ -118,6 +130,9 @@ function CustomerPricingRuleForm({
   variants,
   tags,
   tagsLoading,
+  tagsError,
+  tagsFetching,
+  onRetryTags,
   rule,
   onSubmit,
   onCancel,
@@ -175,9 +190,11 @@ function CustomerPricingRuleForm({
           value={draft.customerTag}
           onChange={(e) => update({ customerTag: canonicalCustomerTag(e.target.value) })}
           className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm font-mono uppercase shadow-sm"
-          disabled={tagsLoading}
+          disabled={tagsLoading || tagsError}
         >
-          <option value="">{tagsLoading ? 'Loading customer tags...' : 'Select a customer tag'}</option>
+          <option value="">
+            {tagsLoading ? 'Loading customer tags...' : tagsError ? 'Customer tags unavailable' : 'Select a customer tag'}
+          </option>
           {tagOptions.map((tag) => (
             <option key={tag} value={tag}>
               {tag}
@@ -188,10 +205,29 @@ function CustomerPricingRuleForm({
           Tags come from customers. Values are stored upper-case, so "wholesale" and
           "WHOLESALE" are the same tag.
         </p>
-        {!tagsLoading && tags.length === 0 && draft.customerTag === '' && (
-          <p className="text-xs text-[#9B2226]">
-            No customer has a tag yet. Add a tag on a customer first.
-          </p>
+        {tagsError ? (
+          <div
+            role="alert"
+            className="flex flex-col gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+          >
+            <span>Customer tags could not be loaded - this is not an empty tag list.</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              onClick={onRetryTags}
+              disabled={tagsFetching}
+            >
+              {tagsFetching ? 'Retrying…' : 'Retry'}
+            </Button>
+          </div>
+        ) : (
+          !tagsLoading && tags.length === 0 && draft.customerTag === '' && (
+            <p className="text-xs text-[#9B2226]">
+              No customer has a tag yet. Add a tag on a customer first.
+            </p>
+          )
         )}
       </div>
 
@@ -236,7 +272,7 @@ function CustomerPricingRuleForm({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="cp-starts">Valid from</Label>
           <Input
@@ -261,7 +297,7 @@ function CustomerPricingRuleForm({
         window is valid.
       </p>
 
-      <div className="flex items-center justify-between rounded-lg border border-mist/40 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-mist/40 px-3 py-2">
         <div>
           <Label htmlFor="cp-active" className="text-sm text-espresso">Active</Label>
           <p className="text-xs text-mist-ink">Inactive rules never apply to a cart.</p>

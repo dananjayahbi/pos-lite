@@ -32,6 +32,16 @@ export function todayIso(): string {
   return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
 }
 
+/**
+ * ARGUS #1258 - money movements cannot be dated in the future. Compares the
+ * picked ISO day with the browser's today so the form rejects it before saving;
+ * the API enforces the same rule against the store's Colombo day.
+ */
+export function isFutureEntryDate(value: string): boolean {
+  if (!value) return false;
+  return value > todayIso();
+}
+
 export function formatEntryDate(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '-';
@@ -61,4 +71,30 @@ export function parseMoney(value: string | number | null | undefined): number | 
   if (value === null || value === undefined) return null;
   const num = typeof value === 'number' ? value : Number.parseFloat(value);
   return Number.isFinite(num) ? num : null;
+}
+
+function isIsoDay(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+  );
+}
+
+/**
+ * ARGUS #1259 - the Account Book sent reversed or malformed date filters to the
+ * API, which read them as an empty (reversed) or all-time (malformed) book.
+ * Returns an inline message, or `null` when the range is usable.
+ */
+export function validateBookDateRange(dateFrom: string, dateTo: string): string | null {
+  const from = dateFrom.trim();
+  const to = dateTo.trim();
+  if (from !== '' && !isIsoDay(from)) return 'Enter a valid From date.';
+  if (to !== '' && !isIsoDay(to)) return 'Enter a valid To date.';
+  if (from !== '' && to !== '' && from > to) {
+    return 'From date must be on or before the To date.';
+  }
+  return null;
 }

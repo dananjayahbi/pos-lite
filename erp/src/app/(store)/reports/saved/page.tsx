@@ -20,6 +20,7 @@ import {
   SAVED_REPORTS_PAGE_SIZE,
   filterSavedReports,
   paginateSavedReports,
+  savedReportDisplayTitle,
   savedReportFilterChips,
   savedReportsListMode,
 } from '@/lib/reports/savedReportsList.core';
@@ -30,11 +31,6 @@ import {
   buildSavedReportHref,
   savedReportDownloadHref,
 } from '@/lib/reports/savedReportLink.core';
-import {
-  buildReportHref,
-  normalizeReportType,
-  resolveReportTitle,
-} from '@/lib/reports/report-config';
 
 interface SavedReportRecord {
   id: string;
@@ -42,16 +38,15 @@ interface SavedReportRecord {
   reportType: string;
   filters: Record<string, unknown>;
   format?: string;
-  storageKey?: string | null;
-  fileUrl?: string | null;
+  /** Server-projected availability; the object key/URL stay server-side. */
+  hasArtifact?: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 function formatReportType(reportType: string) {
-  const slug = normalizeReportType(reportType);
-  if (!slug) return 'Unknown report';
-  return resolveReportTitle(buildReportHref(slug));
+  // ARGUS #1275: the group heading comes from the same resolver the search uses.
+  return savedReportDisplayTitle(reportType);
 }
 
 export default function SavedReportsPage() {
@@ -153,7 +148,7 @@ export default function SavedReportsPage() {
               setSearch(event.target.value);
               setPage(1);
             }}
-            placeholder="Search presets, filters, report type…"
+            placeholder="Search names, titles, filters…"
             aria-label="Search saved reports"
             className="pl-9"
           />
@@ -209,7 +204,7 @@ export default function SavedReportsPage() {
                 {groupReports.map((report) => {
                   const snapshot = savedReportSnapshotMeta(report.filters);
                   const chips = savedReportFilterChips(report.filters);
-                  const dataAsOf = snapshot.asOf ?? report.updatedAt ?? report.createdAt;
+                  const artifactReady = hasSavedReportArtifact(report);
                   return (
                   <div key={report.id} className="flex flex-col gap-4 rounded-lg border border-mist bg-pearl/40 p-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="space-y-1">
@@ -223,12 +218,13 @@ export default function SavedReportsPage() {
                         Created {formatShortDateTime(report.createdAt)} · Updated{' '}
                         {formatShortDateTime(report.updatedAt)}
                       </p>
-                      <p className="text-xs text-amber-800">
-                        Data as of {formatShortDateTime(dataAsOf)}
-                        {snapshot.asOf
-                          ? ' (saved snapshot; Open in App shows current data)'
-                          : ' (artifact generation time)'}
-                      </p>
+                      {(snapshot.asOf || artifactReady) && (
+                        <p className="text-xs text-amber-800">
+                          {snapshot.asOf
+                            ? `Data as of ${formatShortDateTime(snapshot.asOf)} (saved snapshot; Open in App shows current data)`
+                            : `Data as of ${formatShortDateTime(report.updatedAt)} (artifact generation time)`}
+                        </p>
+                      )}
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {chips.length === 0 ? (
                           <span className="text-xs text-sand-ink">No filters saved</span>

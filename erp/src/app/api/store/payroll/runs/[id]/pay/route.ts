@@ -27,6 +27,22 @@ export async function POST(
         { status: 403 },
       );
     }
+    // ARGUS #1240: paying a run moves salary and settles reserved commissions
+    // from a payment account, so it needs the owner-only payout permission —
+    // payroll:run alone is not enough (matches the #367 commission control).
+    if (!hasPermission(session.user, PERMISSIONS.PAYROLL.payCommission)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'FORBIDDEN',
+            message:
+              'Paying payroll requires owner approval (payroll:commission:payout)',
+          },
+        },
+        { status: 403 },
+      );
+    }
 
     const body: unknown = await request.json().catch(() => ({}));
     const parsed = MarkPayrollPaidSchema.safeParse(body ?? {});

@@ -14,7 +14,7 @@ import { AccountTypeBadge } from './AccountTypeBadge';
 import { AmountDateNoteFields } from './AmountDateNoteFields';
 import { DialogSubmitRow } from './DialogSubmitRow';
 import { formatRupee } from '@/lib/format';
-import { parseMoney, todayIso } from './paymentAccountLabels';
+import { isFutureEntryDate, parseMoney, todayIso } from './paymentAccountLabels';
 import type { PaymentAccount, WithdrawalPayload } from './paymentAccountTypes';
 
 interface WithdrawDialogProps {
@@ -64,12 +64,13 @@ function WithdrawForm({ account, accounts, onSubmit, onCancel }: WithdrawFormPro
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const futureDate = isFutureEntryDate(entryDate);
   const available = parseMoney(account.balance) ?? 0;
   const amountNumber = parseMoney(amount);
   const amountValid = amountNumber !== null && amountNumber > 0;
   const exceedsBalance = amountValid && amountNumber !== null && amountNumber > available;
 
-  const canSubmit = amountValid && !exceedsBalance && !isSubmitting;
+  const canSubmit = amountValid && !exceedsBalance && !futureDate && !isSubmitting;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -105,7 +106,7 @@ function WithdrawForm({ account, accounts, onSubmit, onCancel }: WithdrawFormPro
           <p className="font-body text-[11px] uppercase tracking-wide text-mist-ink">
             Source account
           </p>
-          <div className="mt-1 flex items-center justify-between gap-2">
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 gap-2">
             <div className="min-w-0">
               <p className="truncate font-display text-sm font-semibold text-espresso">
                 {account.name}
@@ -150,6 +151,8 @@ function WithdrawForm({ account, accounts, onSubmit, onCancel }: WithdrawFormPro
           onEntryDateChange={setEntryDate}
           note={note}
           onNoteChange={setNote}
+          dateMax={todayIso()}
+          dateError={futureDate ? 'Entry date cannot be in the future' : undefined}
           amountError={
             exceedsBalance
               ? `Amount exceeds the available balance of ${formatRupee(account.balance)}`

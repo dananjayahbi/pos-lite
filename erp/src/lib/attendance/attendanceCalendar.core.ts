@@ -206,6 +206,12 @@ export interface DeriveAttendanceStatusInput {
  *     >= fullDayMinutes   → PRESENT
  *     >= halfDayMinutes   → HALF_DAY
  *     below half (or 0)   → INSUFFICIENT (never a full Present badge).
+ *
+ * ARGUS #1227/#1242: a non-working day (weekend) is never graded, even when the
+ * person punched in. Grading a 4-minute weekend punch returned INSUFFICIENT,
+ * which the summary counted as Absent (contradicting the "nobody is absent"
+ * banner) and payroll charged as a no-pay day. Such a day stays OFF and the
+ * worked minutes are still shown on their own.
  */
 export function deriveAttendanceStatus(
   input: DeriveAttendanceStatusInput,
@@ -218,9 +224,9 @@ export function deriveAttendanceStatus(
   if (isCalendarHoliday(input.date, input.calendar)) return 'HOLIDAY';
 
   const workingDay = isWorkingDay(input.date, input.calendar);
-  // A non-working day without punches is Off; a weekend someone actually
-  // worked is graded by hours below (never Absent).
-  if (!workingDay && !input.hasPunches) return 'OFF';
+  // A non-working day is Off whether or not someone punched; its worked
+  // minutes are reported separately and it is never Absent/no-pay.
+  if (!workingDay) return 'OFF';
 
   // Never mark a future working day absent.
   if (input.date > input.today) return 'SCHEDULED';

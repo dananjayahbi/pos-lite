@@ -281,12 +281,13 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="e.g. Turmeric Capsules 500mg"
+              maxLength={160}
               required
             />
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Label>Ingredients (per unit produced)</Label>
               <Button
                 type="button"

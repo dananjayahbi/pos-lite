@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -38,7 +38,7 @@ import {
 } from '@/components/orders/selection';
 import { commonBulkStatusTargets } from '@/lib/services/dispatchStatus.core';
 import {
-  DEFAULT_DISPATCH_STATUS_SELECTION,
+  parseDispatchStatusSelection,
   resolveDispatchStatuses,
   type DispatchStatusSelection,
 } from '@/components/orders/dispatchQueue';
@@ -49,15 +49,19 @@ import type { DeliveryStatus } from '@/generated/prisma/client';
 
 export function OrdersPageClient() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { hasPermission } = usePermissions();
   const canEdit = hasPermission(PERMISSIONS.DELIVERY.editDelivery);
   const canDispatch = hasPermission(PERMISSIONS.DELIVERY.dispatchDelivery);
 
-  const [search, setSearch] = useState('');
-  const [statusSelection, setStatusSelection] = useState<DispatchStatusSelection>(
-    DEFAULT_DISPATCH_STATUS_SELECTION,
+  // ARGUS #1188: the filter/search/page are seeded from the URL, so a reload
+  // and a Back navigation from a delivery keep the dispatcher's view.
+  const initialPage = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
+  const [search, setSearch] = useState(searchParams.get('search') ?? '');
+  const [statusSelection, setStatusSelection] = useState<DispatchStatusSelection>(() =>
+    parseDispatchStatusSelection(searchParams.get('status')),
   );
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialPage);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   /** Which print action is currently running (`bulk-*` or `<kind>:<id>`). */
@@ -98,23 +102,41 @@ export function OrdersPageClient() {
   const canPrintWaybillNow = canPrintWaybill(templateState, template);
   const senderDecision = waybillSenderDecision(template);
 
+  /** Keep the address bar in sync with the current view (ARGUS #1188). */
+  const updateUrl = (patch: Record<string, string | null>) => {
+    const params = new URLSearchParams(searchParams.toString());
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === null || value === '') params.delete(key);
+      else params.set(key, value);
+    }
+    const query = params.toString();
+    router.replace(query ? `/orders?${query}` : '/orders');
+  };
+
   // Filters and paging clear the selection: bulk actions never silently include
   // rows the operator can no longer see (ARGUS #262).
   const handleSearchChange = (value: string) => {
     setSearch(value);
     setPage(1);
     setSelectedIds(new Set());
+    updateUrl({ search: value, page: null });
   };
 
   const handleStatusFilterChange = (value: DispatchStatusSelection) => {
     setStatusSelection(value);
     setPage(1);
     setSelectedIds(new Set());
+    updateUrl({
+      status: value === 'queue' ? null : value === null ? 'all' : value,
+      page: null,
+    });
   };
 
   const goToPage = (next: number) => {
-    setPage(Math.min(Math.max(1, next), summary.totalPages));
+    const target = Math.min(Math.max(1, next), summary.totalPages);
+    setPage(target);
     setSelectedIds(new Set());
+    updateUrl({ page: target <= 1 ? null : String(target) });
   };
 
   const toggle = (id: string) => setSelectedIds((prev) => toggleSelection(prev, id));

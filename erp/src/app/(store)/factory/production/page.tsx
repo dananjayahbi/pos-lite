@@ -6,7 +6,7 @@ import { PERMISSIONS } from '@/lib/constants/permissions';
 import { ProductionHistoryClient } from '@/components/bom/ProductionHistoryClient';
 
 export const metadata = {
-  title: 'Production History | AyurPOS',
+  title: 'Production History | RuhunuWedagedara',
 };
 
 /**

@@ -190,7 +190,7 @@ export default function SalesByStaffClient() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
       {/* ── Summary Cards ─────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:grid-cols-4">
         <StatCard
           label="Total Transactions"
           value={String(data.totals.totalTransactions)}
@@ -346,7 +346,7 @@ function StatCard({ label, value }: { label: string; value: string }) {
 function LoadingSkeleton() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <Card key={i}>
             <CardContent className="p-4">

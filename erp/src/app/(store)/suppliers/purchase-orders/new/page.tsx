@@ -1,4 +1,7 @@
-﻿import { auth } from '@/lib/auth';
+﻿import { redirect } from 'next/navigation';
+
+import { auth } from '@/lib/auth';
+import { denialRouteFor } from '@/lib/auth/page-guards';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { CreatePurchaseOrderClient } from '@/components/purchase-order/CreatePurchaseOrderClient';
@@ -13,8 +16,17 @@ import { CreatePurchaseOrderClient } from '@/components/purchase-order/CreatePur
  */
 export default async function NewPurchaseOrderPage() {
   const session = await auth();
-  const canApprove =
-    !!session?.user && hasPermission(session.user, PERMISSIONS.SUPPLIER.approvePurchaseOrder);
+  if (!session?.user) redirect('/login');
+  if (!session.user.tenantId) redirect(denialRouteFor(session.user));
+
+  // ARGUS #1174: the form shell rendered for roles without supplier access and
+  // only the eventual POST returned 403. Gate the page on the same permission
+  // the API requires.
+  if (!hasPermission(session.user, PERMISSIONS.SUPPLIER.createPurchaseOrder)) {
+    redirect('/dashboard');
+  }
+
+  const canApprove = hasPermission(session.user, PERMISSIONS.SUPPLIER.approvePurchaseOrder);
 
   return <CreatePurchaseOrderClient canApprove={canApprove} />;
 }

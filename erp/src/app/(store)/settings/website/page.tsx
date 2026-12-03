@@ -7,7 +7,7 @@ import { prisma } from '@/lib/prisma';
 import WebsiteSettingsForm from '@/components/settings/WebsiteSettingsForm';
 
 export const metadata = {
-  title: 'Website Configuration | AyurPOS',
+  title: 'Website Configuration | RuhunuWedagedara',
 };
 
 export default async function WebsiteSettingsPage() {

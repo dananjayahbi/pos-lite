@@ -11,17 +11,43 @@ import {
 } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatRupee } from '@/lib/format';
+import { formatChartAxisAmount } from './analytics';
 import type { TopProduct } from './types';
 
 interface TopProductsChartProps {
   data: TopProduct[];
 }
 
+interface ProductTickProps {
+  x?: number | string;
+  y?: number | string;
+  payload?: { value?: string | number } | undefined;
+}
+
 export function TopProductsChart({ data }: TopProductsChartProps) {
   const truncated = data.map((d) => ({
     ...d,
-    shortName: d.name.length > 18 ? `${d.name.slice(0, 16)}…` : d.name,
+    shortName: d.name.length > 22 ? `${d.name.slice(0, 20)}…` : d.name,
   }));
+
+  /**
+   * ARGUS #1112: a truncated bar label could not be identified. The tick keeps
+   * the compact label but carries the full product name in a native SVG tooltip
+   * and the axis is wider, so hovering the label reveals the product.
+   */
+  const renderProductTick = ({ x = 0, y = 0, payload }: ProductTickProps) => {
+    const shortName = String(payload?.value ?? '');
+    const fullName =
+      truncated.find((item) => item.shortName === shortName)?.name ?? shortName;
+    return (
+      <g transform={`translate(${x},${y})`}>
+        <title>{fullName}</title>
+        <text x={0} y={0} dy={4} textAnchor="end" fill="#3A2D28" fontSize={11}>
+          {shortName}
+        </text>
+      </g>
+    );
+  };
 
   return (
     <Card>
@@ -29,7 +55,7 @@ export function TopProductsChart({ data }: TopProductsChartProps) {
         <CardTitle className="text-base font-semibold text-espresso">
           Top Products
         </CardTitle>
-        <p className="text-xs text-sand-ink">By revenue · Last 7 days</p>
+        <p className="text-xs text-sand-ink">By revenue · excl. tax · last 7 days</p>
       </CardHeader>
       <CardContent>
         {data.length === 0 ? (
@@ -49,13 +75,13 @@ export function TopProductsChart({ data }: TopProductsChartProps) {
                 tick={{ fontSize: 11, fill: '#CBAD8D' }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`}
+                tickFormatter={formatChartAxisAmount}
               />
               <YAxis
                 type="category"
                 dataKey="shortName"
-                width={120}
-                tick={{ fontSize: 11, fill: '#3A2D28' }}
+                width={160}
+                tick={renderProductTick}
                 axisLine={false}
                 tickLine={false}
               />

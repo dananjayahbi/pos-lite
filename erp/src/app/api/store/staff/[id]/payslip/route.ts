@@ -106,7 +106,7 @@ export async function GET(
     });
 
     const staffName = staff.fullName?.trim() || staffDisplayName(staff.email);
-    const businessName = staff.tenant?.name ?? 'AyurPOS';
+    const businessName = staff.tenant?.name ?? 'RuhunuWedagedara';
     const role = staff.role.replace(/_/g, ' ');
 
     let pdf: Buffer;

@@ -39,6 +39,16 @@ const CommissionRateSchema = z
     message: COMMISSION_RATE_BOUND_MESSAGE,
   });
 
+/**
+ * ARGUS #1222: a blank commission rate means "no commission" (5 of 7 live
+ * staff have none). The number input submits `''` when left empty, which the
+ * shape regex rejected, blocking staff creation. Normalize blank to undefined.
+ */
+const OptionalCommissionRateSchema = z
+  .union([z.literal(''), CommissionRateSchema])
+  .transform((value) => (value === '' ? undefined : value))
+  .optional();
+
 /** Optional free-text field. Empty strings are normalized by the service. */
 const optionalText = (max: number) => z.string().trim().max(max).optional();
 
@@ -68,8 +78,23 @@ const NicSchema = z
   ])
   .optional();
 
-/** Optional secondary/contact number using the shared SL phone contract. */
-const ContactNumberSchema = z.union([z.literal(''), zSriLankaPhone()]).optional();
+/**
+ * Optional secondary/contact number using the shared SL phone contract.
+ *
+ * ARGUS #1224: a `z.union([z.literal(''), phone])` reported the union's generic
+ * "Invalid input" instead of the format message. Normalize a blank value away
+ * before piping into the phone schema so its plain-language message surfaces.
+ */
+const ContactNumberSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value) => (value === '' ? undefined : value))
+  .pipe(
+    zSriLankaPhone({
+      message: 'Enter a valid Sri Lankan phone number (+94XXXXXXXXX or 0XXXXXXXXX)',
+    }).optional(),
+  );
 
 const staffProfileFields = {
   fullName: optionalText(100),
@@ -88,7 +113,7 @@ const staffProfileFields = {
 export const CreateStaffSchema = z.object({
   email: z.string().email('Invalid email address'),
   role: StaffRole,
-  commissionRate: CommissionRateSchema.optional(),
+  commissionRate: OptionalCommissionRateSchema,
   ...staffProfileFields,
 });
 
@@ -96,7 +121,7 @@ export const UpdateStaffSchema = z.object({
   email: z.string().email('Invalid email address').optional(),
   role: StaffRole.optional(),
   isActive: z.boolean().optional(),
-  commissionRate: CommissionRateSchema.optional(),
+  commissionRate: OptionalCommissionRateSchema,
   permissions: z.array(PermissionValueSchema).optional(),
   ...staffProfileFields,
 });

@@ -167,7 +167,7 @@ const UpdateNullableIdSchema = z
   .transform((value) => (value === '' ? null : value));
 
 const PromotionFields = {
-  name: z.string().min(1).max(100),
+  name: z.string().min(1, 'Name is required').max(100, 'Name must be 100 characters or fewer'),
   type: z.enum([
     'CART_PERCENTAGE',
     'CART_FIXED',
@@ -200,7 +200,7 @@ const PromotionBaseSchema = z.object(PromotionFields);
  * refinements are attached explicitly and cannot be dropped by `.partial()`.
  */
 const PromotionUpdateBaseSchema = z.object({
-  name: z.string().min(1).max(100).optional(),
+  name: z.string().min(1, 'Name is required').max(100, 'Name must be 100 characters or fewer').optional(),
   type: PromotionFields.type.optional(),
   value: z.number().min(0).optional(),
   promoCode: z.string().trim().toUpperCase().max(50).optional(),

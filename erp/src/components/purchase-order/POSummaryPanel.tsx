@@ -72,7 +72,7 @@ export function POSummaryPanel({
             {lines.map((line, index) => (
               <div
                 key={`${line.label}-${index}`}
-                className="flex items-center justify-between gap-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 gap-3 text-sm"
               >
                 <span className="min-w-0 flex-1 truncate text-espresso">{line.label}</span>
                 <span className="shrink-0 font-mono text-xs text-mist-ink">
@@ -84,11 +84,11 @@ export function POSummaryPanel({
         )}
 
         <div className="space-y-1.5 border-t border-sand/30 pt-3 text-sm">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-mist-ink">Subtotal</span>
             <span className="font-mono text-espresso">{formatRupee(totals.subtotal)}</span>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-mist-ink">
               Discount
               {discountType === 'PERCENTAGE' && totals.discountAmount > 0
@@ -99,7 +99,7 @@ export function POSummaryPanel({
               {totals.discountAmount > 0 ? `− ${formatRupee(totals.discountAmount)}` : '-'}
             </span>
           </div>
-          <div className="flex items-center justify-between border-t border-sand/30 pt-2 text-base font-semibold">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sand/30 pt-2 text-base font-semibold">
             <span className="text-espresso">Total payable</span>
             <span className="font-mono text-espresso">{formatRupee(totals.total)}</span>
           </div>

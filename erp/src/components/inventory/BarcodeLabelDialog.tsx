@@ -217,7 +217,7 @@ export function BarcodeLabelDialog({
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="min-w-[700px] max-w-[850px]">
+        <DialogContent className="w-full min-w-0 max-w-[calc(100vw-2rem)] sm:min-w-[700px] sm:max-w-[850px]">
           <DialogHeader>
             <DialogTitle className="font-display text-espresso">
               Print Barcode Labels
@@ -253,7 +253,7 @@ export function BarcodeLabelDialog({
                 {isA4 ? (
                   previewA4Page ? (
                     <div className="w-full max-w-[360px]">
-                      <div className="mb-2 flex items-center justify-between font-body text-xs text-mist-ink">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-body text-xs text-mist-ink">
                         <span>
                           A4 preview · page {safeA4PageIndex + 1} of {a4PageCount}
                         </span>
@@ -264,7 +264,7 @@ export function BarcodeLabelDialog({
                       </div>
                       <BarcodeSheetPage labels={previewA4Page} scale={0.4} />
                       {a4PageCount > 1 ? (
-                        <div className="mt-2 flex items-center justify-between">
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                           <Button
                             type="button"
                             variant="outline"
@@ -363,7 +363,7 @@ export function BarcodeLabelDialog({
                     return (
                       <li
                         key={variant.id}
-                        className="flex items-center justify-between gap-2 rounded border border-sand/30 bg-pearl px-2 py-1 font-body text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 gap-2 rounded border border-sand/30 bg-pearl px-2 py-1 font-body text-xs"
                       >
                         <span className="min-w-0 truncate text-espresso">
                           {variant.sku}
@@ -400,7 +400,7 @@ export function BarcodeLabelDialog({
                   {variants.map((v) => (
                     <div
                       key={v.id}
-                      className="flex items-center justify-between gap-2 rounded-md border border-sand/30 bg-pearl px-2 py-1.5"
+                      className="flex flex-wrap items-center justify-between gap-2 gap-2 rounded-md border border-sand/30 bg-pearl px-2 py-1.5"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="font-mono text-xs text-espresso truncate">

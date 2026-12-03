@@ -649,7 +649,7 @@ export function buildReturnReceiptHtml(
 
   <footer class="doc-footer">
     ${footerLines.map((footerLine) => `<div>${esc(footerLine)}</div>`).join('')}
-    <div class="powered">Powered by AyurPOS &middot; Printed ${printTimestamp}</div>
+    <div class="powered">Powered by RuhunuWedagedara &middot; Printed ${printTimestamp}</div>
   </footer>
 
 </main>

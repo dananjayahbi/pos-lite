@@ -161,7 +161,7 @@ export default function ZeroValueAuditClient() {
   return (
     <div className="space-y-4">
       {/* Summary counts per reason */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { key: "BANK_PAYMENT", label: "Bank Payment", color: "text-[#2D6A4F]" },
           { key: "PRODUCT_REPLACEMENT", label: "Replacement", color: "text-terracotta" },

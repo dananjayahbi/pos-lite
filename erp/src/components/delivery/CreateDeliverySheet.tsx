@@ -95,6 +95,9 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
     text: string;
   }>;
   const usingFallbackCities = locations.data?.source === 'FALLBACK';
+  // ARGUS #1191: districts come only from the synced courier cache. An empty
+  // list used to leave a dead dropdown and an estimate that could never resolve.
+  const districtsUnavailable = !locations.isLoading && !locations.isError && districts.length === 0;
 
   const onSubmit = (data: z.output<typeof CreateDeliverySchema>) => {
     createDelivery.mutate(data, { onSuccess: closeCreate });
@@ -108,6 +111,28 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
           <SheetDescription>Create a manual delivery order.</SheetDescription>
         </SheetHeader>
 
+        {locations.isError && (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-body text-sm text-red-700"
+          >
+            <span>
+              Could not load courier locations
+              {locations.error instanceof Error ? `: ${locations.error.message}` : '.'}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="border-red-200 bg-white text-red-700 hover:bg-red-100"
+              onClick={() => void locations.refetch()}
+              disabled={locations.isFetching}
+            >
+              {locations.isFetching ? 'Retrying…' : 'Retry'}
+            </Button>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
           {/* Recipient */}
           <div className="space-y-1.5">
@@ -118,7 +143,7 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="phone">Phone *</Label>
               <Input id="phone" {...register('address.phone')} placeholder="+94XXXXXXXXX" />
@@ -154,6 +179,7 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
             <Label>District</Label>
             <Select
               value={districtId ? String(districtId) : ''}
+              disabled={districts.length === 0}
               onValueChange={(value) => {
                 const district = districts.find((d) => String(d.id) === value);
                 setValue('address.districtId', district?.id, { shouldValidate: true });
@@ -162,7 +188,13 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
             >
               <SelectTrigger>
                 <SelectValue
-                  placeholder={locations.isLoading ? 'Loading districts...' : 'Select district'}
+                  placeholder={
+                    locations.isLoading
+                      ? 'Loading districts...'
+                      : districtsUnavailable
+                        ? 'Districts unavailable'
+                        : 'Select district'
+                  }
                 />
               </SelectTrigger>
               <SelectContent>
@@ -173,9 +205,19 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-espresso/50">
-              Optional. Used with the city for district/city zone rates.
-            </p>
+            {districtsUnavailable ? (
+              <p className="text-xs text-amber-800">
+                District options need synced Trans Express locations. Sync locations in{' '}
+                <a href="/delivery/settings" className="underline">
+                  Courier Settings
+                </a>{' '}
+                to estimate district or zone rates before saving.
+              </p>
+            ) : (
+              <p className="text-xs text-espresso/50">
+                Optional. Used with the city for district/city zone rates.
+              </p>
+            )}
           </div>
 
           {/* City */}
@@ -183,6 +225,7 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
             <Label>City *</Label>
             <Select
               value={cityName ?? ''}
+              disabled={cities.length === 0}
               onValueChange={(name) => {
                 const city = cities.find((c) => c.name === name);
                 setValue('address.cityName', name, { shouldValidate: true });
@@ -190,7 +233,15 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
               }}
             >
               <SelectTrigger>
-                <SelectValue placeholder={locations.isLoading ? 'Loading cities...' : 'Select city'} />
+                <SelectValue
+                  placeholder={
+                    locations.isLoading
+                      ? 'Loading cities...'
+                      : cities.length === 0
+                        ? 'Cities unavailable'
+                        : 'Select city'
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
                 {cities.map((city) => (
@@ -215,12 +266,15 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
           <div className="space-y-1.5">
             <Label htmlFor="codAmount">Goods value (COD)</Label>
             <Input id="codAmount" type="number" step="0.01" {...register('codAmount')} placeholder="0.00" />
+            {errors.codAmount && (
+              <p className="text-sm text-terracotta">{errors.codAmount.message}</p>
+            )}
             <p className="text-xs text-espresso/60">
               Value of the goods. The shipping fee is added and collected on delivery.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="itemCount">Item Count</Label>
               <Input id="itemCount" type="number" {...register('itemCount')} />
@@ -237,13 +291,18 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
                 {...register('totalWeightKg')}
                 placeholder="0.00"
               />
+              {errors.totalWeightKg && (
+                <p className="text-sm text-terracotta">{errors.totalWeightKg.message}</p>
+              )}
             </div>
           </div>
 
           {/* Rate preview */}
           {previewState === 'incomplete' && (
             <p className="text-espresso/50 text-xs">
-              Enter a weight and choose a city or district to estimate the shipping fee.
+              {weight && cityName && !cityId
+                ? 'This city has no courier location id, so the fee cannot be estimated. Sync Trans Express locations in Courier Settings; the card default applies until then.'
+                : 'Enter a weight and choose a city or district to estimate the shipping fee.'}
             </p>
           )}
           {previewState === 'loading' && (
@@ -305,6 +364,9 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
               placeholder="Any additional notes..."
               rows={3}
             />
+            {errors.notes && (
+              <p className="text-sm text-terracotta">{errors.notes.message}</p>
+            )}
           </div>
 
           <div className="flex justify-end gap-2 pt-4">

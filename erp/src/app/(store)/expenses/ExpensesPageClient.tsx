@@ -47,6 +47,7 @@ import { formatRupee } from '@/lib/format';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { ReceiptUploader } from '@/components/expenses/ReceiptUploader';
+import { formatExpenseDayYmd } from '@/lib/expenses/expense-date';
 import { PettyCashFundPicker } from '@/components/expenses/PettyCashFundPicker';
 import { ExpenseExportButton } from '@/components/expenses/ExpenseExportButton';
 import { ExpenseAccountCell } from '@/components/expenses/ExpenseAccountCell';
@@ -259,7 +260,7 @@ export default function ExpensesPageClient({
       // seeding 0 (which the form would immediately reject).
       amount: '' as unknown as number,
       description: '',
-      expenseDate: new Date().toISOString().slice(0, 10),
+      expenseDate: formatExpenseDayYmd(),
       pettyCashFundId: initialFundId ?? undefined,
       paymentAccountId: undefined,
     },
@@ -377,7 +378,7 @@ export default function ExpensesPageClient({
   return (
     <div className="space-y-6 p-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-bold text-espresso">Expenses</h1>
           {canCreate && !canApprove && (

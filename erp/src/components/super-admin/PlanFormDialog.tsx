@@ -156,7 +156,7 @@ export default function PlanFormDialog({
           </div>
 
           {/* Prices */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label htmlFor="monthly-price">Monthly Price (LKR)</Label>
               <Input
@@ -186,7 +186,7 @@ export default function PlanFormDialog({
           </div>
 
           {/* Limits */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label htmlFor="max-users">Max Users</Label>
               <Input

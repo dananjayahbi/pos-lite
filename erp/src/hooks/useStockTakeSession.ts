@@ -30,6 +30,8 @@ export interface StockTakeSessionDetail {
   id: string;
   tenantId: string;
   categoryId: string | null;
+  /** ARGUS #1168: tenant-scoped category name for a scoped session. */
+  categoryName?: string | null;
   status: string;
   initiatedById: string;
   initiatedBy: { email: string };

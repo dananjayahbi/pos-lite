@@ -19,7 +19,7 @@ export function PageSkeleton({ rows = 6, caption = 'Select an item to see detail
     <div className="flex gap-6 p-6" aria-busy="true" aria-live="polite">
       {/* Left panel */}
       <div className="w-3/5 space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="space-y-2">
             <div className="h-6 w-32 animate-pulse rounded bg-sand" />
             <div className="h-3 w-20 animate-pulse rounded bg-sand/70" />

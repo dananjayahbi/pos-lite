@@ -156,7 +156,7 @@ export function AboutContactTab({ config, onChange }: AboutContactTabProps) {
 
           {/* Values section */}
           <div>
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <h4 className="text-sm font-medium text-espresso">Values Section</h4>
               <Button variant="outline" size="sm" onClick={addValue}>
                 <Plus className="h-3.5 w-3.5 mr-1" /> Add Value

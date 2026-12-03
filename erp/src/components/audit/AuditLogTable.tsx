@@ -11,6 +11,7 @@ import {
   auditChangeSummary,
   formatAuditActionLabel,
   formatAuditDateTime,
+  formatAuditEntityLabel,
   formatAuditRoleLabel,
 } from '@/lib/audit/auditPresentation.core';
 import {
@@ -255,7 +256,7 @@ export default function AuditLogTable({ filters }: AuditLogTableProps) {
                   <Badge
                     className={`${ENTITY_TYPE_COLORS[entry.entityType] ?? 'bg-pearl text-espresso border border-mist'} hover:opacity-90`}
                   >
-                    {entry.entityType.replace(/([a-z])([A-Z])/g, '$1 $2')}
+                    {formatAuditEntityLabel(entry.entityType)}
                   </Badge>
                 </TableCell>
                 <TableCell
@@ -283,7 +284,7 @@ export default function AuditLogTable({ filters }: AuditLogTableProps) {
                   {auditChangeSummary(entry.before, entry.after)}
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-sm text-sand-ink">
-                  {formatAuditDateTime(entry.createdAt)}
+                  {formatAuditDateTime(entry.createdAt, 'Asia/Colombo')}
                 </TableCell>
               </TableRow>
             ))}
@@ -293,7 +294,7 @@ export default function AuditLogTable({ filters }: AuditLogTableProps) {
 
       {/* Pagination */}
       {data && data.total > 0 && (
-        <div className="flex items-center justify-between pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
           <p className="text-sm text-sand-ink">
             Showing {rangeStart} – {rangeEnd} of {data.total}
           </p>

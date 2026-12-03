@@ -69,7 +69,7 @@ export function CustomerValueInsights({
             <>
               <ul className="space-y-2">
                 {preferredCategories.map((c) => (
-                  <li key={c.categoryId} className="flex items-center justify-between gap-2">
+                  <li key={c.categoryId} className="flex flex-wrap items-center justify-between gap-2 gap-2">
                     <Badge variant="secondary" className="text-xs">
                       {c.categoryName}
                     </Badge>

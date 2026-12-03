@@ -1,11 +1,13 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
+  AlertTriangle,
   Bell,
   Check,
   CheckCheck,
+  RotateCcw,
   XCircle,
 } from 'lucide-react';
 import { normalizeRupeeText } from '@/lib/format';
@@ -23,8 +25,21 @@ import {
   buildSaleVoidedCopy,
   isVoidedSaleAlert,
 } from '@/lib/notifications/sale-alert-copy';
+import { buildReturnProcessedCopy } from '@/lib/notifications/return-alert-copy';
 
 type NotificationStatusFilter = 'all' | 'read' | 'unread';
+
+const STATUS_FILTERS: NotificationStatusFilter[] = ['all', 'unread', 'read'];
+
+/** ARGUS #1120: the filter lives in the URL so a reload or shared link keeps it. */
+function parseStatusFilter(value: string | null): NotificationStatusFilter {
+  return value === 'unread' || value === 'read' ? value : 'all';
+}
+
+function parsePage(value: string | null): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : 1;
+}
 
 /**
  * OBS-57 (documentation only — no behaviour change): this is a `'use client'`
@@ -40,12 +55,42 @@ type NotificationStatusFilter = 'all' | 'read' | 'unread';
  */
 
 export default function NotificationsPage() {
-  const router = useRouter();
-  const invalidate = useInvalidateNotifications();
-  const [status, setStatus] = useState<NotificationStatusFilter>('all');
-  const [page, setPage] = useState(1);
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-6 p-6">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-96 w-full" />
+        </div>
+      }
+    >
+      <NotificationsPageContent />
+    </Suspense>
+  );
+}
 
-  const { data, isLoading } = useGetNotifications({ status, page, limit: 20 });
+function NotificationsPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const invalidate = useInvalidateNotifications();
+  const status = parseStatusFilter(searchParams.get('status'));
+  const page = parsePage(searchParams.get('page'));
+
+  function updateQuery(next: { status?: NotificationStatusFilter; page?: number }) {
+    const params = new URLSearchParams(searchParams.toString());
+    const nextStatus = next.status ?? status;
+    // Changing the filter always returns to the first page; an explicit page
+    // change (prev/next) keeps the current filter.
+    const nextPage = next.page ?? (next.status ? 1 : page);
+    if (nextStatus === 'all') params.delete('status');
+    else params.set('status', nextStatus);
+    if (nextPage <= 1) params.delete('page');
+    else params.set('page', String(nextPage));
+    const query = params.toString();
+    router.replace(query ? `/notifications?${query}` : '/notifications', { scroll: false });
+  }
+
+  const { data, isLoading, isError, refetch, isFetching } = useGetNotifications({ status, page, limit: 20 });
   const notifications = data?.data.notifications ?? [];
   const unreadCount = data?.data.unreadCount ?? 0;
   const meta = data?.meta;
@@ -82,26 +127,33 @@ export default function NotificationsPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {(['all', 'unread', 'read'] as NotificationStatusFilter[]).map((filter) => (
+          {STATUS_FILTERS.map((filter) => (
             <Button
               key={filter}
               variant={status === filter ? 'default' : 'outline'}
-              onClick={() => {
-                setStatus(filter);
-                setPage(1);
-              }}
+              onClick={() => updateQuery({ status: filter })}
+              aria-pressed={status === filter}
               className={status === filter ? 'bg-espresso text-pearl hover:bg-espresso/90' : ''}
             >
               {filter === 'all' ? 'All' : filter === 'unread' ? 'Unread' : 'Read'}
             </Button>
           ))}
 
-          <Button variant="outline" onClick={handleMarkAllRead} disabled={unreadCount === 0}>
+          <Button variant="outline" onClick={handleMarkAllRead} disabled={isError || unreadCount === 0}>
             <CheckCheck className="mr-2 h-4 w-4" />
             Mark all read
           </Button>
         </div>
       </div>
+
+      {/* Announces the active filter and result count to assistive tech (#1121). */}
+      <p className="sr-only" role="status" aria-live="polite">
+        {isLoading
+          ? `Loading ${status === 'all' ? 'all' : status} notifications.`
+          : isError
+            ? 'Notifications could not be loaded.'
+            : `Showing ${status === 'all' ? 'all' : status} notifications: ${notifications.length} shown, ${unreadCount} unread.`}
+      </p>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
@@ -109,7 +161,9 @@ export default function NotificationsPage() {
             <CardTitle className="text-sm text-sand-ink">Unread right now</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-display text-3xl text-espresso">{unreadCount}</p>
+            <p className="font-display text-3xl text-espresso">
+              {isError ? '–' : unreadCount}
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -117,7 +171,9 @@ export default function NotificationsPage() {
             <CardTitle className="text-sm text-sand-ink">Showing</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-display text-3xl text-espresso">{notifications.length}</p>
+            <p className="font-display text-3xl text-espresso">
+              {isError || isLoading ? '–' : notifications.length}
+            </p>
           </CardContent>
         </Card>
         <Card>
@@ -136,6 +192,23 @@ export default function NotificationsPage() {
             Array.from({ length: 6 }).map((_, index) => (
               <Skeleton key={index} className="h-24 w-full" />
             ))
+          ) : isError ? (
+            <div
+              role="alert"
+              className="flex flex-col items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-10 text-center"
+            >
+              <AlertTriangle className="h-8 w-8 text-red-700" />
+              <div>
+                <p className="font-medium text-red-800">Notifications could not be loaded</p>
+                <p className="mt-1 text-sm text-red-800/80">
+                  This is a load failure - it does not mean the inbox is empty.
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+                <RotateCcw className="mr-2 h-3.5 w-3.5" />
+                {isFetching ? 'Retrying…' : 'Retry'}
+              </Button>
+            </div>
           ) : notifications.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
               <Bell className="h-10 w-10 text-mist-ink" />
@@ -170,13 +243,17 @@ export default function NotificationsPage() {
               const title = isVoidedSale
                 ? SALE_VOIDED_TITLE
                 : (completedCopy?.title ?? notification.title);
+              const returnCopy =
+                notification.type === 'RETURN_PROCESSED' && notification.relatedReturn
+                  ? buildReturnProcessedCopy(notification.relatedReturn)
+                  : null;
               const body = normalizeRupeeText(
                 isVoidedSale && notification.relatedSale
                   ? buildSaleVoidedCopy(
                       notification.relatedEntityId ?? '',
                       notification.relatedSale.totalAmount,
                     ).body
-                  : (completedCopy?.body ?? notification.body),
+                  : (returnCopy ?? completedCopy?.body ?? notification.body),
               );
 
               return (
@@ -223,16 +300,16 @@ export default function NotificationsPage() {
         </CardContent>
       </Card>
 
-      {meta && meta.total > meta.limit && (
-        <div className="flex items-center justify-between">
+      {!isError && meta && meta.total > meta.limit && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-sand-ink">
             Page {meta.page} · {meta.total} total notifications
           </p>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => updateQuery({ page: page - 1 })}>
               Previous
             </Button>
-            <Button variant="outline" size="sm" disabled={!meta.hasMore} onClick={() => setPage((current) => current + 1)}>
+            <Button variant="outline" size="sm" disabled={!meta.hasMore} onClick={() => updateQuery({ page: page + 1 })}>
               Next
             </Button>
           </div>

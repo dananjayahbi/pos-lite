@@ -32,9 +32,39 @@ const expenseRelations = {
   recordedBy: { select: { email: true } },
   // ARGUS #399: the Account column needs the fund name when the spend is
   // settled through a petty-cash fund rather than a named payment account.
-  paymentAccount: { select: { id: true, name: true } },
   pettyCashFund: { select: { id: true, name: true } },
 } as const;
+
+/**
+ * ARGUS #1248: `Expense.paymentAccountId` is a plain column — it has no Prisma
+ * relation to `PaymentAccount` (see schema.prisma). Including `paymentAccount`
+ * in the expense query made Prisma reject *every* read, so the register showed
+ * no rows and no total. Resolve the account name in one extra tenant-scoped
+ * query and attach it in the shape the list/detail/CSV consumers expect.
+ */
+async function attachPaymentAccounts<T extends { paymentAccountId: string | null }>(
+  tenantId: string,
+  rows: T[],
+): Promise<Array<T & { paymentAccount: { id: string; name: string } | null }>> {
+  const accountIds = Array.from(
+    new Set(rows.map((row) => row.paymentAccountId).filter((id): id is string => Boolean(id))),
+  );
+
+  if (accountIds.length === 0) {
+    return rows.map((row) => ({ ...row, paymentAccount: null }));
+  }
+
+  const accounts = await prisma.paymentAccount.findMany({
+    where: { tenantId, id: { in: accountIds } },
+    select: { id: true, name: true },
+  });
+  const byId = new Map(accounts.map((account) => [account.id, account]));
+
+  return rows.map((row) => ({
+    ...row,
+    paymentAccount: row.paymentAccountId ? (byId.get(row.paymentAccountId) ?? null) : null,
+  }));
+}
 
 /**
  * ARGUS #401 - expense audits commit with the expense/ledger write instead of
@@ -132,7 +162,7 @@ export async function getExpenses(tenantId: string, filters: ExpenseFilters) {
   ]);
 
   return {
-    expenses,
+    expenses: await attachPaymentAccounts(tenantId, expenses),
     total,
     totalAmount: (aggregate._sum.amount?.toFixed(2) ?? '0.00'),
     page,
@@ -149,18 +179,25 @@ export async function getExpensesForExport(
   tenantId: string,
   filters: Omit<ExpenseFilters, 'page' | 'pageSize'>,
 ) {
-  return prisma.expense.findMany({
+  const rows = await prisma.expense.findMany({
     where: buildExpenseWhere(tenantId, filters),
     include: expenseRelations,
     orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }],
   });
+
+  return attachPaymentAccounts(tenantId, rows);
 }
 
 export async function getExpenseById(tenantId: string, id: string) {
-  return prisma.expense.findFirst({
+  const expense = await prisma.expense.findFirst({
     where: { id, tenantId },
     include: expenseRelations,
   });
+
+  if (!expense) return null;
+
+  const [hydrated] = await attachPaymentAccounts(tenantId, [expense]);
+  return hydrated ?? null;
 }
 
 /**

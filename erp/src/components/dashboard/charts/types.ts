@@ -1,7 +1,10 @@
 export interface DailyRevenue {
   date: string;
+  /** Net revenue for the day: excl. tax and net of refunds. */
   revenue: number;
   salesCount: number;
+  /** Refunds accounted to this day (already deducted from `revenue`). */
+  refunds?: number;
 }
 
 export interface PaymentBreakdown {

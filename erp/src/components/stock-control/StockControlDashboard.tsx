@@ -18,7 +18,7 @@ import { useRecentMovements } from '@/hooks/useRecentMovements';
 import { stockActorLabel } from '@/lib/stock/actor-label';
 import { formatRupee } from '@/lib/format';
 import { stockMovementReasonLabel } from '@/lib/constants/stock-movement';
-import { formatStockMovementTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 
 interface StockControlDashboardProps {
@@ -40,7 +40,7 @@ const REASON_BADGE_CLASS: Record<string, string> = {
 };
 
 function formatDateTime(dateStr: string): string {
-  return formatStockMovementTimestamp(dateStr);
+  return formatStockMovementDisplayTimestamp(dateStr);
 }
 
 export function StockControlDashboard({ permissions }: StockControlDashboardProps) {
@@ -175,12 +175,20 @@ export function StockControlDashboard({ permissions }: StockControlDashboardProp
             <strong>{summary?.lowStockVariants}</strong> variants are at or below their low stock
             threshold.
           </p>
-          <Link
-            href="/stock-control/low-stock"
-            className="whitespace-nowrap font-body text-sm font-medium text-[#B7791F] underline-offset-2 hover:underline"
-          >
-            View Low Stock List →
-          </Link>
+          {/* ARGUS #1159: only offer the list link to a role that can open it. */}
+          {canViewStock ? (
+            <Link
+              href="/stock-control/low-stock"
+              className="whitespace-nowrap font-body text-sm font-medium text-[#B7791F] underline-offset-2 hover:underline"
+            >
+              View Low Stock List →
+            </Link>
+          ) : (
+            <span className="whitespace-nowrap font-body text-sm font-medium text-[#B7791F]">
+              Stock access required to view the list
+            </span>
+          )}
+
         </div>
       )}
 

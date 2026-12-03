@@ -10,6 +10,7 @@ import {
   type ShiftRefundRow,
 } from '@/lib/services/shiftCash.core';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
+import { ApiError } from '@/lib/api/errors';
 import { lockForUpdate } from '@/lib/api/race-guard';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import {
@@ -19,14 +20,29 @@ import {
 import { buildZReportTopItems } from '@/lib/shifts/z-report-top-items';
 import { toShiftStatusCounts } from '@/lib/shifts/shift-status-counts';
 import { netRevenueOnSameTaxBasis } from '@/lib/shifts/z-report-net-revenue';
+import { cashCountNeedsConfirmation } from '@/lib/shifts/cash-count-confirmation';
 
 // ── Open Shift ───────────────────────────────────────────────────────────────
 
 export async function openShift(tenantId: string, cashierId: string, openingFloat: number) {
-  // XC-06 / M18 F10: the "is a shift already open?" check used to run OUTSIDE a
-  // transaction, so three concurrent opens all passed the check and created
-  // duplicates (the F10 race pin). Lock the cashier's row first so same-cashier
-  // opens serialize: the loser sees the committed OPEN shift and 409s.
+  // ARGUS #1138: defense in depth for every caller, not only the HTTP
+  // validator. A shift's opening float is a physical cash count: it must be a
+  // real, finite, non-negative amount (an empty/NaN/negative value would make
+  // the drawer reconciliation meaningless).
+  if (
+    typeof openingFloat !== 'number' ||
+    !Number.isFinite(openingFloat) ||
+    openingFloat < 0
+  ) {
+    throw new ApiError(
+      400,
+      'INVALID_OPENING_FLOAT',
+      'Opening float must be a non-negative amount',
+      { path: ['openingFloat'] },
+    );
+  }
+  // Lock the cashier's row first so same-cashier opens serialize: the loser
+  // sees the committed OPEN shift and 409s.
   const shift = await prisma.$transaction(async (tx) => {
     await lockForUpdate(tx, 'users', '"id" = $1', [cashierId]);
 
@@ -135,8 +151,23 @@ export async function closeShift(
   tenantId: string,
   shiftId: string,
   actorId: string,
-  input: { closingCashCount: number; notes?: string },
+  input: { closingCashCount: number; confirmDiscrepancy?: boolean; notes?: string },
 ) {
+  // ARGUS #1137: an empty/NaN/negative count cannot close a drawer. The route
+  // validator covers HTTP callers; this guard covers internal ones.
+  if (
+    typeof input.closingCashCount !== 'number' ||
+    !Number.isFinite(input.closingCashCount) ||
+    input.closingCashCount < 0
+  ) {
+    throw new ApiError(
+      400,
+      'INVALID_CLOSING_CASH_COUNT',
+      'Enter a real, non-negative closing cash count to close the shift',
+      { path: ['closingCashCount'] },
+    );
+  }
+
   const shift = await prisma.shift.findFirst({
     where: { id: shiftId, tenantId },
   });
@@ -228,6 +259,24 @@ export async function closeShift(
   });
   const closingCashCountDec = new Decimal(input.closingCashCount);
   const cashDifference = closingCashCountDec.minus(expectedCash);
+
+  // ARGUS #1137: a large difference is confirmed explicitly instead of being
+  // silently recorded (usually a mistyped count, not a real shortfall).
+  if (
+    cashCountNeedsConfirmation(cashDifference.toNumber()) &&
+    input.confirmDiscrepancy !== true
+  ) {
+    throw new ApiError(
+      409,
+      'CASH_COUNT_CONFIRMATION_REQUIRED',
+      `The counted cash (${closingCashCountDec.toFixed(2)}) differs from the expected drawer total (${expectedCash.toFixed(2)}) by ${cashDifference.toFixed(2)}. Confirm the count to close the shift.`,
+      {
+        expectedCash: expectedCash.toFixed(2),
+        closingCashCount: closingCashCountDec.toFixed(2),
+        cashDifference: cashDifference.toFixed(2),
+      },
+    );
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     const closure = await tx.shiftClosure.create({
@@ -464,6 +513,9 @@ export interface ZReportData {
     cashSalesAmount: number;
     cardSalesAmount: number;
     lankaqrSalesAmount: number;
+    /** ARGUS #1136: credit tenders are settled value and belong in the mix. */
+    storeCreditSalesAmount: number;
+    exchangeCreditSalesAmount: number;
     voidedSalesCount: number;
     totalDiscountAmount: number;
   };
@@ -539,10 +591,25 @@ export async function buildZReportData(
 
   let totalSalesAmount = new Decimal(0);
   let totalSalesTax = new Decimal(0);
-  const paymentBreakdown = sumPaymentBreakdown(
-    completedSales.flatMap((s) => s.payments),
-  );
+  const allShiftPayments = completedSales.flatMap((s) => s.payments);
+  const paymentBreakdown = sumPaymentBreakdown(allShiftPayments);
   let totalDiscountAmount = new Decimal(0);
+  // ARGUS #1136: every tender leg is settled value. Cash/card/QR alone left
+  // store-credit and exchange-credit sales invisible, so the tender breakdown
+  // did not reconcile to the sales total.
+  let storeCreditSalesAmount = new Decimal(0);
+  let exchangeCreditSalesAmount = new Decimal(0);
+  for (const payment of allShiftPayments) {
+    if (payment.method === 'STORE_CREDIT') {
+      storeCreditSalesAmount = storeCreditSalesAmount.plus(
+        new Decimal(payment.amount.toString()),
+      );
+    } else if (payment.method === 'EXCHANGE_CREDIT') {
+      exchangeCreditSalesAmount = exchangeCreditSalesAmount.plus(
+        new Decimal(payment.amount.toString()),
+      );
+    }
+  }
 
   for (const sale of completedSales) {
     totalSalesAmount = totalSalesAmount.plus(new Decimal(sale.totalAmount.toString()));
@@ -638,6 +705,8 @@ export async function buildZReportData(
       cashSalesAmount: cashSalesAmount.toDecimalPlaces(2).toNumber(),
       cardSalesAmount: cardSalesAmount.toDecimalPlaces(2).toNumber(),
       lankaqrSalesAmount: lankaqrSalesAmount.toDecimalPlaces(2).toNumber(),
+      storeCreditSalesAmount: storeCreditSalesAmount.toDecimalPlaces(2).toNumber(),
+      exchangeCreditSalesAmount: exchangeCreditSalesAmount.toDecimalPlaces(2).toNumber(),
       voidedSalesCount,
       totalDiscountAmount: totalDiscountAmount.toDecimalPlaces(2).toNumber(),
     },

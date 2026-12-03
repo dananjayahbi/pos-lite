@@ -6,7 +6,7 @@ import { PERMISSIONS } from '@/lib/constants/permissions';
 import HardwareSettingsForm from '@/components/settings/HardwareSettingsForm';
 import { readHardwareSettings } from '@/lib/settings/hardwareSettings.core';
 
-export const metadata = { title: 'Hardware Settings | AyurPOS' };
+export const metadata = { title: 'Hardware Settings | RuhunuWedagedara' };
 
 export default async function HardwareSettingsPage() {
   const session = await auth();

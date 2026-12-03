@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { StockAdjustmentForm } from '@/components/stock-control/StockAdjustmentForm';
 
 export const metadata = {
-  title: 'Stock Adjustment | AyurPOS',
+  title: 'Stock Adjustment | RuhunuWedagedara',
 };
 
 interface StockAdjustmentPageProps {
