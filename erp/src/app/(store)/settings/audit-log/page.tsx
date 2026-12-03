@@ -5,7 +5,7 @@ import { requirePagePermission } from '@/lib/auth/page-guards';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import AuditLogPageClient from '@/components/audit/AuditLogPageClient';
 
-export const metadata = { title: 'Audit Log | AyurPOS' };
+export const metadata = { title: 'Audit Log | RuhunuWedagedara' };
 
 export default async function AuditLogPage() {
   const session = await auth();

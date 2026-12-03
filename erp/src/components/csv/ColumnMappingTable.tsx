@@ -110,7 +110,7 @@ export function ColumnMappingTable({
           <thead>
             <tr className="border-b border-sand bg-linen">
               <th className="px-4 py-2 text-left font-body font-semibold text-espresso">
-                AyurPOS Field
+                RuhunuWedagedara Field
               </th>
               <th className="px-4 py-2 text-left font-body font-semibold text-espresso">
                 CSV Column

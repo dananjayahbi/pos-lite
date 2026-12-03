@@ -161,7 +161,7 @@ export async function GET(request: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': 'text/csv;charset=utf-8',
-        'Content-Disposition': `attachment;filename="ayurpos-inventory-${date}.csv"`,
+        'Content-Disposition': `attachment;filename="ruhunuwedagedara-inventory-${date}.csv"`,
       },
     });
   } catch (error) {

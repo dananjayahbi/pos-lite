@@ -183,7 +183,7 @@ export default function StoreProfileSettingsForm({ initialValues }: Props) {
               id="storeName"
               value={values.storeName}
               onChange={(event) => update('storeName', event.target.value)}
-              placeholder="AyurPOS Colombo"
+              placeholder="RuhunuWedagedara Colombo"
               maxLength={STORE_PROFILE_LIMITS.storeName}
               aria-invalid={Boolean(fieldErrors.storeName)}
               aria-describedby="storeName-help"

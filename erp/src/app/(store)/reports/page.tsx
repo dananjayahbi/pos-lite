@@ -5,7 +5,7 @@ import { getEffectivePermissions } from '@/lib/constants/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { ReportsHub } from '@/components/reports/ReportsHub';
 
-export const metadata = { title: 'Reports | AyurPOS' };
+export const metadata = { title: 'Reports | RuhunuWedagedara' };
 
 export default async function ReportsIndexPage() {
   const session = await auth();

@@ -5,7 +5,7 @@ import { getEffectivePermissions } from '@/lib/constants/permissions';
 import { resolveTeamPermissionsAccess } from '@/lib/services/teamPermissionsAccess.core';
 import UserPermissionsSettingsClient from '@/components/settings/UserPermissionsSettingsClient';
 
-export const metadata = { title: 'Team & Permissions | AyurPOS' };
+export const metadata = { title: 'Team & Permissions | RuhunuWedagedara' };
 
 /**
  * ARGUS #460 — page, roster read and save now share one model:

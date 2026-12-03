@@ -1,4 +1,4 @@
-import { Cinzel, Plus_Jakarta_Sans, Playfair_Display } from 'next/font/google';
+import localFont from 'next/font/local';
 import type { Metadata } from 'next';
 import { SITE } from '@/config/site';
 import './globals.css';
@@ -18,26 +18,39 @@ import './globals.css';
  * --font-jost) are aliased in globals.css so existing components keep working.
  */
 
-const cinzel = Cinzel({
-  subsets: ['latin'],
-  weight: ['500', '600', '700', '800', '900'],
+// Fonts are vendored under ./fonts so production builds never depend on
+// fonts.googleapis.com (the build host may be offline or behind a proxy).
+const cinzel = localFont({
+  src: './fonts/cinzel-latin-var.woff2',
+  weight: '500 900',
+  style: 'normal',
   variable: '--font-cinzel',
   display: 'swap',
 });
 
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700'],
+const plusJakarta = localFont({
+  src: './fonts/plus-jakarta-sans-latin-var.woff2',
+  weight: '300 700',
+  style: 'normal',
   variable: '--font-plus-jakarta',
   display: 'swap',
 });
 
-const playfair = Playfair_Display({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+const playfair = localFont({
+  src: [
+    {
+      path: './fonts/playfair-display-latin-var.woff2',
+      weight: '400 700',
+      style: 'normal',
+    },
+    {
+      path: './fonts/playfair-display-latin-italic-var.woff2',
+      weight: '400 700',
+      style: 'italic',
+    },
+  ],
   variable: '--font-playfair',
   display: 'swap',
-  style: ['normal', 'italic'],
 });
 
 export const metadata: Metadata = {

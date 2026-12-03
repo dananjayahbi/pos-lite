@@ -8,7 +8,7 @@ import { getEffectivePermissions } from '@/lib/constants/permissions';
 import { resolvePromotionPageAccess } from '@/lib/services/promotionAccess.core';
 import PromotionsPageClient from './PromotionsPageClient';
 
-export const metadata = { title: 'Promotions | AyurPOS' };
+export const metadata = { title: 'Promotions | RuhunuWedagedara' };
 
 /**
  * ARGUS #332 — the promotions page used to render for every authenticated

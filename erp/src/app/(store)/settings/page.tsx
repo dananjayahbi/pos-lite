@@ -4,7 +4,7 @@ import { denialRouteFor } from '@/lib/auth/page-guards';
 import { getEffectivePermissions } from '@/lib/constants/permissions';
 import { SettingsHub } from '@/components/settings/SettingsHub';
 
-export const metadata = { title: 'Settings | AyurPOS' };
+export const metadata = { title: 'Settings | RuhunuWedagedara' };
 
 export default async function SettingsIndexPage() {
   const session = await auth();

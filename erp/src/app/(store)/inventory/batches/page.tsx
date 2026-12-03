@@ -6,7 +6,7 @@ import { PERMISSIONS } from '@/lib/constants/permissions';
 import { BatchListClient } from '@/components/batches/BatchListClient';
 
 export const metadata = {
-  title: 'Batches & Expiry | AyurPOS',
+  title: 'Batches & Expiry | RuhunuWedagedara',
 };
 
 export default async function BatchesPage() {

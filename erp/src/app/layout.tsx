@@ -6,8 +6,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 
 export const metadata: Metadata = {
-  title: 'AyurPOS',
-  description: 'AyurPOS - Point of Sale & Inventory Management',
+  title: 'RuhunuWedagedara',
+  description: 'RuhunuWedagedara - Point of Sale & Inventory Management',
 };
 
 export default function RootLayout({

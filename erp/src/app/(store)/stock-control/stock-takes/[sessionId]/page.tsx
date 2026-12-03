@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { StockTakeSession } from '@/components/stock-control/StockTakeSession';
 
 export const metadata = {
-  title: 'Stock Take Session | AyurPOS',
+  title: 'Stock Take Session | RuhunuWedagedara',
 };
 
 export default async function StockTakeSessionPage(props: {

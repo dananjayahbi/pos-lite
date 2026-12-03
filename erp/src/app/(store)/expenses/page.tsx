@@ -5,7 +5,7 @@ import { resolveExpensePageAccess } from '@/lib/expenses/access';
 import { resolveExpenseApprovalThreshold } from '@/lib/expenses/approval-policy';
 import ExpensesPageClient from './ExpensesPageClient';
 
-export const metadata = { title: 'Expenses | AyurPOS' };
+export const metadata = { title: 'Expenses | RuhunuWedagedara' };
 
 /**
  * ARGUS #398 - the Expenses page is server-gated on `expense:view`, matching

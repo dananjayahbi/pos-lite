@@ -8,7 +8,7 @@ import {
 } from '@playwright/test';
 
 /**
- * 01_auth.spec.ts — Authentication flows for the AyurPOS ERP.
+ * 01_auth.spec.ts — Authentication flows for the RuhunuWedagedara ERP.
  *
  * Covers: valid login, invalid credentials, empty-field validation and logout.
  *
@@ -132,7 +132,7 @@ async function gotoLogin(page: Page) {
 /** Assert the login card is rendered. */
 async function expectLoginPage(page: Page) {
   await expect(page).toHaveURL(/\/login/);
-  await expect(page.getByRole('heading', { name: 'AyurPOS' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'RuhunuWedagedara' })).toBeVisible();
   await expect(page.getByLabel('Email address')).toBeVisible();
   await expect(page.getByLabel('Password')).toBeVisible();
 }

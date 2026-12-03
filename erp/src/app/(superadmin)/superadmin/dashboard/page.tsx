@@ -18,6 +18,9 @@ import {
 import Link from "next/link";
 import { getCombinedBusinessStats } from '@/lib/superadmin/business-stats';
 
+// Live cross-tenant metrics: never prerender at build time.
+export const dynamic = 'force-dynamic';
+
 function MetricsSkeleton() {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">

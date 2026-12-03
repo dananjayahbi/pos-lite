@@ -7,7 +7,7 @@ import { getEffectivePermissions } from '@/lib/constants/permissions';
 import { BomListClient } from '@/components/bom/BomListClient';
 
 export const metadata = {
-  title: 'Bill of Materials | AyurPOS',
+  title: 'Bill of Materials | RuhunuWedagedara',
 };
 
 export default async function BomPage() {

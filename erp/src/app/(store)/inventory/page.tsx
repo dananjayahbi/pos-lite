@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { InventoryListClient } from '@/components/inventory/InventoryListClient';
 
 export const metadata = {
-  title: 'Inventory | AyurPOS',
+  title: 'Inventory | RuhunuWedagedara',
 };
 
 export default async function InventoryPage() {

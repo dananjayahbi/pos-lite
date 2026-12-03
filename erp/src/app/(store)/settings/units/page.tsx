@@ -6,7 +6,7 @@ import { hasPermission } from '@/lib/utils/permissions';
 import { UnitsPageClient } from '@/components/units/UnitsPageClient';
 
 export const metadata = {
-  title: 'Units | AyurPOS',
+  title: 'Units | RuhunuWedagedara',
 };
 
 export default async function UnitsPage() {

@@ -10,7 +10,7 @@ import { PageContainer } from '@/components/shared/PageContainer';
 import { FailedDeliveriesClient } from '@/components/delivery/FailedDeliveriesClient';
 
 export const metadata = {
-  title: 'Failed Deliveries & Recovery | AyurPOS',
+  title: 'Failed Deliveries & Recovery | RuhunuWedagedara',
 };
 
 export default async function FailedDeliveriesPage() {

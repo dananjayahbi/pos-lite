@@ -125,7 +125,7 @@ export default async function BillingPage({
               </CardHeader>
               <CardContent className="space-y-4">
                 <p className="text-sm text-mist-foreground/70">
-                  Subscribe now to continue using AyurPOS.
+                  Subscribe now to continue using RuhunuWedagedara.
                 </p>
                 <div className="flex flex-col gap-3">
                   <PayHereCheckoutButton
@@ -175,7 +175,7 @@ export default async function BillingPage({
                   Renew Subscription
                 </CardTitle>
                 <CardDescription>
-                  Renew to restore access to AyurPOS.
+                  Renew to restore access to RuhunuWedagedara.
                 </CardDescription>
               </CardHeader>
               <CardContent>

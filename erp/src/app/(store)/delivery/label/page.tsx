@@ -9,7 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { LabelDesignerClient } from './LabelDesignerClient';
 
-export const metadata = { title: 'Waybill Design | AyurPOS' };
+export const metadata = { title: 'Waybill Design | RuhunuWedagedara' };
 
 export default async function WaybillDesignPage() {
   const session = await auth();

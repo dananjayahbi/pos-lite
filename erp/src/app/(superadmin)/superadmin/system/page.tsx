@@ -16,6 +16,9 @@ import { prisma } from "@/lib/prisma";
 import { getStorageMetrics } from "@/lib/superadmin/storage-metrics";
 import StorageMetricsCard from "@/components/superadmin/StorageMetricsCard";
 
+// Live system health: never prerender at build time.
+export const dynamic = "force-dynamic";
+
 async function checkDatabaseHealth() {
   try {
     const start = Date.now();

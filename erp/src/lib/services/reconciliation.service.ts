@@ -27,7 +27,7 @@ import {
 
 /**
  * Reconciliation service — COD settlement ledger + remittance statement import.
- * Trans Express does not return financials via the API, so AyurPOS maintains an
+ * Trans Express does not return financials via the API, so RuhunuWedagedara maintains an
  * expected-receivables ledger and reconciles it against portal CSV/Excel
  * statements.
  */

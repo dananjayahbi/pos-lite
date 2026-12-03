@@ -6,7 +6,7 @@ import { PERMISSIONS, getEffectivePermissions } from '@/lib/constants/permission
 import { FactoryDashboardClient } from '@/components/raw-materials/FactoryDashboardClient';
 
 export const metadata = {
-  title: 'Factory Dashboard | AyurPOS',
+  title: 'Factory Dashboard | RuhunuWedagedara',
 };
 
 export default async function FactoryDashboardPage() {

@@ -24,7 +24,8 @@ function getSmsConfig() {
   const apiKey = process.env.SMS_API_KEY;
   const senderId = process.env.SMS_SENDER_ID;
   if (!url || !apiKey) return null;
-  return { url, apiKey, senderId: senderId ?? 'AyurPOS' };
+  // SMS sender IDs are limited to 11 alphanumeric characters by the gateway.
+  return { url, apiKey, senderId: senderId ?? 'RUHUNUWED' };
 }
 
 export function isSmsConfigured(): boolean {

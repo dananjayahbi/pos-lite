@@ -18,7 +18,7 @@ describe('parseLankaQrSettings', () => {
   it('keeps every configured field', () => {
     const parsed = parseLankaQrSettings({
       enabled: false,
-      merchantName: '  AyurPOS Colombo  ',
+      merchantName: '  RuhunuWedagedara Colombo  ',
       merchantId: ' MID-12345 ',
       bankName: 'Commercial Bank',
       qrImageUrl: 'https://cdn.example.com/lankaqr.png',
@@ -29,7 +29,7 @@ describe('parseLankaQrSettings', () => {
 
     expect(parsed).toEqual({
       enabled: false,
-      merchantName: 'AyurPOS Colombo',
+      merchantName: 'RuhunuWedagedara Colombo',
       merchantId: 'MID-12345',
       bankName: 'Commercial Bank',
       qrImageUrl: 'https://cdn.example.com/lankaqr.png',
@@ -58,14 +58,14 @@ describe('parseLankaQrSettings', () => {
     expect(
       parseLankaQrSettings({
         enabled: true,
-        merchantName: 'AyurPOS',
+        merchantName: 'RuhunuWedagedara',
         qrImageUrl: 'https://cdn.example.com/qr.png',
       }).enabled,
     ).toBe(true);
     expect(
       parseLankaQrSettings({
         enabled: true,
-        merchantName: 'AyurPOS',
+        merchantName: 'RuhunuWedagedara',
         qrImageUrl: '',
       }).enabled,
     ).toBe(false);
@@ -92,10 +92,10 @@ describe('readLankaQrSettingsFromTenantSettings', () => {
   it('reads the nested lankaQr block', () => {
     const settings = {
       vatRate: 18,
-      lankaQr: { merchantName: 'AyurPOS', enabled: false },
+      lankaQr: { merchantName: 'RuhunuWedagedara', enabled: false },
     };
     const parsed = readLankaQrSettingsFromTenantSettings(settings);
-    expect(parsed.merchantName).toBe('AyurPOS');
+    expect(parsed.merchantName).toBe('RuhunuWedagedara');
     expect(parsed.enabled).toBe(false);
   });
 
@@ -125,7 +125,7 @@ describe('isRenderableQrImageUrl', () => {
 describe('lankaQrTenderRejection (ARGUS #72)', () => {
   const configured = parseLankaQrSettings({
     enabled: true,
-    merchantName: 'AyurPOS',
+    merchantName: 'RuhunuWedagedara',
     qrImageUrl: 'https://cdn.example.com/qr.png',
     allowSplit: true,
   });
@@ -136,13 +136,13 @@ describe('lankaQrTenderRejection (ARGUS #72)', () => {
   });
 
   it('blocks a direct LankaQR sale when no QR image is configured', () => {
-    const unconfigured = parseLankaQrSettings({ enabled: true, merchantName: 'AyurPOS', qrImageUrl: '' });
+    const unconfigured = parseLankaQrSettings({ enabled: true, merchantName: 'RuhunuWedagedara', qrImageUrl: '' });
     expect(lankaQrTenderRejection({ paymentMethod: 'LANKAQR' }, unconfigured)).toMatch(/not configured/i);
     expect(lankaQrTenderRejection({ paymentMethod: 'LANKAQR' }, DEFAULT_LANKA_QR_SETTINGS)).toMatch(/not configured/i);
   });
 
   it('blocks a split LankaQR leg when no QR image is configured', () => {
-    const unconfigured = parseLankaQrSettings({ enabled: true, merchantName: 'AyurPOS', qrImageUrl: '' });
+    const unconfigured = parseLankaQrSettings({ enabled: true, merchantName: 'RuhunuWedagedara', qrImageUrl: '' });
     expect(
       lankaQrTenderRejection({ paymentMethod: 'SPLIT', splitLegMethod: 'LANKAQR' }, unconfigured),
     ).toMatch(/not configured/i);
@@ -152,7 +152,7 @@ describe('lankaQrTenderRejection (ARGUS #72)', () => {
     expect(
       lankaQrTenderRejection(
         { paymentMethod: 'LANKAQR' },
-        parseLankaQrSettings({ enabled: false, merchantName: 'AyurPOS', qrImageUrl: 'https://cdn.example.com/qr.png' }),
+        parseLankaQrSettings({ enabled: false, merchantName: 'RuhunuWedagedara', qrImageUrl: 'https://cdn.example.com/qr.png' }),
       ),
     ).toMatch(/disabled/i);
     expect(
@@ -160,7 +160,7 @@ describe('lankaQrTenderRejection (ARGUS #72)', () => {
         { paymentMethod: 'SPLIT', splitLegMethod: 'LANKAQR' },
         parseLankaQrSettings({
           enabled: true,
-          merchantName: 'AyurPOS',
+          merchantName: 'RuhunuWedagedara',
           qrImageUrl: 'https://cdn.example.com/qr.png',
           allowSplit: false,
         }),

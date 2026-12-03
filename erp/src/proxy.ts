@@ -49,8 +49,8 @@ import { clearSessionCookies } from '@/lib/session-cookies';
 // sessionVersion gate is cache-free by design — see the header invariant.
 const tenantSlugCache = new Map<string, boolean>();
 
-const TENANT_DOMAIN_SUFFIX = '.ayurpos.com';
-const RESERVED_SUBDOMAINS = new Set(['', 'www', 'app']);
+const TENANT_DOMAIN_SUFFIX = '.ruhunuwedagedara.lk';
+const RESERVED_SUBDOMAINS = new Set(['', 'www', 'app', 'admin']);
 
 // Areas the FACTORY_MANAGER role is explicitly denied (financials, CRM,
 // sales orders, POS). Nav already hides these; this list enforces the
@@ -445,7 +445,7 @@ export default async function proxy(request: NextRequest) {
 
         if (process.env.NODE_ENV === 'production') {
           return NextResponse.redirect(
-            new URL('https://ayurpos.com/not-found'),
+            new URL('https://admin.ruhunuwedagedara.lk/'),
           );
         }
       }

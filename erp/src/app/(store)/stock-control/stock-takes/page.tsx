@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { StockTakeList } from '@/components/stock-control/StockTakeList';
 
 export const metadata = {
-  title: 'Stock Takes | AyurPOS',
+  title: 'Stock Takes | RuhunuWedagedara',
 };
 
 export default async function StockTakesPage() {

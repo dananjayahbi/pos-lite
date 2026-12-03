@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: Props) {
     where: { id: productId, deletedAt: null },
     select: { name: true },
   });
-  return { title: product ? `${product.name} | AyurPOS` : 'Product | AyurPOS' };
+  return { title: product ? `${product.name} | RuhunuWedagedara` : 'Product | RuhunuWedagedara' };
 }
 
 export default async function ProductDetailPage({ params }: Props) {

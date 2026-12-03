@@ -18,7 +18,7 @@ interface ShiftOpenModalProps {
 export function ShiftOpenModal({
   cashierName,
   showOwnerDashboardShortcut = false,
-  businessName = 'AyurPOS',
+  businessName = 'RuhunuWedagedara',
   businessLogoUrl,
   onOpened,
 }: ShiftOpenModalProps) {

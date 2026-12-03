@@ -3,7 +3,7 @@ import { denialRouteFor } from '@/lib/auth/page-guards';
 import { redirect } from 'next/navigation';
 import { BrandsPageClient } from '@/components/brands/BrandsPageClient';
 
-export const metadata = { title: 'Brands | AyurPOS' };
+export const metadata = { title: 'Brands | RuhunuWedagedara' };
 
 export default async function BrandsPage() {
   const session = await auth();

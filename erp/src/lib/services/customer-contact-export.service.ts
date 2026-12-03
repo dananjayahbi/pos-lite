@@ -270,7 +270,7 @@ async function sendContactExportEmail(input: DeliverInput): Promise<boolean> {
 
   const { Resend } = await import('resend');
   const resend = new Resend(apiKey);
-  const from = process.env.EMAIL_FROM_ADDRESS || 'noreply@ayurpos.dev';
+  const from = process.env.EMAIL_FROM_ADDRESS || 'noreply@ruhunuwedagedara.lk';
   const filename = input.filename;
   const attachmentContent =
     typeof input.content === 'string'
