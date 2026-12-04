@@ -63,7 +63,7 @@ export function TestimonialsSection({ config }: TestimonialsSectionProps) {
   const stream2 = [...group2, ...group2, ...group2];
 
   return (
-    <section id="testimonials-section" className="section-dark relative w-full py-20 sm:py-28 lg:py-36 overflow-hidden">
+    <section id="testimonials-section" className="section-dark relative w-full py-12 sm:py-28 lg:py-36 overflow-hidden">
       <SectionAmbience
         leaves={[
           { icon: 'fa-solid fa-leaf', classes: 'top-14 right-12 text-6xl text-[#97c93e]', speed: 0.2 },

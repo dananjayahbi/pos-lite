@@ -37,7 +37,7 @@ export function WebsiteFooter({ websiteConfig, tenantSlug }: WebsiteFooterProps)
   const scrollTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
   return (
-    <footer id="main-footer" className="relative w-full pt-20 pb-12 bg-gradient-to-b from-[#051610] via-[#030e0a] to-[#010705] overflow-hidden border-t border-white/10">
+    <footer id="main-footer" className="relative w-full pt-14 pb-10 sm:pt-20 sm:pb-12 bg-gradient-to-b from-[#051610] via-[#030e0a] to-[#010705] overflow-hidden border-t border-white/10">
       <SectionAmbience
         leaves={[
           { icon: 'fa-solid fa-leaf', classes: 'top-10 right-10 text-6xl text-[#97c93e]', speed: 0.18 },

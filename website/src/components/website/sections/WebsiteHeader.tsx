@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { WebsiteConfigData } from '@/types/website.types';
+import type { WebsiteConfigData, WebsiteSocialLinks } from '@/types/website.types';
 import { tenantHomePath } from '@/lib/tenant';
 import { buildHeaderNav, resolveNavHref, isNavActive } from '@/lib/navigation';
 import { useHeaderScrollState } from '@/hooks/useHeaderScrollState';
@@ -14,6 +14,35 @@ import { HeaderNavLink } from './HeaderNavLink';
 interface WebsiteHeaderProps {
   config: WebsiteConfigData;
   tenantSlug: string;
+}
+
+/** Social platforms shown as icons in the mobile drawer. */
+const MOBILE_SOCIAL_LINKS = [
+  { key: 'facebook', label: 'Facebook', icon: 'fa-brands fa-facebook-f' },
+  { key: 'instagram', label: 'Instagram', icon: 'fa-brands fa-instagram' },
+  { key: 'youtube', label: 'YouTube', icon: 'fa-brands fa-youtube' },
+  { key: 'tiktok', label: 'TikTok', icon: 'fa-brands fa-tiktok' },
+  { key: 'whatsapp', label: 'WhatsApp', icon: 'fa-brands fa-whatsapp' },
+] as const satisfies ReadonlyArray<{
+  key: keyof WebsiteSocialLinks;
+  label: string;
+  icon: string;
+}>;
+
+/**
+ * Turn a stored social value into a real URL. WhatsApp is stored as a plain
+ * phone number in the ERP, so build a wa.me link for it; other platforms keep
+ * their saved URL. Empty/placeholder values are filtered out by the caller.
+ */
+function resolveSocialHref(key: keyof WebsiteSocialLinks, raw: string): string {
+  const value = raw.trim();
+  if (key === 'whatsapp' && !/^https?:\/\//i.test(value)) {
+    return `https://wa.me/${value.replace(/\D/g, '')}`;
+  }
+  if (!/^https?:\/\//i.test(value) && !value.startsWith('/')) {
+    return `https://${value}`;
+  }
+  return value;
 }
 
 /**
@@ -52,6 +81,14 @@ export function WebsiteHeader({ config, tenantSlug }: WebsiteHeaderProps) {
 
   // Build nav from config via the shared helper.
   const { items: navItems, appointments } = buildHeaderNav(config, tenantSlug);
+
+  // Only render social icons that the tenant has actually configured.
+  const socialLinks = config.socialLinks ?? {};
+  const mobileSocialLinks = MOBILE_SOCIAL_LINKS.flatMap(({ key, label, icon }) => {
+    const value = socialLinks[key];
+    if (typeof value !== 'string' || !value.trim() || value.trim() === '#') return [];
+    return [{ key, label, icon, href: resolveSocialHref(key, value) }];
+  });
 
   const isActive = (href: string) => isNavActive(href, pathname, tenantSlug);
 
@@ -187,20 +224,22 @@ export function WebsiteHeader({ config, tenantSlug }: WebsiteHeaderProps) {
 
         <div className="pt-6 border-t border-white/10 flex flex-col gap-3">
           <p className="text-xs text-gray-400">Pure Ayurvedic Healing &amp; Wellness</p>
-          <div className="flex items-center gap-4 text-gray-400 text-base">
-            <a href="#" aria-label="Twitter" className="hover:text-[#97c93e]">
-              <i className="fa-brands fa-x-twitter" />
-            </a>
-            <a href="#" aria-label="Facebook" className="hover:text-[#97c93e]">
-              <i className="fa-brands fa-facebook-f" />
-            </a>
-            <a href="#" aria-label="Instagram" className="hover:text-[#97c93e]">
-              <i className="fa-brands fa-instagram" />
-            </a>
-            <a href="#" aria-label="YouTube" className="hover:text-[#97c93e]">
-              <i className="fa-brands fa-youtube" />
-            </a>
-          </div>
+          {mobileSocialLinks.length > 0 && (
+            <div className="flex items-center gap-4 text-gray-400 text-base">
+              {mobileSocialLinks.map((social) => (
+                <a
+                  key={social.key}
+                  href={social.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={social.label}
+                  className="hover:text-[#97c93e]"
+                >
+                  <i className={social.icon} />
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       </aside>
     </>
