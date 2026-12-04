@@ -92,23 +92,23 @@ export function WebsiteFooter({ websiteConfig, tenantSlug }: WebsiteFooterProps)
             <h3 className="footer-col-title">Explore Apothecary</h3>
             <nav className="footer-nav-list">
               <a href={`${homeHref}#products-section`} className="footer-nav-link group">
-                <i className="fa-solid fa-seedling text-[11px] text-[#97c93e]/60 group-hover:text-[#97c93e] transition-colors" />
+                <span className="footer-nav-bullet" aria-hidden="true" />
                 <span>Featured Elixirs &amp; Oils</span>
               </a>
               <a href={`${homeHref}#top-selling-section`} className="footer-nav-link group">
-                <i className="fa-solid fa-seedling text-[11px] text-[#97c93e]/60 group-hover:text-[#97c93e] transition-colors" />
+                <span className="footer-nav-bullet" aria-hidden="true" />
                 <span>Top Selling Remedies</span>
               </a>
               <a href={`${homeHref}#categories-section`} className="footer-nav-link group">
-                <i className="fa-solid fa-seedling text-[11px] text-[#97c93e]/60 group-hover:text-[#97c93e] transition-colors" />
+                <span className="footer-nav-bullet" aria-hidden="true" />
                 <span>Botanical Categories</span>
               </a>
               <a href={`${homeHref}#latest-products-section`} className="footer-nav-link group">
-                <i className="fa-solid fa-seedling text-[11px] text-[#97c93e]/60 group-hover:text-[#97c93e] transition-colors" />
+                <span className="footer-nav-bullet" aria-hidden="true" />
                 <span>Fresh Herbal Arrivals</span>
               </a>
               <a href={`${homeHref}#store-reference-section`} className="footer-nav-link group">
-                <i className="fa-solid fa-seedling text-[11px] text-[#97c93e]/60 group-hover:text-[#97c93e] transition-colors" />
+                <span className="footer-nav-bullet" aria-hidden="true" />
                 <span>Physical Sanctuary</span>
               </a>
             </nav>
@@ -239,6 +239,17 @@ export function WebsiteFooter({ websiteConfig, tenantSlug }: WebsiteFooterProps)
           font-size: 0.875rem;
           text-decoration: none;
           transition: all 250ms ease;
+        }
+        .footer-nav-bullet {
+          width: 5px;
+          height: 5px;
+          border-radius: 9999px;
+          background: rgba(151, 201, 62, 0.65);
+          flex-shrink: 0;
+          transition: background-color 250ms ease;
+        }
+        .footer-nav-link:hover .footer-nav-bullet {
+          background: #97c93e;
         }
         @media (min-width: 640px) {
           .footer-nav-link {

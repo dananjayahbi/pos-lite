@@ -4,9 +4,8 @@ import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { Palette, Layout, Layers, Footprints, ShoppingBag, FileText, Phone, AlertTriangle, CalendarDays } from 'lucide-react';
+import { Palette, Layers, Footprints, ShoppingBag, FileText, Phone, AlertTriangle, CalendarDays } from 'lucide-react';
 import { GeneralTab } from './website-tabs/GeneralTab';
-import { HeaderTab } from './website-tabs/HeaderTab';
 import { LandingPageTab } from './website-tabs/LandingPageTab';
 import { FooterTab } from './website-tabs/FooterTab';
 import { AboutPageTab } from './website-tabs/AboutPageTab';
@@ -83,7 +82,6 @@ const DEFAULT_CONFIG: WebsiteConfigData = {
 
 const TABS = [
   { value: 'general', label: 'General', icon: Palette },
-  { value: 'header', label: 'Header', icon: Layout },
   { value: 'landing', label: 'Landing Page', icon: Layers },
   { value: 'footer', label: 'Footer', icon: Footprints },
   { value: 'shop', label: 'Shop Page', icon: ShoppingBag },
@@ -450,8 +448,6 @@ export default function WebsiteSettingsForm({ tenantSlug = '' }: { tenantSlug?: 
     switch (activeTab) {
       case 'general':
         return <GeneralTab config={config} onChange={updateConfig} />;
-      case 'header':
-        return <HeaderTab config={config} onChange={updateConfig} />;
       case 'landing':
         return <LandingPageTab config={config} onChange={updateConfig} />;
       case 'footer':
