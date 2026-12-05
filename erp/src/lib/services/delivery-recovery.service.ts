@@ -10,6 +10,7 @@ import { resolveAdapterForAccount } from '@/lib/courier/registry';
 import { decryptCourierAccount } from '@/lib/courier/credentials';
 import { toCourierOrderPayload } from '@/lib/courier/mappers';
 import { setSentryTenantContext } from '@/lib/sentry/context';
+import { sendOrderStatusNotification } from '@/lib/notifications/customer-notifications.service';
 import type { RecoveryAction } from '@/generated/prisma/client';
 import type {
   LogRecoveryActionInput,
@@ -263,6 +264,7 @@ export async function redeliverDelivery(
   }
 
   void createRedeliveryNotification(tenantId, deliveryId, existing.orderRef);
+  void sendOrderStatusNotification(tenantId, deliveryId, 'DISPATCHED');
 
   return getDeliveryWithAttempts(tenantId, dispatched.id);
 }
@@ -377,6 +379,8 @@ export async function permanentlyCancelDelivery(
 
     return { id: deliveryId };
   });
+
+  void sendOrderStatusNotification(tenantId, deliveryId, 'CANCELED');
 
   return getDeliveryWithAttempts(tenantId, canceled.id);
 }

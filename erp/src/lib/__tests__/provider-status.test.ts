@@ -17,21 +17,43 @@ import {
 // a healthy-looking 200. These tests pin the visibility contract introduced to
 // fix that: a truthful status matrix, a machine-readable reason code, and a
 // rate-limited warning so the outage is loud in logs without becoming a flood.
+
+/**
+ * Restore an env var exactly as it was. Assigning `undefined` to
+ * `process.env[key]` produces the truthy string "undefined", which made later
+ * tests see phantom credentials.
+ */
+function restoreEnv(original: Record<string, string | undefined>): void {
+  for (const key of [
+    'RESEND_API_KEY',
+    'SMS_API_URL',
+    'SMS_API_KEY',
+    'SMS_SENDER_ID',
+    'TEXTLK_API_KEY',
+    'TEXTLK_SENDER_ID',
+    'WHATSAPP_PHONE_NUMBER_ID',
+    'WHATSAPP_ACCESS_TOKEN',
+  ]) {
+    const value = original[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
 describe('getProviderConfigStatus', () => {
   const original = { ...process.env };
 
   afterEach(() => {
-    process.env.RESEND_API_KEY = original.RESEND_API_KEY;
-    process.env.SMS_API_URL = original.SMS_API_URL;
-    process.env.SMS_API_KEY = original.SMS_API_KEY;
-    process.env.WHATSAPP_PHONE_NUMBER_ID = original.WHATSAPP_PHONE_NUMBER_ID;
-    process.env.WHATSAPP_ACCESS_TOKEN = original.WHATSAPP_ACCESS_TOKEN;
+    restoreEnv(original);
   });
 
   it('reports every provider unconfigured when keys are absent', () => {
     delete process.env.RESEND_API_KEY;
     delete process.env.SMS_API_URL;
     delete process.env.SMS_API_KEY;
+    delete process.env.SMS_SENDER_ID;
+    delete process.env.TEXTLK_API_KEY;
+    delete process.env.TEXTLK_SENDER_ID;
     delete process.env.WHATSAPP_PHONE_NUMBER_ID;
     delete process.env.WHATSAPP_ACCESS_TOKEN;
 
@@ -49,6 +71,19 @@ describe('getProviderConfigStatus', () => {
     expect(getProviderConfigStatus().sms).toBe(false);
 
     process.env.SMS_API_KEY = 'sms_key';
+    expect(getProviderConfigStatus().sms).toBe(true);
+  });
+
+  it('recognises Text.lk credentials without a generic gateway URL', () => {
+    delete process.env.SMS_API_URL;
+    delete process.env.SMS_API_KEY;
+    delete process.env.SMS_SENDER_ID;
+
+    process.env.TEXTLK_API_KEY = 'textlk_key';
+    delete process.env.TEXTLK_SENDER_ID;
+    expect(getProviderConfigStatus().sms).toBe(false);
+
+    process.env.TEXTLK_SENDER_ID = 'STORE';
     expect(getProviderConfigStatus().sms).toBe(true);
   });
 

@@ -9,6 +9,7 @@ import { cancelDelivery } from '@/lib/services/delivery.service';
 import { estimateWebsiteShippingFee } from '@/lib/services/shipping-fee.service';
 import { resolveShippingChargeDecision } from '@/lib/delivery/shippingConfig.core';
 import { ensureDeliveredCodEntry } from '@/lib/services/reconciliation-cod.service';
+import { sendOrderStatusNotification } from '@/lib/notifications/customer-notifications.service';
 import { bulkStatusRejection } from '@/lib/services/dispatchStatus.core';
 import type {
   BulkStatusChangeInput,
@@ -278,6 +279,10 @@ export async function createWebsiteOrder(
     } as Prisma.InputJsonValue,
   });
 
+  // Customer-facing email/SMS for the "order placed" event. Best-effort and
+  // after commit: a provider outage never fails a paid order.
+  void sendOrderStatusNotification(tenantId, delivery.id, 'PLACED');
+
   return {
     deliveryId: delivery.id,
     orderRef: delivery.orderRef,
@@ -378,6 +383,7 @@ export async function bulkChangeOrderStatus(
           );
         }
       });
+      void sendOrderStatusNotification(tenantId, delivery.id, input.status);
       results.push({ id: delivery.id, ok: true });
     } catch (error) {
       results.push({

@@ -58,6 +58,12 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     permission: PERMISSIONS.SETTINGS.manageWebsite,
   },
   {
+    href: '/settings/notifications',
+    label: 'Email & SMS',
+    description: 'Resend email, Text.lk SMS and per-event customer notifications.',
+    permission: PERMISSIONS.SETTINGS.manageNotifications,
+  },
+  {
     href: '/settings/audit-log',
     label: 'Audit Log',
     description: 'Immutable trail of privileged actions, exportable to CSV.',

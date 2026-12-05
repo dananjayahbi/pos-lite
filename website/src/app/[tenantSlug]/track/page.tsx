@@ -10,12 +10,15 @@ import { StoreHeader } from '@/components/website/common/StoreHeader';
 
 interface TrackPageProps {
   params: Promise<{ tenantSlug: string }>;
+  searchParams: Promise<{ ref?: string | string[] }>;
 }
 
 export const dynamic = 'force-dynamic';
 
-export default async function TrackPage({ params }: TrackPageProps) {
+export default async function TrackPage({ params, searchParams }: TrackPageProps) {
   const { tenantSlug } = await params;
+  const { ref } = await searchParams;
+  const prefill = (Array.isArray(ref) ? ref[0] : ref) ?? '';
   const tenant = await getTenantInfo(tenantSlug).catch(() => null);
 
   return (
@@ -33,7 +36,7 @@ export default async function TrackPage({ params }: TrackPageProps) {
           Enter your order reference or phone number to see the latest delivery
           status and timeline.
         </p>
-        <TrackingLookupForm tenantSlug={tenantSlug} />
+        <TrackingLookupForm tenantSlug={tenantSlug} initialQuery={prefill} />
       </main>
     </div>
   );

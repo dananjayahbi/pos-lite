@@ -20,14 +20,28 @@ export interface EmailAttachment {
   contentType?: string;
 }
 
+/**
+ * Per-tenant provider override. When present it takes precedence over the
+ * deployment's `RESEND_API_KEY` / `EMAIL_FROM_ADDRESS`, so a tenant can send
+ * from its own verified domain without changing server configuration.
+ */
+export interface EmailProviderConfig {
+  apiKey: string;
+  /** Full From header, e.g. `Store <orders@example.com>`. */
+  from: string;
+  replyTo?: string | undefined;
+}
+
 export interface EmailSendOptions {
   /** Plain-text fallback shown by clients that block HTML. */
   text?: string;
   attachments?: EmailAttachment[];
+  /** Tenant-level Resend credentials; omit to use the environment. */
+  provider?: EmailProviderConfig;
 }
 
-function getResendClient(): Resend | null {
-  const apiKey = process.env.RESEND_API_KEY;
+function getResendClient(apiKeyOverride?: string): Resend | null {
+  const apiKey = apiKeyOverride?.trim() || process.env.RESEND_API_KEY;
   if (!apiKey) {
     // M31-01: loud + throttled so an unconfigured deployment is visible in
     // logs/Sentry instead of only the per-send false return.
@@ -45,18 +59,22 @@ export async function sendEmail(
   options: EmailSendOptions = {},
 ): Promise<EmailSendResult> {
   try {
-    const resend = getResendClient();
+    const resend = getResendClient(options.provider?.apiKey);
     if (!resend) {
       return { delivered: false, reason: 'provider-not-configured' };
     }
 
-    const fromAddress = process.env.EMAIL_FROM_ADDRESS || 'noreply@ruhunuwedagedara.lk';
+    const fromAddress =
+      options.provider?.from ||
+      process.env.EMAIL_FROM_ADDRESS ||
+      'noreply@ruhunuwedagedara.lk';
 
-    await resend.emails.send({
+    const { error } = await resend.emails.send({
       from: fromAddress,
       to,
       subject,
       html,
+      ...(options.provider?.replyTo ? { replyTo: options.provider.replyTo } : {}),
       ...(options.text ? { text: options.text } : {}),
       ...(options.attachments && options.attachments.length > 0
         ? {
@@ -69,6 +87,13 @@ export async function sendEmail(
           }
         : {}),
     });
+
+    // Resend reports API rejections in the response body rather than throwing,
+    // so checking `error` is the only way `delivered` stays truthful.
+    if (error) {
+      console.error('Failed to send email:', error);
+      return { delivered: false, reason: 'provider-error' };
+    }
 
     return { delivered: true };
   } catch (error) {

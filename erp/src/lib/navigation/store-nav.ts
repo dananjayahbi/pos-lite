@@ -23,6 +23,7 @@ import {
   Landmark,
   LayoutDashboard,
   ListTree,
+  Mail,
   Megaphone,
   Package,
   PackageX,
@@ -553,6 +554,13 @@ export const storeNavGroups: NavGroup[] = [
         icon: Globe,
         roles: ['OWNER', 'MANAGER'],
         permission: PERMISSIONS.SETTINGS.manageWebsite,
+      },
+      {
+        name: 'Email & SMS',
+        href: '/settings/notifications',
+        icon: Mail,
+        roles: ['OWNER', 'MANAGER'],
+        permission: PERMISSIONS.SETTINGS.manageNotifications,
       },
       {
         name: 'My Account',

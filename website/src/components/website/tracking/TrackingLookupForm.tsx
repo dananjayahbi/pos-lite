@@ -7,14 +7,16 @@ import { TrackingResults } from './TrackingResults';
 
 interface TrackingLookupFormProps {
   tenantSlug: string;
+  /** Pre-fill from an email link such as `?ref=ORD-2026-000123`. */
+  initialQuery?: string;
 }
 
 /**
  * Order-tracking lookup form. Accepts an order reference or phone number and
  * shows the matching order(s) with their delivery timeline.
  */
-export function TrackingLookupForm({ tenantSlug }: TrackingLookupFormProps) {
-  const [query, setQuery] = useState('');
+export function TrackingLookupForm({ tenantSlug, initialQuery = '' }: TrackingLookupFormProps) {
+  const [query, setQuery] = useState(initialQuery);
   const [mode, setMode] = useState<'ref' | 'phone'>('ref');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

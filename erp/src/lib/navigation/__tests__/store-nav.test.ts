@@ -72,6 +72,7 @@ const EXPECTED_HREFS = [
   '/settings/payments',
   '/settings/store',
   '/settings/website',
+  '/settings/notifications',
   '/settings/account',
 ];
 

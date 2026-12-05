@@ -1,13 +1,17 @@
 /**
- * SMS provider adapter for marketing broadcasts.
+ * SMS provider adapter.
  *
- * The deployment is provider-agnostic: point `SMS_API_URL` at any HTTP gateway
- * that accepts `{ to, message, sender }` and authenticates with a bearer token.
+ * Text.lk is the deployment's SMS gateway. The adapter also keeps the legacy
+ * generic HTTP-gateway integration (`SMS_API_URL` + `SMS_API_KEY`) working, but
+ * treats `SMS_API_KEY` + `SMS_SENDER_ID` without a URL as Text.lk too, so an
+ * operator who only has Text.lk credentials does not also need to invent a URL.
+ *
  * Missing credentials produce a structured `SMS_NOT_CONFIGURED` result instead
  * of a silent failure, matching the email/WhatsApp provider contract.
  */
 
 import { formatPhoneNumber } from '@/lib/whatsapp';
+import { sendTextLkSms } from '@/lib/notifications/textlk';
 import {
   SMS_NOT_CONFIGURED,
   warnProviderNotConfigured,
@@ -19,13 +23,50 @@ export interface SmsSendResult {
   code?: string;
 }
 
-function getSmsConfig() {
-  const url = process.env.SMS_API_URL;
-  const apiKey = process.env.SMS_API_KEY;
-  const senderId = process.env.SMS_SENDER_ID;
-  if (!url || !apiKey) return null;
-  // SMS sender IDs are limited to 11 alphanumeric characters by the gateway.
-  return { url, apiKey, senderId: senderId ?? 'RUHUNUWED' };
+type SmsConfig =
+  | {
+      kind: 'textlk';
+      apiKey: string;
+      senderId: string;
+    }
+  | {
+      kind: 'generic';
+      url: string;
+      apiKey: string;
+      senderId: string;
+    };
+
+function getSmsConfig(): SmsConfig | null {
+  // Preferred: explicit Text.lk credentials.
+  if (process.env.TEXTLK_API_KEY && process.env.TEXTLK_SENDER_ID) {
+    return {
+      kind: 'textlk',
+      apiKey: process.env.TEXTLK_API_KEY,
+      senderId: process.env.TEXTLK_SENDER_ID,
+    };
+  }
+
+  // Legacy generic gateway (still used by older deployments / self-hosted API).
+  if (process.env.SMS_API_URL && process.env.SMS_API_KEY) {
+    return {
+      kind: 'generic',
+      url: process.env.SMS_API_URL,
+      apiKey: process.env.SMS_API_KEY,
+      // SMS sender IDs are limited to 11 alphanumeric characters by Text.lk.
+      senderId: process.env.SMS_SENDER_ID ?? 'RUHUNUWED',
+    };
+  }
+
+  // New provider with the historical env names, but no generic URL.
+  if (process.env.SMS_API_KEY && process.env.SMS_SENDER_ID) {
+    return {
+      kind: 'textlk',
+      apiKey: process.env.SMS_API_KEY,
+      senderId: process.env.SMS_SENDER_ID,
+    };
+  }
+
+  return null;
 }
 
 export function isSmsConfigured(): boolean {
@@ -36,6 +77,31 @@ export async function sendSmsMessage(
   phoneNumber: string,
   message: string,
 ): Promise<SmsSendResult> {
+  const config = getSmsConfig();
+  if (!config) {
+    warnProviderNotConfigured('sms');
+    return {
+      success: false,
+      error:
+        'SMS is not configured. Set TEXTLK_API_KEY + TEXTLK_SENDER_ID ' +
+        '(or SMS_API_KEY + SMS_SENDER_ID), or SMS_API_URL + SMS_API_KEY for a generic gateway.',
+      code: SMS_NOT_CONFIGURED,
+    };
+  }
+
+  if (config.kind === 'textlk') {
+    const result = await sendTextLkSms(
+      { apiKey: config.apiKey, senderId: config.senderId },
+      phoneNumber,
+      message,
+    );
+    return {
+      success: result.sent,
+      ...(result.error ? { error: result.error } : {}),
+      ...(result.code ? { code: result.code } : {}),
+    };
+  }
+
   let formattedPhone: string;
   try {
     formattedPhone = formatPhoneNumber(phoneNumber);
@@ -43,16 +109,6 @@ export async function sendSmsMessage(
     return {
       success: false,
       error: 'Invalid phone number: ' + (err instanceof Error ? err.message : String(err)),
-    };
-  }
-
-  const config = getSmsConfig();
-  if (!config) {
-    warnProviderNotConfigured('sms');
-    return {
-      success: false,
-      error: 'SMS is not configured. Missing SMS_API_URL / SMS_API_KEY.',
-      code: SMS_NOT_CONFIGURED,
     };
   }
 

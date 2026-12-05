@@ -123,6 +123,10 @@ export const PERMISSIONS = {
     // LankaQR / payment-terminal configuration (merchant identity, static QR
     // image, cashier instructions). Owned by management, not cashiers.
     managePayments: 'settings:payments',
+    // Transactional email (Resend) and SMS (Text.lk) configuration plus the
+    // per-event on/off matrix. Holds provider credentials, so it is a
+    // management surface rather than a cashier one.
+    manageNotifications: 'settings:notifications',
     viewAuditLog: 'settings:view_audit_log',
     // M29-03 (OBS-41): the customer-facing website CMS is owner/manager work.
     // Key follows the two-segment `settings:<noun>` convention of every

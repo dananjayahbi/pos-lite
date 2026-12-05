@@ -122,6 +122,7 @@ export const NAV_SEARCH_INDEX: NavSearchEntry[] = [
   { title: 'Store Profile', path: '/settings/store', description: 'Store and business profile details.', keywords: ['business', 'profile'], group: 'Settings', permission: 'settings:store_profile' },
   { title: 'Units', path: '/settings/units', description: 'Manage the tenant-wide units of measure.', keywords: ['unit', 'measure', 'kg', 'litre', 'liter', 'bottle'], group: 'Settings', permission: 'raw_material:view' },
   { title: 'Website', path: '/settings/website', description: 'Configure the public storefront website.', keywords: ['storefront', 'theme'], group: 'Settings' },
+  { title: 'Email & SMS', path: '/settings/notifications', description: 'Configure Resend email, Text.lk SMS and customer event alerts.', keywords: ['email', 'sms', 'resend', 'text.lk', 'notifications'], group: 'Settings', permission: 'settings:notifications' },
   { title: 'Audit Log', path: '/settings/audit-log', description: 'System audit trail with export.', keywords: ['logs', 'history'], group: 'Settings', permission: 'settings:view_audit_log' },
 
   // ── Notable actions ───────────────────────────────────────────

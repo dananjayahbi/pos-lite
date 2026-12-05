@@ -23,6 +23,7 @@ import { resolveAdapterForAccount } from '@/lib/courier/registry';
 import { decryptCourierAccount } from '@/lib/courier/credentials';
 import { toCourierOrderPayload } from '@/lib/courier/mappers';
 import { HOLD_BUFFER_DURATION_MS, TERMINAL_SHIPMENT_STATUSES } from '@/lib/constants/courier';
+import { sendOrderStatusNotification } from '@/lib/notifications/customer-notifications.service';
 import type {
   CancelDeliveryInput,
   CreateDeliveryInput,
@@ -515,6 +516,9 @@ export async function cancelDelivery(
     return { id };
   });
 
+  // A cancelled order is customer-facing. Best-effort, after commit.
+  void sendOrderStatusNotification(tenantId, delivery.id, 'CANCELED');
+
   return getDeliveryById(tenantId, delivery.id);
 }
 
@@ -688,6 +692,7 @@ export async function dispatchDelivery(
   }
 
   void createDispatchNotification(tenantId, dispatched.id, existing.orderRef);
+  void sendOrderStatusNotification(tenantId, dispatched.id, 'DISPATCHED');
 
   return getDeliveryById(tenantId, dispatched.id);
 }
