@@ -58,6 +58,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { PERMISSIONS, type PermissionKey } from '@/lib/constants/permissions';
+import type { ModuleName } from '@/lib/feature-guard';
 
 export interface NavItem {
   name: string;
@@ -66,6 +67,8 @@ export interface NavItem {
   icon: LucideIcon;
   roles?: UserRole[];
   permission?: PermissionKey;
+  /** Feature module that must be enabled for the tenant to see the item. */
+  module?: ModuleName;
   match?: 'exact' | 'prefix';
 }
 
@@ -166,6 +169,7 @@ export const storeNavGroups: NavGroup[] = [
         icon: Stethoscope,
         roles: ['OWNER', 'MANAGER', 'CASHIER'],
         permission: PERMISSIONS.APPOINTMENT.viewAppointment,
+        module: 'appointments',
         match: 'exact',
       },
     ],

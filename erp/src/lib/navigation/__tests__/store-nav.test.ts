@@ -94,6 +94,16 @@ describe('store navigation', () => {
       expect(group.items.length, `${group.label} is empty`).toBeGreaterThan(0);
     }
   });
+
+  it('gates Doctor Appointments on the appointments feature module', () => {
+    const appointments = storeNavGroups
+      .flatMap((group) => group.items)
+      .find((item) => item.href === '/appointments');
+
+    // Without this flag the sidebar offered a link that the page guard sent
+    // straight back to /dashboard.
+    expect(appointments?.module).toBe('appointments');
+  });
 });
 
 describe('navigation icons', () => {

@@ -28,6 +28,8 @@ interface StoreLayoutClientProps {
   userName: string;
   userRole: UserRole;
   permissions: string[];
+  /** Tenant feature flags; nav items gated on a disabled module stay hidden. */
+  enabledModules?: string[];
   businessName: string;
   businessLogoUrl: string | null;
 }
@@ -37,6 +39,7 @@ export default function StoreLayoutClient({
   userName,
   userRole,
   permissions,
+  enabledModules = [],
   businessName,
   businessLogoUrl,
 }: StoreLayoutClientProps) {
@@ -64,6 +67,7 @@ export default function StoreLayoutClient({
             <StoreSidebar
               userRole={userRole}
               permissions={permissions}
+              enabledModules={enabledModules}
               businessName={businessName}
               businessLogoUrl={businessLogoUrl}
             />
@@ -111,6 +115,7 @@ export default function StoreLayoutClient({
                   <StoreSidebar
                     userRole={userRole}
                     permissions={permissions}
+                    enabledModules={enabledModules}
                     businessName={businessName}
                     businessLogoUrl={businessLogoUrl}
                     onNavigate={() => setMobileNavOpen(false)}

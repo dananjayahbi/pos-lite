@@ -12,6 +12,7 @@ import {
   stockTakeCategoryLookupWhere,
   validateStockTakeScope,
 } from '@/lib/services/stockTakePolicy.core';
+import { isQaFixtureProductName } from '@/lib/products/qaFixtureHygiene.core';
 
 export async function GET() {
   try {
@@ -46,7 +47,16 @@ export async function GET() {
       include: {
         initiatedBy: { select: { email: true } },
         items: {
-          select: { id: true, discrepancy: true },
+          select: {
+            id: true,
+            discrepancy: true,
+            variant: {
+              select: {
+                deletedAt: true,
+                product: { select: { name: true, deletedAt: true, isArchived: true } },
+              },
+            },
+          },
         },
       },
     });
@@ -68,22 +78,35 @@ export async function GET() {
 
     const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
 
-    const data = sessions.map((s) => ({
-      id: s.id,
-      categoryId: s.categoryId,
-      categoryName: s.categoryId ? (categoryMap.get(s.categoryId) ?? null) : null,
-      status: s.status,
-      initiatedById: s.initiatedById,
-      initiatedBy: s.initiatedBy.email,
-      startedAt: s.startedAt.toISOString(),
-      completedAt: s.completedAt?.toISOString() ?? null,
-      approvedAt: s.approvedAt?.toISOString() ?? null,
-      notes: s.notes,
-      itemCount: s.items.length,
-      discrepancyCount: s.items.filter(
-        (i) => i.discrepancy !== null && i.discrepancy !== 0,
-      ).length,
-    }));
+    const data = sessions
+      // A session whose entire scope was soft-deleted/archived belongs to the
+      // old QA fixtures, not to live stock control. Hide it here as well as in
+      // the movement ledger so the operational screens stay clean.
+      .filter((s) =>
+        s.items.some(
+          (item) =>
+            item.variant.deletedAt === null &&
+            item.variant.product.deletedAt === null &&
+            item.variant.product.isArchived === false &&
+            !isQaFixtureProductName(item.variant.product.name),
+        ),
+      )
+      .map((s) => ({
+        id: s.id,
+        categoryId: s.categoryId,
+        categoryName: s.categoryId ? (categoryMap.get(s.categoryId) ?? null) : null,
+        status: s.status,
+        initiatedById: s.initiatedById,
+        initiatedBy: s.initiatedBy.email,
+        startedAt: s.startedAt.toISOString(),
+        completedAt: s.completedAt?.toISOString() ?? null,
+        approvedAt: s.approvedAt?.toISOString() ?? null,
+        notes: s.notes,
+        itemCount: s.items.length,
+        discrepancyCount: s.items.filter(
+          (i) => i.discrepancy !== null && i.discrepancy !== 0,
+        ).length,
+      }));
 
     return NextResponse.json({ success: true, data });
   } catch {

@@ -11,6 +11,7 @@ import { resolveInclusiveDateRange } from '@/lib/api/inclusive-date-range';
 import { neutralizeCsvFormula, toCsvLines } from '@/lib/export';
 import { stockMovementReasonLabel } from '@/lib/constants/stock-movement';
 import { resolveStockMovementSource } from '@/lib/stock/movement-source';
+import { QA_FIXTURE_NAME_PREFIX } from '@/lib/products/qaFixtureHygiene.core';
 import {
   formatStockMovementDisplayTimestamp,
   stockMovementDisplayTimeZone,
@@ -88,8 +89,26 @@ export async function GET(request: NextRequest) {
     const sortOrder = searchParams.get('sortOrder') === 'asc' ? 'asc' : 'desc';
     const format = searchParams.get('format');
 
-    // Build where clause
-    const where: Prisma.StockMovementWhereInput = { tenantId };
+    // Build where clause. The live stock-control screen only shows movements
+    // for live catalogue rows: soft-deleted/archived products and variants
+    // (often QA fixtures, e.g. "QA Replacement Fixture …") must not reappear
+    // in the operational ledger. The audit CLI applies the same live-row rule.
+    const liveVariantFilter: Prisma.ProductVariantWhereInput = {
+      deletedAt: null,
+      product: {
+        deletedAt: null,
+        isArchived: false,
+        // A fixture that is still live must not leak into the operational
+        // ledger either; the prefix is the same one the purge CLI uses.
+        NOT: {
+          name: { startsWith: QA_FIXTURE_NAME_PREFIX, mode: 'insensitive' },
+        },
+      },
+    };
+    const where: Prisma.StockMovementWhereInput = {
+      tenantId,
+      variant: liveVariantFilter,
+    };
 
     if (fromDate || toDate) {
       where.createdAt = {};
@@ -109,9 +128,14 @@ export async function GET(request: NextRequest) {
     if (search) {
       const literalSearch = escapeLikePattern(search);
       where.variant = {
-        OR: [
-          { sku: { contains: literalSearch, mode: 'insensitive' } },
-          { product: { name: { contains: literalSearch, mode: 'insensitive' } } },
+        AND: [
+          liveVariantFilter,
+          {
+            OR: [
+              { sku: { contains: literalSearch, mode: 'insensitive' } },
+              { product: { name: { contains: literalSearch, mode: 'insensitive' } } },
+            ],
+          },
         ],
       };
     }

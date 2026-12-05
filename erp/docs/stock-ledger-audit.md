@@ -15,19 +15,24 @@ movement.quantityBefore + quantityDelta === movement.quantityAfter
 The ledger is the audit trail for every stock change, so any of these failing
 means stock was moved by something other than the inventory service.
 
-## Findings (dev database, 2026-11-21)
+## Findings (production tenant, 2026-12-05)
 
 Read-only audit run: `node --env-file=.env --import tsx scripts/audit-stock-ledger.ts`
 
 | Metric | Result |
 | --- | --- |
-| Live variants scanned | 23 |
-| Movements scanned | 104 |
-| Chain breaks | 5 (5 variants) |
-| Current mismatches (`stockQuantity` ≠ last `quantityAfter`) | 12 (12 variants) |
+| Live variants scanned | 18 |
+| Movements scanned | 115 |
+| Chain breaks | 0 |
+| Current mismatches (`stockQuantity` ≠ last `quantityAfter`) | 0 |
 | Arithmetic errors (`before + delta ≠ after`) | 0 |
-| Unexplained openings (first row starts above 0) | 4 |
-| Units a repair would append | +347 / -0 |
+| Unexplained openings (first row starts above 0) | 1 |
+| Units a repair would append | +0 / -0 |
+
+Earlier snapshots showed the same defect at different points in time (for
+example 5 chain breaks / 12 mismatches, and later 15 breaks after the first
+repair pass). The counts moved as sales, voids and seed runs landed; the chain
+bridges recorded in the audit log are what closed the gap.
 
 The ticket snapshot (250 movements, 7 chain breaks, 12/23 variants mismatched) is
 the same defect observed at a different point in time; the counts move as new
@@ -82,25 +87,35 @@ Dry run by default; `--apply` required to write.
 node --env-file=.env --import tsx scripts/repair-stock-ledger.ts
 node --env-file=.env --import tsx scripts/repair-stock-ledger.ts --tenant=<tenantId>
 node --env-file=.env --import tsx scripts/repair-stock-ledger.ts --apply
+node --env-file=.env --import tsx scripts/repair-stock-ledger.ts --bridge-chain-breaks --apply
 ```
 
-For each variant whose current stock differs from the ledger tail it appends
-**one** `DATA_ERROR` movement for the delta:
+For each variant whose current stock differs from the ledger tail it records
+**one** `DATA_ERROR` movement with `quantityBefore = ledger tail` and
+`quantityAfter = current stock`:
 
-- goes through `adjustStockInTx` (the same path as every other stock change),
-  so `quantityBefore`/`quantityAfter`/`quantityDelta` are written by the service;
-- the delta is re-read inside the write transaction, so a concurrent sale or
-  adjustment is respected and a now-reconciled variant is skipped;
-- `actorId` is `null` (SYSTEM). `StockMovement.actorId` is nullable and
-  `adjustStockInTx` now accepts `string | null` for this case;
+- the row explains the current quantity; the product quantity is **not** changed
+  (the earlier implementation re-applied the delta through `adjustStockInTx`,
+  which doubled the discrepancy);
+- the ledger tail and current stock are re-read inside the write transaction, so
+  a concurrent sale or adjustment is respected and a now-reconciled variant is
+  skipped;
+- `actorId` is `null` (SYSTEM);
 - a `STOCK_LEDGER_REPAIRED` audit row (actorRole `SYSTEM`) records the ledger
-  tail, the current stock, the appended delta and the script for every write;
+  tail, the current stock, the recorded delta and the script for every write;
 - the movement note states it is a **synthetic correction**, not a record of
   what actually happened.
 
-Variants already consistent are skipped. Chain breaks and arithmetic errors are
-reported again after the run because appending a row cannot repair history that
-is already wrong in the middle — those need manual review.
+`--bridge-chain-breaks` additionally inserts one synthetic `DATA_ERROR` row
+immediately before each break (`expectedBefore → actualBefore`). That restores a
+continuous chain without rewriting the break row. The insert needs a timestamp
+strictly between the previous row and the break; same-millisecond pairs are
+reported for manual review instead of being reordered. Every bridge is paired
+with a `STOCK_LEDGER_CHAIN_REPAIRED` audit row.
+
+Variants already consistent are skipped. Arithmetic errors still need manual
+review, because a chain bridge cannot make an impossible
+`before + delta = after` row arithmetically valid.
 
 ### Why existing rows are never rewritten
 
@@ -113,6 +128,16 @@ in either script updates or deletes an existing movement.
 
 ## Legacy data
 
-The 12 mismatched variants and 5 broken chains above are left in place for the
-operator to decide (see `--apply`). Re-running the audit is the source of truth
+The production tenant was reconciled with `--bridge-chain-breaks --apply`; a
+fresh audit reports 0 chain breaks and 0 current mismatches. One unexplained
+opening remains (the first movement for a variant starts above zero) and is
+informational, not a chain break. Re-running the audit is the source of truth
 after any repair.
+
+The live stock screens also hide movements for soft-deleted/archived products
+and stock-take sessions whose whole scope is deleted. The old QA fixtures are
+still retained in the database for audit, but no longer appear operationally.
+`scripts/cleanup-stock-fixtures.ts` lists the legacy seed notes and stale
+sessions, replaces the internal seed wording with "Opening stock balance.", and
+removes an explicitly named session only when it is not approved and has no
+ledger rows.

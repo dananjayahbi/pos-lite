@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import StoreLayoutClient from '@/components/shared/StoreLayoutClient';
 import { getEffectivePermissions } from '@/lib/constants/permissions';
 import { getTenantBranding } from '@/lib/tenant-branding';
+import { getEnabledModules } from '@/lib/feature-guard';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 
 export default async function StoreLayout({
@@ -23,14 +24,16 @@ export default async function StoreLayout({
   // safety net. Kept cheap — a single findUnique selecting only status.
   // Policy mirrors the login gate: SUSPENDED and CANCELLED block; GRACE_PERIOD
   // and ACTIVE pass.
+  let enabledModules: string[] = [];
   if (tenantId) {
     const tenant = await prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { status: true },
+      select: { status: true, settings: true },
     });
     if (tenant && (tenant.status === 'SUSPENDED' || tenant.status === 'CANCELLED')) {
       redirect('/suspended');
     }
+    enabledModules = getEnabledModules((tenant?.settings ?? {}) as Record<string, unknown>);
   }
 
   const permissions = getEffectivePermissions(session.user.role, session.user.permissions);
@@ -49,6 +52,7 @@ export default async function StoreLayout({
           userName={staffDisplayName(session.user.email)}
           userRole={session.user.role}
           permissions={permissions}
+          enabledModules={enabledModules}
           businessName={branding.name}
           businessLogoUrl={branding.logoUrl}
         >
