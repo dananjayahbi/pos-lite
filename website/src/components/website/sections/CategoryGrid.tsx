@@ -45,7 +45,7 @@ export function CategoryGrid({ config, tenantSlug, categories }: CategoryGridPro
   };
 
   return (
-    <section id="categories-section" className="section-dark relative w-full py-20 sm:py-28 lg:py-32 overflow-hidden">
+    <section id="categories-section" className="section-dark relative w-full py-12 sm:py-28 lg:py-32 overflow-hidden">
       <SectionAmbience
         leaves={[
           { icon: 'fa-solid fa-leaf', classes: 'top-10 left-6 text-6xl text-[#97c93e]', speed: 0.2 },

@@ -9,17 +9,28 @@ import { storeNavGroups, resolveActiveNavHref, type NavItem } from '@/lib/naviga
 interface StoreSidebarProps {
   userRole: UserRole;
   permissions: string[];
+  /** Tenant feature flags; a disabled module must not render a dead link. */
+  enabledModules?: string[];
   businessName: string;
   businessLogoUrl: string | null;
   onNavigate?: () => void;
 }
 
-function canAccessItem(item: NavItem, userRole: UserRole, permissions: string[]): boolean {
+function canAccessItem(
+  item: NavItem,
+  userRole: UserRole,
+  permissions: string[],
+  enabledModules: string[],
+): boolean {
   if (item.roles && !item.roles.includes(userRole)) {
     return false;
   }
 
   if (item.permission && !permissions.includes(item.permission)) {
+    return false;
+  }
+
+  if (item.module && !enabledModules.includes(item.module)) {
     return false;
   }
 
@@ -29,6 +40,7 @@ function canAccessItem(item: NavItem, userRole: UserRole, permissions: string[])
 export default function StoreSidebar({
   userRole,
   permissions,
+  enabledModules = [],
   businessName,
   businessLogoUrl,
   onNavigate,
@@ -39,7 +51,7 @@ export default function StoreSidebar({
   // item too, and only the most specific href may be highlighted.
   const accessibleItems = storeNavGroups
     .flatMap((group) => group.items)
-    .filter((item) => canAccessItem(item, userRole, permissions));
+    .filter((item) => canAccessItem(item, userRole, permissions, enabledModules));
   const activeHref = resolveActiveNavHref(pathname, accessibleItems);
 
   return (
@@ -75,7 +87,7 @@ export default function StoreSidebar({
       <nav className="min-h-0 flex-1 overflow-y-auto scrollbar-none px-3 py-4">
         {storeNavGroups.map((group) => {
           const visibleItems = group.items.filter((item) =>
-            canAccessItem(item, userRole, permissions),
+            canAccessItem(item, userRole, permissions, enabledModules),
           );
 
           if (visibleItems.length === 0) {

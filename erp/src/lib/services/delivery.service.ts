@@ -14,6 +14,7 @@ import {
 } from '@/lib/services/audit.service';
 import { setSentryTenantContext } from '@/lib/sentry/context';
 import type { TxClient } from '@/lib/services/inventory.service';
+import { allocateOrderRef } from '@/lib/services/order-ref.service';
 import { calculateShippingFee } from '@/lib/services/rate-engine.service';
 import { resolveShippingChargeDecision } from '@/lib/delivery/shippingConfig.core';
 import { phoneSearchVariants } from '@/lib/delivery/search.core';
@@ -23,6 +24,7 @@ import { resolveAdapterForAccount } from '@/lib/courier/registry';
 import { decryptCourierAccount } from '@/lib/courier/credentials';
 import { toCourierOrderPayload } from '@/lib/courier/mappers';
 import { HOLD_BUFFER_DURATION_MS, TERMINAL_SHIPMENT_STATUSES } from '@/lib/constants/courier';
+import { sendOrderStatusNotification } from '@/lib/notifications/customer-notifications.service';
 import type {
   CancelDeliveryInput,
   CreateDeliveryInput,
@@ -60,13 +62,7 @@ const deliveryInclude = {
  * transaction so concurrent creates serialize.
  */
 async function generateOrderRef(tx: TxClient, tenantId: string): Promise<string> {
-  const year = new Date().getFullYear();
-  const counter = await tx.orderRefCounter.upsert({
-    where: { tenantId_year: { tenantId, year } },
-    create: { tenantId, year, lastSeq: 1 },
-    update: { lastSeq: { increment: 1 } },
-  });
-  return `DEL-${year}-${String(counter.lastSeq).padStart(6, '0')}`;
+  return allocateOrderRef(tx, tenantId, 'DEL');
 }
 
 export async function getDeliveries(tenantId: string, filters: DeliveryFilters) {
@@ -515,6 +511,9 @@ export async function cancelDelivery(
     return { id };
   });
 
+  // A cancelled order is customer-facing. Best-effort, after commit.
+  void sendOrderStatusNotification(tenantId, delivery.id, 'CANCELED');
+
   return getDeliveryById(tenantId, delivery.id);
 }
 
@@ -688,6 +687,7 @@ export async function dispatchDelivery(
   }
 
   void createDispatchNotification(tenantId, dispatched.id, existing.orderRef);
+  void sendOrderStatusNotification(tenantId, dispatched.id, 'DISPATCHED');
 
   return getDeliveryById(tenantId, dispatched.id);
 }

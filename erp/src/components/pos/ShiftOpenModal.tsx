@@ -3,9 +3,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { signOut } from 'next-auth/react';
-import { postLogoutAudit } from '@/lib/auth/logout-audit';
-import { clearCartOnSignOut } from '@/lib/pos/cartSession';
 
 interface ShiftOpenModalProps {
   cashierName: string;
@@ -25,7 +22,6 @@ export function ShiftOpenModal({
   const router = useRouter();
   const [openingFloat, setOpeningFloat] = useState('');
   const [loading, setLoading] = useState(false);
-  const [returningToLogin, setReturningToLogin] = useState(false);
   const [error, setError] = useState('');
 
   async function handleSubmit(e: React.FormEvent) {
@@ -74,44 +70,34 @@ export function ShiftOpenModal({
         onSubmit={handleSubmit}
         className="bg-pearl rounded-2xl p-8 w-full max-w-md shadow-xl"
       >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
             {businessLogoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={businessLogoUrl} alt="" className="h-7 w-7 rounded object-contain" />
+              <img
+                src={businessLogoUrl}
+                alt=""
+                className="h-11 w-11 shrink-0 rounded-xl object-contain sm:h-12 sm:w-12"
+              />
             ) : null}
-            <h1 className="font-display text-espresso text-2xl">{businessName}</h1>
-          </div>
-            <h2 className="text-lg text-espresso/80 font-display mt-1">
-              Open Your Shift
-            </h2>
+            <div className="min-w-0">
+              <h1 className="font-display text-espresso text-xl leading-tight break-words sm:text-2xl">
+                {businessName}
+              </h1>
+              <h2 className="text-espresso/80 font-display mt-1 text-base sm:text-lg">
+                Open Your Shift
+              </h2>
+            </div>
           </div>
 
-          <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
-            {showOwnerDashboardShortcut && (
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center rounded-lg border border-espresso px-3 py-2 text-sm font-medium text-espresso transition-colors hover:bg-linen"
-              >
-                Owner Dashboard
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={async () => {
-                setReturningToLogin(true);
-                // M01-04: ledger the sign-out before the cookie is cleared.
-                await postLogoutAudit();
-                await clearCartOnSignOut();
-                await signOut({ callbackUrl: `${window.location.origin}/login` });
-              }}
-              disabled={returningToLogin}
-              className="inline-flex items-center rounded-lg border border-mist px-3 py-2 text-sm font-medium text-espresso transition-colors hover:bg-linen disabled:cursor-not-allowed disabled:opacity-60"
+          {showOwnerDashboardShortcut && (
+            <Link
+              href="/dashboard"
+              className="border-espresso text-espresso hover:bg-linen inline-flex shrink-0 items-center justify-center rounded-lg border px-3 py-2 text-center text-sm font-medium transition-colors sm:self-start"
             >
-              {returningToLogin ? 'Opening login…' : 'Back to Login'}
-            </button>
-          </div>
+              Owner Dashboard
+            </Link>
+          )}
         </div>
 
         <p className="text-sm text-espresso/60 font-body mt-4">

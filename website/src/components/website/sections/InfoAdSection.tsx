@@ -27,7 +27,7 @@ export function InfoAdSection({ config }: InfoAdSectionProps) {
   const buttonLink = section.buttonLink;
 
   return (
-    <section id="spotlight-section" className="section-dark relative w-full py-20 sm:py-28 lg:py-36 overflow-hidden">
+    <section id="spotlight-section" className="section-dark relative w-full py-12 sm:py-28 lg:py-36 overflow-hidden">
       <SectionAmbience
         leaves={[
           { icon: 'fa-solid fa-leaf', classes: 'top-16 right-10 text-6xl text-[#97c93e]', speed: 0.25 },

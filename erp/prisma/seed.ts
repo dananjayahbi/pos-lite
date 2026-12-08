@@ -686,7 +686,7 @@ async function seedInitialStockMovements() {
       quantityBefore: 0,
       quantityAfter: v.stockQuantity,
       actorId: owner.id,
-      note: 'Initial stock seeded for development environment.',
+      note: 'Opening stock balance.',
       createdAt,
     };
   });

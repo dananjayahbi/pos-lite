@@ -6,9 +6,11 @@ import { prisma } from '@/lib/prisma';
 import { setSentryTenantContext } from '@/lib/sentry/context';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
 import { cancelDelivery } from '@/lib/services/delivery.service';
+import { allocateOrderRef as allocateOrderRefShared } from '@/lib/services/order-ref.service';
 import { estimateWebsiteShippingFee } from '@/lib/services/shipping-fee.service';
 import { resolveShippingChargeDecision } from '@/lib/delivery/shippingConfig.core';
 import { ensureDeliveredCodEntry } from '@/lib/services/reconciliation-cod.service';
+import { sendOrderStatusNotification } from '@/lib/notifications/customer-notifications.service';
 import { bulkStatusRejection } from '@/lib/services/dispatchStatus.core';
 import type {
   BulkStatusChangeInput,
@@ -32,14 +34,7 @@ function isPreDispatch(status: string): boolean {
  * `Delivery([tenantId, orderRef])` is the hard backstop).
  */
 async function allocateOrderRef(tx: Prisma.TransactionClient, tenantId: string): Promise<string> {
-  const year = new Date().getFullYear();
-  const counter = await tx.orderRefCounter.upsert({
-    where: { tenantId_year: { tenantId, year } },
-    create: { tenantId, year, lastSeq: 1 },
-    update: { lastSeq: { increment: 1 } },
-  });
-  // 6 digits keeps the format unambiguous well past 10k orders/year.
-  return `ORD-${year}-${String(counter.lastSeq).padStart(6, '0')}`;
+  return allocateOrderRefShared(tx, tenantId, 'ORD');
 }
 
 /** Thrown when a requested variant/quantity cannot be reserved. */
@@ -278,6 +273,10 @@ export async function createWebsiteOrder(
     } as Prisma.InputJsonValue,
   });
 
+  // Customer-facing email/SMS for the "order placed" event. Best-effort and
+  // after commit: a provider outage never fails a paid order.
+  void sendOrderStatusNotification(tenantId, delivery.id, 'PLACED');
+
   return {
     deliveryId: delivery.id,
     orderRef: delivery.orderRef,
@@ -378,6 +377,7 @@ export async function bulkChangeOrderStatus(
           );
         }
       });
+      void sendOrderStatusNotification(tenantId, delivery.id, input.status);
       results.push({ id: delivery.id, ok: true });
     } catch (error) {
       results.push({

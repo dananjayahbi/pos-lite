@@ -132,7 +132,7 @@ export function ProductInfo({
             <AddToCartButton
               tenantSlug={tenantSlug}
               variant={selected}
-              product={{ id: product.id, name: product.name }}
+              product={{ id: product.id, name: product.name, mainImageUrl: product.mainImageUrl }}
               quantity={qty}
               size="lg"
             />
@@ -144,7 +144,7 @@ export function ProductInfo({
         <AddToCartButton
           tenantSlug={tenantSlug}
           variant={selected}
-          product={{ id: product.id, name: product.name }}
+          product={{ id: product.id, name: product.name, mainImageUrl: product.mainImageUrl }}
           size="lg"
         />
       )}

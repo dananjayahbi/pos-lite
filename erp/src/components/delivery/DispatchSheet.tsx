@@ -169,8 +169,11 @@ export function DispatchSheet({ delivery, open, onClose }: DispatchSheetProps) {
 
   return (
     <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <SheetContent side="right" className="overflow-y-auto">
-        <SheetHeader>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+      >
+        <SheetHeader className="border-mist/60 shrink-0 border-b px-5 py-4 pr-12">
           <SheetTitle className="font-display">Dispatch Delivery</SheetTitle>
           <SheetDescription>
             {delivery ? `Dispatch ${delivery.orderRef ?? ''} to the courier.` : 'Dispatch delivery to the courier.'}
@@ -178,7 +181,8 @@ export function DispatchSheet({ delivery, open, onClose }: DispatchSheetProps) {
         </SheetHeader>
 
         {delivery && (
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
             {/* ARGUS #278: show the collection context before dispatch. */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-mist/60 bg-linen/40 px-3 py-2.5 text-sm">
               <div>
@@ -338,7 +342,9 @@ export function DispatchSheet({ delivery, open, onClose }: DispatchSheetProps) {
               </div>
             )}
 
-            <div className="flex flex-wrap justify-end gap-2 pt-4">
+            </div>
+
+            <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-mist/60 bg-pearl px-5 py-3">
               <Button
                 type="button"
                 variant="outline"

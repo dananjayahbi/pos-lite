@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
@@ -105,35 +106,39 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="overflow-y-auto">
-        <SheetHeader>
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
+      >
+        <SheetHeader className="border-mist/60 shrink-0 border-b px-5 py-4 pr-12">
           <SheetTitle className="font-display">Create Delivery</SheetTitle>
           <SheetDescription>Create a manual delivery order.</SheetDescription>
         </SheetHeader>
 
-        {locations.isError && (
-          <div
-            role="alert"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-body text-sm text-red-700"
-          >
-            <span>
-              Could not load courier locations
-              {locations.error instanceof Error ? `: ${locations.error.message}` : '.'}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="border-red-200 bg-white text-red-700 hover:bg-red-100"
-              onClick={() => void locations.refetch()}
-              disabled={locations.isFetching}
-            >
-              {locations.isFetching ? 'Retrying…' : 'Retry'}
-            </Button>
-          </div>
-        )}
+        <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            {locations.isError && (
+              <div
+                role="alert"
+                className="font-body flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              >
+                <span>
+                  Could not load courier locations
+                  {locations.error instanceof Error ? `: ${locations.error.message}` : '.'}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="border-red-200 bg-white text-red-700 hover:bg-red-100"
+                  onClick={() => void locations.refetch()}
+                  disabled={locations.isFetching}
+                >
+                  {locations.isFetching ? 'Retrying…' : 'Retry'}
+                </Button>
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
           {/* Recipient */}
           <div className="space-y-1.5">
             <Label htmlFor="fullName">Recipient Name *</Label>
@@ -208,9 +213,9 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
             {districtsUnavailable ? (
               <p className="text-xs text-amber-800">
                 District options need synced Trans Express locations. Sync locations in{' '}
-                <a href="/delivery/settings" className="underline">
+                <Link href="/delivery/settings" className="underline">
                   Courier Settings
-                </a>{' '}
+                </Link>{' '}
                 to estimate district or zone rates before saving.
               </p>
             ) : (
@@ -368,8 +373,9 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
               <p className="text-sm text-terracotta">{errors.notes.message}</p>
             )}
           </div>
+          </div>
 
-          <div className="flex justify-end gap-2 pt-4">
+          <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-mist/60 bg-pearl px-5 py-3">
             <Button
               type="button"
               variant="outline"

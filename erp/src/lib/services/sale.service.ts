@@ -28,6 +28,7 @@ import {
 } from '@/lib/services/saleDiscountValidation.core';
 import { evaluatePromotions } from '@/lib/services/promotion.service';
 import { notifySaleVoided } from '@/lib/notifications/sale-alert-service';
+import { sendSaleCompletedNotification } from '@/lib/notifications/customer-notifications.service';
 import {
   createLowStockAlerts,
   type LowStockAlertCandidate,
@@ -800,6 +801,11 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
     itemCount: result.lines.length,
     customerId: result.customerId ?? null,
   });
+
+  // Customer receipt email/SMS, when a customer with contact details is linked
+  // and the tenant enabled the SALE_COMPLETED event. Best-effort: a paid sale
+  // never fails because a provider is down.
+  void sendSaleCompletedNotification(tenantId, result.id);
 
   // ARGUS #55: a completed sale that drops a variant to/below its threshold
   // must reach the inbox like a manual adjustment does. Best-effort and after

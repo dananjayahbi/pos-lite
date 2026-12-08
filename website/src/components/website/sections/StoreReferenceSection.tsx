@@ -25,7 +25,7 @@ export function StoreReferenceSection({ config }: StoreReferenceSectionProps) {
   const mapSrc = section.mapEmbedUrl;
 
   return (
-    <section id="store-reference-section" className="relative w-full py-24 sm:py-32 lg:py-40 overflow-hidden border-t border-white/5">
+    <section id="store-reference-section" className="relative w-full py-14 sm:py-32 lg:py-40 overflow-hidden border-t border-white/5">
       {/* Cinematic full-bleed background */}
       {bg && <div className="store-bg-layer" style={{ backgroundImage: `url('${bg}')` }} />}
       <div className="store-bg-vignette" />

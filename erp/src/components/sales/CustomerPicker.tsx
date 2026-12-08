@@ -1,10 +1,21 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Search, UserRound, X } from 'lucide-react';
+import { Loader2, Search, UserPlus, UserRound, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CUSTOMER_SEARCH_MIN_LENGTH } from '@/lib/api/customers';
+import { CreateCustomerSchema } from '@/lib/validators/customer.validators';
 import { useCustomerSearch } from '@/hooks/useCustomerSearch';
 
 export interface PickedCustomer {
@@ -44,6 +55,12 @@ export function CustomerPicker({
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showDropdown, setShowDropdown] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [creating, setCreating] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -62,6 +79,71 @@ export function CustomerPicker({
   }, []);
 
   const { customers: options, isFetching } = useCustomerSearch({ search: debouncedSearch });
+
+  const looksLikePhone = (value: string) => /^[+0-9][0-9+\-\s()]*$/.test(value.trim());
+
+  function openAddCustomer(prefill = '') {
+    const typed = prefill.trim();
+    setNewName(typed && !looksLikePhone(typed) ? typed : '');
+    setNewPhone(typed && looksLikePhone(typed) ? typed : '');
+    setNewEmail('');
+    setCreateError('');
+    setShowDropdown(false);
+    setAddOpen(true);
+  }
+
+  async function handleCreateCustomer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreateError('');
+
+    const parsed = CreateCustomerSchema.safeParse({
+      name: newName,
+      phone: newPhone,
+      email: newEmail,
+    });
+    if (!parsed.success) {
+      setCreateError(parsed.error.issues[0]?.message ?? 'Check the customer details.');
+      return;
+    }
+
+    setCreating(true);
+    try {
+      const res = await fetch('/api/store/customers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: parsed.data.name,
+          phone: parsed.data.phone,
+          ...(parsed.data.email ? { email: parsed.data.email } : {}),
+        }),
+      });
+      const json = (await res.json()) as {
+        success: boolean;
+        data?: PickedCustomer;
+        error?: { message?: string };
+      };
+
+      if (!res.ok || !json.success || !json.data) {
+        setCreateError(json.error?.message ?? 'Could not add the customer.');
+        return;
+      }
+
+      onChange({
+        id: json.data.id,
+        name: json.data.name,
+        phone: json.data.phone,
+      });
+      toast.success('Customer added and linked to the sale');
+      setAddOpen(false);
+      setNewName('');
+      setNewPhone('');
+      setNewEmail('');
+    } catch {
+      setCreateError('Network error. Please try again.');
+    } finally {
+      setCreating(false);
+    }
+  }
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>
@@ -107,13 +189,24 @@ export function CustomerPicker({
               <Loader2 className="text-sand-ink absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 animate-spin" />
             )}
           </div>
-          <p className="text-sand-ink mt-1.5 flex items-start gap-1 text-xs leading-snug">
-            <UserRound className="mt-0.5 h-3 w-3 shrink-0" />
-            <span>{guestHint}</span>
-          </p>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sand-ink flex items-start gap-1 text-xs leading-snug">
+              <UserRound className="mt-0.5 h-3 w-3 shrink-0" />
+              <span>{guestHint}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => openAddCustomer(search)}
+              disabled={disabled}
+              className="text-espresso inline-flex shrink-0 items-center gap-1 text-xs font-semibold hover:underline disabled:opacity-50"
+            >
+              <UserPlus className="h-3 w-3" />
+              Add new customer
+            </button>
+          </div>
 
           {showDropdown && debouncedSearch.trim().length >= CUSTOMER_SEARCH_MIN_LENGTH && (
-            <div className="border-mist absolute top-full left-0 z-30 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border bg-white shadow-lg">
+            <div className="border-mist absolute top-full left-0 z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border bg-white shadow-lg">
               {options.length === 0 && !isFetching && (
                 <p className="text-sand-ink px-3 py-2 text-xs">No customers found</p>
               )}
@@ -135,10 +228,118 @@ export function CustomerPicker({
                   <span className="text-sand-ink shrink-0 font-mono text-xs">{customer.phone}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => openAddCustomer(debouncedSearch)}
+                className="border-mist text-espresso hover:bg-linen flex w-full items-center gap-2 border-t px-3 py-2 text-left text-sm font-medium transition-colors"
+              >
+                <UserPlus className="h-4 w-4" />
+                Add new customer
+              </button>
             </div>
           )}
         </>
       )}
+
+      <Dialog
+        open={addOpen}
+        onOpenChange={(open) => {
+          if (!open) setCreateError('');
+          setAddOpen(open);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <form onSubmit={handleCreateCustomer} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle className="text-espresso font-display">Add new customer</DialogTitle>
+              <DialogDescription className="text-mist-ink font-body">
+                Create the customer and link them to this sale. Name and phone are required.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3">
+              <div>
+                <Label
+                  htmlFor="new-customer-name"
+                  className="text-espresso mb-1.5 block text-xs font-semibold"
+                >
+                  Name
+                </Label>
+                <Input
+                  id="new-customer-name"
+                  value={newName}
+                  onChange={(event) => setNewName(event.target.value)}
+                  maxLength={100}
+                  autoComplete="name"
+                  disabled={creating}
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <Label
+                  htmlFor="new-customer-phone"
+                  className="text-espresso mb-1.5 block text-xs font-semibold"
+                >
+                  Phone
+                </Label>
+                <Input
+                  id="new-customer-phone"
+                  value={newPhone}
+                  onChange={(event) => setNewPhone(event.target.value)}
+                  placeholder="0771234567"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  disabled={creating}
+                />
+              </div>
+
+              <div>
+                <Label
+                  htmlFor="new-customer-email"
+                  className="text-espresso mb-1.5 block text-xs font-semibold"
+                >
+                  Email <span className="text-sand-ink font-normal">(optional)</span>
+                </Label>
+                <Input
+                  id="new-customer-email"
+                  type="email"
+                  value={newEmail}
+                  onChange={(event) => setNewEmail(event.target.value)}
+                  maxLength={100}
+                  autoComplete="email"
+                  disabled={creating}
+                />
+              </div>
+
+              {createError && (
+                <p role="alert" className="text-sm text-red-600">
+                  {createError}
+                </p>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAddOpen(false)}
+                disabled={creating}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={creating}
+                className="bg-espresso text-pearl hover:bg-espresso/90"
+              >
+                {creating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Add and link customer
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

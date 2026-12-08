@@ -36,9 +36,13 @@ export interface ProviderConfigStatus {
  * Consumed by `/api/health` (INF-03's integration matrix) and by the send paths.
  */
 export function getProviderConfigStatus(): ProviderConfigStatus {
+  const textLkConfigured = Boolean(
+    (process.env.TEXTLK_API_KEY && process.env.TEXTLK_SENDER_ID) ||
+      (process.env.SMS_API_KEY && process.env.SMS_SENDER_ID && !process.env.SMS_API_URL),
+  );
   return {
     email: Boolean(process.env.RESEND_API_KEY),
-    sms: Boolean(process.env.SMS_API_URL && process.env.SMS_API_KEY),
+    sms: textLkConfigured || Boolean(process.env.SMS_API_URL && process.env.SMS_API_KEY),
     whatsapp: Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID && process.env.WHATSAPP_ACCESS_TOKEN),
   };
 }
@@ -86,7 +90,7 @@ export function warnProviderNotConfigured(provider: OutboundProvider): boolean {
     provider === 'whatsapp'
       ? 'WHATSAPP_PHONE_NUMBER_ID + WHATSAPP_ACCESS_TOKEN'
       : provider === 'sms'
-        ? 'SMS_API_URL + SMS_API_KEY'
+        ? 'TEXTLK_API_KEY + TEXTLK_SENDER_ID (or SMS_API_URL + SMS_API_KEY)'
         : 'RESEND_API_KEY';
   console.warn(
     `[integrations] ${provider} provider is NOT configured - outbound sends will fail. ` +

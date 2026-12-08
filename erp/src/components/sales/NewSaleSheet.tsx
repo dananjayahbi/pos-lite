@@ -317,7 +317,14 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
         }
       }}
     >
-      <SheetContent className="flex w-full flex-col overflow-hidden sm:max-w-lg">
+      <SheetContent
+        className="flex w-full flex-col overflow-hidden sm:max-w-lg"
+        // The Record Sale form holds a half-entered cart. A stray tap on the
+        // backdrop (common on touch screens) must never discard it, so the
+        // sheet only closes through its explicit X / Cancel actions.
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+      >
         <SheetHeader className="shrink-0">
           <SheetTitle className="font-display text-espresso">Record Sale</SheetTitle>
         </SheetHeader>

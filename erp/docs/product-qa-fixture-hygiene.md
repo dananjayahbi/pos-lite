@@ -25,3 +25,13 @@ so the audit log is written and the "no stock on hand" guard still applies
 prefix match. The append-only stock ledger, stock takes and batches are never
 deleted or rewritten; already-deleted fixtures are listed for manual review.
 Detection: `src/lib/products/qaFixtureHygiene.core.ts` (unit-tested).
+
+## Live-screen filtering
+
+The operational stock screens no longer render movements or stock-take
+sessions whose products/variants are soft-deleted, archived or still match the
+QA fixture prefix. The append-only rows remain in the database for audit; only
+the live views hide them. `scripts/cleanup-stock-fixtures.ts` lists the legacy
+opening-stock notes and stale sessions, replaces the internal seed wording with
+"Opening stock balance.", and removes an explicitly named session only when it
+is not approved and has no ledger rows.

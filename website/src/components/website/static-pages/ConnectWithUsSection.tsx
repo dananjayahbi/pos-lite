@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Phone } from 'lucide-react';
+import { Phone, Mail, MessageCircle } from 'lucide-react';
 import { useRevealOnScroll } from '@/hooks/useRevealOnScroll';
 
 interface ConnectWithUsSectionProps {
@@ -58,17 +58,36 @@ export function ConnectWithUsSection({
             </a>
           )}
 
-          {socialEntries?.map((entry) => (
-            <a
-              key={entry.key}
-              href={entry.value}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-2.5 text-sm text-white/80 hover:border-[#97c93e] hover:text-white transition-all duration-300 capitalize bg-white/5 hover:bg-white/10"
-            >
-              {entry.key}
-            </a>
-          ))}
+          {socialEntries?.map((entry) => {
+            // Email addresses and WhatsApp numbers are stored as plain values,
+            // not URLs. Render them as readable text instead of a broken link.
+            const isDisplayOnly = entry.key === 'email' || entry.key === 'whatsapp';
+            const Icon = entry.key === 'email' ? Mail : entry.key === 'whatsapp' ? MessageCircle : null;
+
+            if (isDisplayOnly) {
+              return (
+                <span
+                  key={entry.key}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-2.5 text-sm text-white/80 bg-white/5"
+                >
+                  {Icon && <Icon className="h-4 w-4 text-[#97c93e]" aria-hidden="true" />}
+                  {entry.value}
+                </span>
+              );
+            }
+
+            return (
+              <a
+                key={entry.key}
+                href={entry.value}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 px-5 py-2.5 text-sm text-white/80 hover:border-[#97c93e] hover:text-white transition-all duration-300 capitalize bg-white/5 hover:bg-white/10"
+              >
+                {entry.key}
+              </a>
+            );
+          })}
         </div>
       </div>
     </section>

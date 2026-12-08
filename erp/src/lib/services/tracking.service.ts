@@ -13,6 +13,7 @@ import {
   TRACKING_BATCH_SIZE,
 } from '@/lib/constants/courier';
 import { ensureDeliveredCodEntry } from '@/lib/services/reconciliation-cod.service';
+import { sendOrderStatusNotification } from '@/lib/notifications/customer-notifications.service';
 import type { CourierAdapter, CourierTracking } from '@/lib/courier/types';
 import type { DeliveryStatus } from '@/generated/prisma/client';
 
@@ -54,6 +55,10 @@ export async function applyTrackingUpdate(
   );
 
   const changed = newEvents.length > 0 || shipment.status !== mapped.shipment;
+
+  // Set when the delivery's business status actually advances, so the customer
+  // is notified once per real transition (polling is idempotent).
+  const transition: { status: DeliveryStatus | null } = { status: null };
 
   await prisma.$transaction(async (tx) => {
     await updateShipmentStatus(
@@ -108,6 +113,7 @@ export async function applyTrackingUpdate(
           ...(mapped.delivery === 'DELIVERED' ? { deliveredAt: new Date() } : {}),
         },
       });
+      transition.status = mapped.delivery;
 
       if (mapped.delivery === 'DELIVERED') {
         // ARGUS #511: one ledger entry per delivered unpaid COD parcel.
@@ -138,6 +144,12 @@ export async function applyTrackingUpdate(
       }
     }
   });
+
+  if (transition.status) {
+    // Customer-facing email/SMS for the new delivery status. Best-effort: a
+    // notification failure never prevents the tracking sync from committing.
+    void sendOrderStatusNotification(tenantId, deliveryId, transition.status);
+  }
 
   if (changed) {
     void createAuditLog({

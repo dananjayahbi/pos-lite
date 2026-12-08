@@ -101,15 +101,15 @@ function DeliveryItemsCard({ delivery }: { delivery: DeliveryDetail }) {
             No item lines were recorded for this delivery.
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="ring-espresso/10 overflow-x-auto rounded-lg ring-1">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-espresso/10 text-left text-xs text-espresso/50">
-                  <th className="py-2 pr-3 font-medium">Product</th>
+                  <th className="py-2 pr-3 pl-3 font-medium">Product</th>
                   <th className="py-2 pr-3 font-medium">SKU</th>
-                  <th className="py-2 pr-3 text-right font-medium">Qty</th>
-                  <th className="py-2 pr-3 text-right font-medium">Unit price</th>
-                  <th className="py-2 text-right font-medium">Line total</th>
+                  <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Qty</th>
+                  <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Unit price</th>
+                  <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Line total</th>
                 </tr>
               </thead>
               <tbody>
@@ -118,24 +118,31 @@ function DeliveryItemsCard({ delivery }: { delivery: DeliveryDetail }) {
                     key={line.id ?? `${line.sku}-${index}`}
                     className="border-b border-espresso/5 last:border-0"
                   >
-                    <td className="py-2 pr-3 text-espresso">{line.productName}</td>
-                    <td className="py-2 pr-3 text-espresso/60">{line.sku}</td>
-                    <td className="py-2 pr-3 text-right text-espresso/60">{line.quantity}</td>
-                    <td className="py-2 pr-3 text-right text-espresso/60">
+                    <td className="text-espresso max-w-[220px] py-2 pr-3 pl-3 break-words">
+                      {line.productName}
+                    </td>
+                    <td className="text-espresso/60 py-2 pr-3 break-all">{line.sku}</td>
+                    <td className="text-espresso/60 py-2 pr-3 text-right whitespace-nowrap">
+                      {line.quantity}
+                    </td>
+                    <td className="text-espresso/60 py-2 pr-3 text-right whitespace-nowrap">
                       {formatRupee(line.unitPrice)}
                     </td>
-                    <td className="py-2 text-right text-espresso">
+                    <td className="text-espresso py-2 pr-3 text-right whitespace-nowrap">
                       {formatRupee(line.lineTotal)}
                     </td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
-                <tr>
-                  <td colSpan={4} className="pt-2 text-right text-xs text-espresso/50">
+                <tr className="border-t border-espresso/10">
+                  <td
+                    colSpan={4}
+                    className="text-espresso/50 pt-2 pr-3 pb-2 text-right text-xs whitespace-nowrap"
+                  >
                     Recorded line total
                   </td>
-                  <td className="pt-2 text-right text-sm font-medium text-espresso">
+                  <td className="text-espresso pt-2 pr-3 pb-2 text-right text-sm font-medium whitespace-nowrap">
                     {formatRupee(lineTotal)}
                   </td>
                 </tr>

@@ -64,7 +64,7 @@ export function BestSelling({
   const label = sectionConfig.label || 'MOST LOVED BOTANICAL REMEDIES';
 
   return (
-    <section id="top-selling-section" className="section-dark relative w-full py-20 sm:py-28 lg:py-32 overflow-hidden">
+    <section id="top-selling-section" className="section-dark relative w-full py-12 sm:py-28 lg:py-32 overflow-hidden">
       <SectionAmbience
         leaves={[
           { icon: 'fa-solid fa-seedling', classes: 'top-12 left-8 text-6xl text-[#97c93e]', speed: 0.22 },

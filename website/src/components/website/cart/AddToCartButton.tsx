@@ -16,14 +16,14 @@
 
 import React from 'react';
 import { ShoppingCart, Check } from 'lucide-react';
-import { useCartStore } from '@/stores/cartStore';
+import { useCartStore, type CartProductSnapshot } from '@/stores/cartStore';
 import { cn } from '@/lib/utils';
 import type { PublicProductVariant } from '@/types/website.types';
 
 interface AddToCartButtonProps {
   tenantSlug: string;
   variant: PublicProductVariant | undefined;
-  product: { id: string; name: string };
+  product: CartProductSnapshot;
   quantity?: number;
   /** Full-width hero CTA vs. compact card CTA. */
   size?: 'sm' | 'md' | 'lg';

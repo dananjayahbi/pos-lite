@@ -12,7 +12,8 @@ import type {
  * with these values as defaults / platform-level overrides.
  */
 export const TRANSEXPRESS_BASE_URLS: Record<CourierEnv, string> = {
-  STAGING: process.env.TRANSEXPRESS_BASE_URL_STAGING ?? "https://dev-transexpress.parallaxtec.com/api",
+  STAGING:
+    process.env.TRANSEXPRESS_BASE_URL_STAGING ?? "https://v1-cod-staging.transex.parallaxtec.dev/api",
   PRODUCTION: process.env.TRANSEXPRESS_BASE_URL_PROD ?? "https://portal.transexpress.lk/api",
 };
 
@@ -45,6 +46,12 @@ export const TRANSEXPRESS_STATUS_MAP: Record<
   pickup: { shipment: "PROCESSING", delivery: "PENDING_PICKUP" },
   intransit: { shipment: "IN_TRANSIT", delivery: "IN_TRANSIT" },
   transit: { shipment: "IN_TRANSIT", delivery: "IN_TRANSIT" },
+  // Live carrier history names (observed via POST /tracking on production).
+  receivedatshuttle: { shipment: "IN_TRANSIT", delivery: "IN_TRANSIT" },
+  collectedatsortingcenter: { shipment: "IN_TRANSIT", delivery: "IN_TRANSIT" },
+  dispatchedtodestination: { shipment: "IN_TRANSIT", delivery: "IN_TRANSIT" },
+  receivedatdestination: { shipment: "IN_TRANSIT", delivery: "IN_TRANSIT" },
+  collectedfromwarehouse: { shipment: "PICKED_UP", delivery: "IN_TRANSIT" },
   pickedup: { shipment: "PICKED_UP", delivery: "IN_TRANSIT" },
   outfordelivery: { shipment: "OUT_FOR_DELIVERY", delivery: "OUT_FOR_DELIVERY" },
   delivered: { shipment: "DELIVERED", delivery: "DELIVERED" },
@@ -54,6 +61,12 @@ export const TRANSEXPRESS_STATUS_MAP: Record<
   canceled: { shipment: "CANCELED", delivery: "CANCELED" },
   returned: { shipment: "RETURNED", delivery: "RETURNED" },
   returnedtobranch: { shipment: "RETURNED", delivery: "RETURNED" },
+  // The portal reports a carrier return as "Returned to Client", then
+  // "Received by Client" once the merchant collects it. Neither matched this
+  // map before, so returned parcels stayed IN_TRANSIT forever and never
+  // reached recovery or reversed their COD receivable.
+  returnedtoclient: { shipment: "RETURNED", delivery: "RETURNED" },
+  receivedbyclient: { shipment: "RETURNED", delivery: "RETURNED" },
 };
 
 /** Terminal shipment statuses — poller skips these. */

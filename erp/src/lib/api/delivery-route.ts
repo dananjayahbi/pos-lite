@@ -114,7 +114,15 @@ export function mapDeliveryError(error: unknown): NextResponse | null {
   // client errors. 502 Bad Gateway separates an outage from a bad request so
   // operators/monitors can distinguish them (previously all mapped to 400).
   if (message.startsWith('COURIER_AUTH_FAILED')) return upstreamError('COURIER_AUTH_FAILED', 'Trans Express authentication failed');
-  if (message.startsWith('COURIER_UPLOAD_FAILED')) return upstreamError('COURIER_UPLOAD_FAILED', 'Trans Express could not issue the waybill');
+  if (message.startsWith('COURIER_UPLOAD_FAILED')) {
+    // Surface the carrier's own reason (e.g. a field-level validation error)
+    // so the operator can fix the order instead of retrying blindly.
+    const detail = message.slice('COURIER_UPLOAD_FAILED:'.length).trim();
+    return upstreamError(
+      'COURIER_UPLOAD_FAILED',
+      detail ? `Trans Express rejected the waybill: ${detail}` : 'Trans Express could not issue the waybill',
+    );
+  }
   if (message.startsWith('COURIER_TRACKING_FAILED')) return upstreamError('COURIER_TRACKING_FAILED', 'Could not fetch tracking from Trans Express');
   if (message.startsWith('LOCATION_SYNC_FAILED')) return upstreamError('LOCATION_SYNC_FAILED', 'Could not sync locations from Trans Express');
   return null;

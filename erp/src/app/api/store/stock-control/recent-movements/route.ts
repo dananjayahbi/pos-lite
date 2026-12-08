@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
+import { QA_FIXTURE_NAME_PREFIX } from '@/lib/products/qaFixtureHygiene.core';
 
 export async function GET() {
   try {
@@ -37,7 +38,22 @@ export async function GET() {
     }
 
     const movements = await prisma.stockMovement.findMany({
-      where: { tenantId },
+      // Same live-catalogue rule as the full movement ledger: soft-deleted or
+      // archived products (including old QA fixture rows) are not operational
+      // stock and must not appear on the dashboard.
+      where: {
+        tenantId,
+        variant: {
+          deletedAt: null,
+          product: {
+            deletedAt: null,
+            isArchived: false,
+            NOT: {
+              name: { startsWith: QA_FIXTURE_NAME_PREFIX, mode: 'insensitive' },
+            },
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
       take: 10,
       select: {
