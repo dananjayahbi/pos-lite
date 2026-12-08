@@ -95,10 +95,6 @@ export function CartView({ tenantSlug }: CartViewProps) {
       <aside className="md:sticky md:top-6 md:self-start">
         <div className="rounded-2xl border border-white/10 bg-[#082017]/70 p-5 backdrop-blur-sm">
           <CartSummary tenantSlug={tenantSlug} totals={totals} variant="page" />
-          <p className="mt-3 text-[11px] leading-relaxed text-[#94a3b8]">
-            Checkout is coming soon. For now, contact the store to finalize your
-            order.
-          </p>
         </div>
       </aside>
     </div>

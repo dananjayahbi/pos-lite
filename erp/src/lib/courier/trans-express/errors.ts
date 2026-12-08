@@ -43,19 +43,40 @@ export function classifyNetworkError(err: unknown): TransExpressHttpError {
   };
 }
 
+/** Flatten Laravel-style `{ "field": ["message"] }` validation errors into text. */
+function collectValidationErrors(errors: unknown): string[] {
+  if (!errors || typeof errors !== "object") return [];
+  const parts: string[] = [];
+  for (const [field, value] of Object.entries(errors as Record<string, unknown>)) {
+    const messages = Array.isArray(value) ? value : [value];
+    for (const message of messages) {
+      if (typeof message === "string" && message.trim()) {
+        parts.push(`${field}: ${message.trim()}`);
+      }
+    }
+  }
+  return parts;
+}
+
 /** Extract a human-readable message from a parsed API error body, if present. */
 export function extractApiMessage(body: unknown, fallback: string): string {
   if (body && typeof body === "object") {
     const candidate = (body as Record<string, unknown>);
+    // Field-level validation details ("phone_no: ... format is invalid") are
+    // what an operator needs to fix the order; the top-level message alone
+    // ("The given data was invalid.") is not actionable.
+    const validation = collectValidationErrors(candidate.errors);
+    const detail = validation.length > 0 ? validation.join("; ") : "";
     if (typeof candidate.message === "string" && candidate.message) {
-      return candidate.message;
+      return detail ? `${candidate.message} ${detail}` : candidate.message;
     }
     if (typeof candidate.error === "string" && candidate.error) {
-      return candidate.error;
+      return detail ? `${candidate.error} ${detail}` : candidate.error;
     }
     if (typeof candidate.success === "string" && candidate.success) {
       return candidate.success;
     }
+    if (detail) return detail;
   }
   return fallback;
 }

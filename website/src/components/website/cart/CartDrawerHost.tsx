@@ -13,11 +13,17 @@
 
 import React from 'react';
 import { CartDrawer } from './CartDrawer';
+import { CartImageHydrator } from './CartImageHydrator';
 
 interface CartDrawerHostProps {
   tenantSlug: string;
 }
 
 export function CartDrawerHost({ tenantSlug }: CartDrawerHostProps) {
-  return <CartDrawer tenantSlug={tenantSlug} />;
+  return (
+    <>
+      <CartImageHydrator tenantSlug={tenantSlug} />
+      <CartDrawer tenantSlug={tenantSlug} />
+    </>
+  );
 }

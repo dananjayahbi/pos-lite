@@ -53,10 +53,27 @@ export interface CartState {
   drawerTenant: string | null;
 }
 
+/** The product fields the cart needs when snapshotting a line. */
+export interface CartProductSnapshot {
+  id: string;
+  name: string;
+  /**
+   * Product-level image. Variants rarely carry their own images, so this is
+   * the fallback that keeps the line thumbnail in sync with the product card.
+   */
+  mainImageUrl?: string | null | undefined;
+}
+
 export interface CartActions {
-  addItem: (tenantSlug: string, variant: PublicProductVariant, product: { id: string; name: string }, quantity?: number) => void;
+  addItem: (tenantSlug: string, variant: PublicProductVariant, product: CartProductSnapshot, quantity?: number) => void;
   removeItem: (tenantSlug: string, variantId: string) => void;
   setQuantity: (tenantSlug: string, variantId: string, quantity: number) => void;
+  /**
+   * Fill in thumbnails for lines persisted before the image fallback existed.
+   * `images` maps `variantId -> image URL`; lines that already have an image
+   * are left untouched.
+   */
+  patchImages: (tenantSlug: string, images: Record<string, string>) => void;
   increment: (tenantSlug: string, variantId: string) => void;
   decrement: (tenantSlug: string, variantId: string) => void;
   clear: (tenantSlug: string) => void;
@@ -119,22 +136,27 @@ export const useCartStore = create<CartStore>()(
           productName: product.name,
           variantSku: variant.sku,
           price: variant.retailPrice,
-          image: variant.imageUrls?.[0] ?? '',
+          // PublicProductVariant images are often empty; the ERP stores the
+          // uploaded image on the product (`mainImageUrl`), same source the
+          // product cards use.
+          image: variant.imageUrls?.[0] ?? product.mainImageUrl ?? '',
           maxStock: variant.stockQuantity,
         };
 
         const lines = existing
-          ? existing.quantity + quantity > snapshot.maxStock
-            ? tenant.lines.map((l) =>
-                l.variantId === variant.id
-                  ? { ...l, quantity: snapshot.maxStock, addedAt: nowIso() }
-                  : l,
-              )
-            : tenant.lines.map((l) =>
-                l.variantId === variant.id
-                  ? { ...l, quantity: l.quantity + quantity, addedAt: nowIso() }
-                  : l,
-              )
+          ? tenant.lines.map((l) =>
+              l.variantId === variant.id
+                ? {
+                    // Refresh the snapshot too, so a line persisted before the
+                    // image fallback (or with an outdated price/SKU) heals on
+                    // the next add instead of keeping stale data forever.
+                    ...l,
+                    ...snapshot,
+                    quantity: Math.min(existing.quantity + quantity, snapshot.maxStock),
+                    addedAt: nowIso(),
+                  }
+                : l,
+            )
           : [
               ...tenant.lines,
               {
@@ -173,6 +195,23 @@ export const useCartStore = create<CartStore>()(
               }
             : l,
         );
+        set({
+          carts: { ...get().carts, [tenantSlug]: { lines } },
+        });
+      },
+
+      patchImages: (tenantSlug, images) => {
+        const tenant = ensureTenant(get(), tenantSlug);
+        let changed = false;
+        const lines = tenant.lines.map((l) => {
+          if (l.image) return l;
+          const image = images[l.variantId];
+          if (!image) return l;
+          changed = true;
+          return { ...l, image };
+        });
+        // Nothing to patch — avoid a store write that would re-render the cart.
+        if (!changed) return;
         set({
           carts: { ...get().carts, [tenantSlug]: { lines } },
         });

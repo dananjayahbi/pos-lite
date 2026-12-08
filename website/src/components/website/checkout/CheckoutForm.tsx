@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ROUTES } from '@/config/site';
 import { useCartStore } from '@/stores/cartStore';
+import type { CartLine } from '@/stores/cartStore';
 import { computeCartTotals, parseParcelWeightKg } from '@/lib/cart';
 import { formatLKR } from '@/lib/utils';
 import { placeOrder } from '@/lib/api/delivery';
@@ -43,8 +44,13 @@ const FIELD_LABELS: Record<string, string> = {
 /** Fields the customer must fill before we can send them to PayHere. */
 const CARD_REQUIRED_FIELDS = ['email'] as const;
 
+// Stable reference for the "no cart yet" case. Returning a fresh `[]` from the
+// selector makes `useSyncExternalStore` see a new snapshot on every read and
+// logs "getServerSnapshot should be cached" during hydration.
+const EMPTY_LINES: CartLine[] = Object.freeze([]) as unknown as CartLine[];
+
 export function CheckoutForm({ tenantSlug, cardPaymentAvailable = true }: CheckoutFormProps) {
-  const lines = useCartStore((s) => s.carts[tenantSlug]?.lines ?? []);
+  const lines = useCartStore((s) => s.carts[tenantSlug]?.lines ?? EMPTY_LINES);
   const clear = useCartStore((s) => s.clear);
 
   const [values, setValues] = useState<Record<string, string>>({});

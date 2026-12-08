@@ -29,6 +29,29 @@ describe('transExpressMapStatus', () => {
     });
   });
 
+  // Status names observed in POST /tracking history on the production API.
+  it('maps the live carrier return lifecycle to RETURNED', () => {
+    expect(transExpressMapStatus('Returned to Client')).toEqual({
+      shipment: 'RETURNED',
+      delivery: 'RETURNED',
+    });
+    expect(transExpressMapStatus('Received by Client')).toEqual({
+      shipment: 'RETURNED',
+      delivery: 'RETURNED',
+    });
+  });
+
+  it('maps the live warehouse/sorting history steps as in transit', () => {
+    expect(transExpressMapStatus('Received at Shuttle').delivery).toBe('IN_TRANSIT');
+    expect(transExpressMapStatus('Collected at Sorting Center').delivery).toBe('IN_TRANSIT');
+    expect(transExpressMapStatus('Dispatched to Destination').delivery).toBe('IN_TRANSIT');
+    expect(transExpressMapStatus('Received at Destination').delivery).toBe('IN_TRANSIT');
+    expect(transExpressMapStatus('Collected from Warehouse')).toEqual({
+      shipment: 'PICKED_UP',
+      delivery: 'IN_TRANSIT',
+    });
+  });
+
   it('treats undefined as in-transit', () => {
     expect(transExpressMapStatus(undefined).delivery).toBe('IN_TRANSIT');
   });

@@ -96,7 +96,7 @@ export function ProductCard({
           <AddToCartButton
             tenantSlug={tenantSlug}
             variant={variant}
-            product={{ id: product.id, name: product.name }}
+            product={{ id: product.id, name: product.name, mainImageUrl: product.mainImageUrl }}
             size="md"
             variantStyle="outline"
             className="w-full"

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { transExpressRequest } from "@/lib/courier/trans-express/client";
+import { toTransExpressPhone } from "@/lib/courier/trans-express/phone";
 import type { CourierOrderPayload, CourierResult, CourierUploadedOrder } from "@/lib/courier/types";
 import type { CourierEnv, WaybillMode } from "@/generated/prisma/client";
 
@@ -35,7 +36,8 @@ interface UploadResponse {
   success?: boolean;
   order?: {
     waybill_id?: string;
-    id?: string;
+    /** Numeric in the live API, string in some examples. */
+    id?: string | number;
     order_no?: string;
     status_id?: number;
     [key: string]: unknown;
@@ -56,10 +58,12 @@ function toEndpointPayload(payload: CourierOrderPayload): UploadPayload {
     order_no: payload.orderNo,
     customer_name: payload.customerName,
     address: payload.address,
-    phone_no: payload.phone,
+    // The shared mapper emits E.164; Trans Express only accepts local form.
+    phone_no: toTransExpressPhone(payload.phone) ?? payload.phone,
     cod: payload.cod,
   };
-  if (payload.phone2) result.phone_no2 = payload.phone2;
+  const phone2 = toTransExpressPhone(payload.phone2);
+  if (phone2) result.phone_no2 = phone2;
   if (payload.description) result.description = payload.description;
   if (payload.note) result.note = payload.note;
   if (payload.waybillId) result.waybill_id = payload.waybillId;
@@ -105,7 +109,12 @@ export async function transExpressUploadSingle(
 
   return {
     ok: true,
-    data: { waybillId, courierOrderId: order?.id, raw: result.data },
+    data: {
+      waybillId,
+      // The API returns a numeric id; the ERP stores it as text.
+      courierOrderId: order?.id != null ? String(order.id) : undefined,
+      raw: result.data,
+    },
   };
 }
 
