@@ -20,13 +20,16 @@ export function CardPaymentModal({
   onSaleComplete,
   totalAmount,
   salePayload,
-}: PaymentModalProps) {
+  method = 'CARD',
+}: PaymentModalProps & { method?: 'CARD' | 'BANK_TRANSFER' }) {
+  const isBankTransfer = method === 'BANK_TRANSFER';
   const [cardReferenceNumber, setCardReferenceNumber] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Reset state when dialog closes
   useEffect(() => {
     if (!open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- dialog close must clear the tender form
       setCardReferenceNumber('');
       setIsSubmitting(false);
     }
@@ -51,7 +54,7 @@ export function CardPaymentModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...salePayload,
-          paymentMethod: 'CARD',
+          paymentMethod: method,
           cardReferenceNumber,
         }),
       });
@@ -89,7 +92,9 @@ export function CardPaymentModal({
         }}
       >
         <DialogHeader>
-          <DialogTitle className="font-display">Card Payment</DialogTitle>
+          <DialogTitle className="font-display">
+            {isBankTransfer ? 'Bank Transfer' : 'Card Payment'}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -106,8 +111,9 @@ export function CardPaymentModal({
           {/* Info banner */}
           <div className="rounded-lg border-l-4 border-[#1D4E89] bg-linen p-3">
             <p className="font-body text-sm text-espresso">
-              Please process the payment on your card machine before confirming
-              here. This system does not connect to the card terminal directly.
+              {isBankTransfer
+                ? 'Confirm the transfer has reached the bank account before recording the sale.'
+                : 'Please process the payment on your card machine before confirming here. This system does not connect to the card terminal directly.'}
             </p>
           </div>
 
@@ -115,7 +121,7 @@ export function CardPaymentModal({
           <div>
             <div className="mb-1 flex items-center gap-1">
               <label htmlFor="pos-card-reference" className="text-sm font-body text-espresso">
-                Terminal Reference / Approval Code
+                {isBankTransfer ? 'Bank transfer reference' : 'Terminal Reference / Approval Code'}
               </label>
               <span title="Used for reconciliation with your card terminal's transaction records">
                 <Info className="h-3.5 w-3.5 text-mist-ink cursor-help" />
@@ -154,7 +160,7 @@ export function CardPaymentModal({
             {isSubmitting ? (
               <Loader2 className="h-5 w-5 animate-spin" />
             ) : (
-              `Card Payment Confirmed - ${formatRupee(totalAmount.toNumber())}`
+              `Confirm ${isBankTransfer ? 'Bank Transfer' : 'Card Payment'} - ${formatRupee(totalAmount.toNumber())}`
             )}
           </Button>
 

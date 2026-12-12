@@ -42,6 +42,11 @@ export const CreatePaymentAccountSchema = z.object({
   type: PaymentAccountTypeSchema,
   accountNumber: z.string().trim().max(60).optional(),
   openingBalance: money.default(0),
+  // The account new sales of this type should settle into. Only one account per
+  // (tenant, type) is kept default by the service.
+  isDefault: z.boolean().optional(),
+  // Provider fee (gateway/courier) used to post net settlements.
+  feePercent: z.number().min(0).max(100).optional(),
   details: details,
   note: z.string().trim().max(500).optional(),
 });
@@ -51,6 +56,8 @@ export const UpdatePaymentAccountSchema = z
     name: z.string().trim().min(2).max(100).optional(),
     type: PaymentAccountTypeSchema.optional(),
     accountNumber: z.string().trim().max(60).nullable().optional(),
+    isDefault: z.boolean().optional(),
+    feePercent: z.number().min(0).max(100).optional(),
     details: details,
     note: z.string().trim().max(500).nullable().optional(),
   })

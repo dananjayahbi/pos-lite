@@ -141,6 +141,7 @@ export function buildThermalReceiptHtml(
   const paymentLabels: Record<string, string> = {
     CASH: 'Cash',
     CARD: 'Card',
+    BANK_TRANSFER: 'Bank Transfer',
     LANKAQR: 'LankaQR',
     STORE_CREDIT: 'Store Credit',
     EXCHANGE_CREDIT: 'Exchange Credit',

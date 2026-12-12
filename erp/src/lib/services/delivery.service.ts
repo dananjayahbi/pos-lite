@@ -407,7 +407,9 @@ export async function cancelDelivery(
 
   const existing = await prisma.delivery.findFirst({
     where: { id, tenantId, deletedAt: null },
-    include: { shipments: { where: { status: { notIn: TERMINAL_SHIPMENT_STATUSES } } } },
+    include: {
+      shipments: { where: { status: { notIn: TERMINAL_SHIPMENT_STATUSES } } },
+    },
   });
   if (!existing) throw new Error('DELIVERY_NOT_FOUND');
 
@@ -444,10 +446,15 @@ export async function cancelDelivery(
 
     // M28-01: website orders reserved stock at placement — canceling returns it
     // to the ledger (reversal movement, mirroring the WEBSITE_ORDER reason).
-    const lines = await tx.deliveryLine.findMany({
-      where: { deliveryId: id, tenantId },
-      select: { variantId: true, quantity: true },
-    });
+    // POS deliveries never reserve stock (the sale already deducted it), so
+    // restocking here would double-count the same units.
+    const lines =
+      existing.source === 'POS' || existing.saleId
+        ? []
+        : await tx.deliveryLine.findMany({
+            where: { deliveryId: id, tenantId },
+            select: { variantId: true, quantity: true },
+          });
     for (const line of lines) {
       const variant = await tx.productVariant.findFirst({
         where: { id: line.variantId, tenantId },

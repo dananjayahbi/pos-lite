@@ -28,6 +28,8 @@ export const PAYMENT_ENTRY_SOURCES = [
   'FUND_TRANSFER',
   'ADJUSTMENT',
   'CLOSING_TRANSFER',
+  'PAYHERE_ORDER_PAYMENT',
+  'COURIER_COD_SETTLEMENT',
 ] as const;
 
 export type PaymentEntrySource = (typeof PAYMENT_ENTRY_SOURCES)[number];
@@ -59,6 +61,10 @@ export interface PaymentAccount {
   balance: string;
   closedAt: string | null;
   createdAt: string;
+  /** Default account new sales of this type settle into. */
+  isDefault: boolean;
+  /** Provider fee (gateway/courier), applied to net settlements. */
+  feePercent: string;
   /** Set when this account is the default account of a petty-cash fund. */
   pettyCashFundId?: string | null;
   pettyCashFundName?: string | null;
@@ -129,6 +135,8 @@ export interface CreateAccountPayload {
   type: PaymentAccountType;
   accountNumber?: string;
   openingBalance?: number;
+  isDefault?: boolean;
+  feePercent?: number;
   note?: string;
   details?: AccountDetailRow[];
 }
@@ -137,6 +145,8 @@ export interface UpdateAccountPayload {
   name: string;
   type: PaymentAccountType;
   accountNumber: string | null;
+  isDefault?: boolean;
+  feePercent?: number;
   note: string | null;
   details: AccountDetailRow[];
 }

@@ -517,12 +517,17 @@ export default function ExpensesPageClient({
                     if (!link.pettyCashFundId) setCreateOverdraw(false);
                   }}
                   placeholder="Select account"
-                  noneLabel="No account (unlinked)"
                 />
+                {createForm.formState.errors.paymentAccountId && (
+                  <p className="mt-1 text-sm text-terracotta">
+                    {createForm.formState.errors.paymentAccountId.message}
+                  </p>
+                )}
                 <p className="mt-1 text-xs text-sand-ink">
+                  Every expense needs the account the money left.
                   {createFundId
-                    ? "Linked petty-cash expenses post to the fund's payment account automatically."
-                    : 'Select the petty-cash payment account to link this expense to the fund.'}
+                    ? " A linked petty-cash expense posts to the fund's payment account automatically."
+                    : ''}
                 </p>
               </div>
               {fund && (
@@ -806,7 +811,6 @@ export default function ExpensesPageClient({
                     if (!link.pettyCashFundId) setEditOverdraw(false);
                   }}
                   placeholder="Select account"
-                  noneLabel="No account (unlinked)"
                   fallbackOption={
                     editExpense?.paymentAccount
                       ? {
@@ -819,9 +823,10 @@ export default function ExpensesPageClient({
                   }
                 />
                 <p className="mt-1 text-xs text-sand-ink">
+                  Every expense needs the account the money left.
                   {editFundId
-                    ? "Linked petty-cash expenses post to the fund's payment account automatically."
-                    : 'Changing the account or amount reverses the old ledger entry and posts the new one.'}
+                    ? " A linked petty-cash expense posts to the fund's payment account automatically."
+                    : ''}
                 </p>
               </div>
               {fund && (

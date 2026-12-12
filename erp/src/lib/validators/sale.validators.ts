@@ -16,6 +16,21 @@ const MAX_BACKDATE_YEARS = 10;
 /** Allow "today" from any timezone, nothing further ahead. */
 const MAX_FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * Address captured on the Record Sale sheet when the customer wants the goods
+ * delivered. Stored as a snapshot on the delivery (not a customer address), so
+ * the operator can change it per sale without editing the customer record.
+ */
+const SaleDeliveryAddressSchema = z.object({
+  fullName: z.string().trim().min(1, 'Recipient name is required').max(120),
+  phone: z.string().trim().min(1, 'Phone is required').max(20),
+  addressLine1: z.string().trim().min(1, 'Address is required').max(255),
+  addressLine2: z.string().trim().max(255).optional(),
+  cityName: z.string().trim().min(1, 'City is required').max(120),
+  districtName: z.string().trim().max(120).optional(),
+  postalCode: z.string().trim().max(20).optional(),
+});
+
 export function parseSaleDate(raw: string): Date | null {
   const parsed = new Date(raw);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
@@ -82,6 +97,14 @@ export const CreateSaleSchema = z
     // and when the tenant has no accounts at all the ledger entry is skipped
     // so accounting can never block a sale.
     paymentAccountId: z.string().min(1).optional(),
+    // SPLIT: the account the digital leg settles into (the cash leg uses
+    // `paymentAccountId`). Optional: defaults per tender when omitted.
+    splitAccountId: z.string().min(1).optional(),
+    // Record Sale → deliver to the customer. The delivery is created in the
+    // same transaction as the sale and appears in Dispatch Orders.
+    deliverToCustomer: z.boolean().default(false),
+    deliveryAddress: SaleDeliveryAddressSchema.optional(),
+    deliveryWeightKg: z.number().positive().optional(),
     // Doc 33 / 34: zero-value reason + original order reference for replacements.
     zeroValueReason: z.nativeEnum(ZeroValueReason).optional(),
     zeroValueLinkedOrderRef: z.string().trim().min(1).max(64).optional(),
@@ -198,6 +221,16 @@ export const CreateSaleSchema = z
           message: 'The defective item barcode is required for PRODUCT_REPLACEMENT sales',
         });
       }
+    }
+    // "Deliver to customer" is only meaningful with an address to hand the
+    // courier; reject the toggle without one instead of silently creating a
+    // delivery that can never be dispatched.
+    if (data.deliverToCustomer && !data.deliveryAddress) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['deliveryAddress'],
+        message: 'Enter the delivery address when delivering to the customer',
+      });
     }
   });
 

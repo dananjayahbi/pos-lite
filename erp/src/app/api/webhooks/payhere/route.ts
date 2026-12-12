@@ -149,6 +149,7 @@ export async function POST(request: NextRequest) {
             paymentId: params.get("payment_id") ?? null,
             method: params.get("method") ?? null,
             statusMessage: params.get("status_message") ?? null,
+            amount: payhere_amount,
           },
         );
         if (!updated) {

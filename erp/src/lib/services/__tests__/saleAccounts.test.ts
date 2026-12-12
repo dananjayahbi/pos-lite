@@ -31,6 +31,14 @@ describe('buildSaleAccountLegs', () => {
     expect(total(legs)).toBe(2500);
   });
 
+  it('sends a bank transfer sale to the bank account', () => {
+    const legs = buildSaleAccountLegs({ paymentMethod: 'BANK_TRANSFER', totalAmount: 1250 });
+
+    expect(legs).toHaveLength(1);
+    expect(legs[0]!.method).toBe('BANK_TRANSFER');
+    expect(total(legs)).toBe(1250);
+  });
+
   it('sends a LankaQR sale to the gateway account', () => {
     const legs = buildSaleAccountLegs({ paymentMethod: 'LANKAQR', totalAmount: 800 });
 

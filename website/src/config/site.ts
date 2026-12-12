@@ -29,6 +29,15 @@ export const SITE = {
   ),
 } as const;
 
+/**
+ * Policy pages render at clean root URLs for the default tenant (matching the
+ * rest of the marketing pages) and under the tenant slug for every other
+ * tenant.
+ */
+function policyPath(tenantSlug: string, path: string): string {
+  return tenantSlug === SITE.defaultTenantSlug ? path : `/${tenantSlug}${path}`;
+}
+
 export const ROUTES = {
   storefront: (tenantSlug: string) => `/${tenantSlug}`,
   shop: (tenantSlug: string) => `/${tenantSlug}/shop`,
@@ -41,4 +50,8 @@ export const ROUTES = {
   track: (tenantSlug: string) => `/${tenantSlug}/track`,
   appointments: (tenantSlug: string) =>
     tenantSlug === SITE.defaultTenantSlug ? '/appointments' : `/${tenantSlug}/appointments`,
+  privacyPolicy: (tenantSlug: string) => policyPath(tenantSlug, '/privacy-policy'),
+  refundPolicy: (tenantSlug: string) => policyPath(tenantSlug, '/refund-policy'),
+  termsAndConditions: (tenantSlug: string) =>
+    policyPath(tenantSlug, '/terms-and-conditions'),
 } as const;

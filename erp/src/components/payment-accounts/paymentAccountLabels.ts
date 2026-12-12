@@ -23,6 +23,8 @@ export const ENTRY_SOURCE_LABELS: Record<LedgerEntrySource, string> = {
   FUND_TRANSFER: 'Fund Transfer',
   ADJUSTMENT: 'Adjustment',
   CLOSING_TRANSFER: 'Closing Transfer',
+  PAYHERE_ORDER_PAYMENT: 'PayHere Order Payment',
+  COURIER_COD_SETTLEMENT: 'Courier COD Settlement',
 };
 
 /** `yyyy-mm-dd` in the viewer's local timezone — what `<Input type="date">` wants. */

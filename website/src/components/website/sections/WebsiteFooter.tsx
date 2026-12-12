@@ -3,6 +3,7 @@
 import React from 'react';
 import type { WebsiteConfigData } from '@/types/website.types';
 import { tenantHomePath } from '@/lib/tenant';
+import { ROUTES } from '@/config/site';
 import { SectionAmbience } from '@/components/website/sections/SectionAmbience';
 
 interface WebsiteFooterProps {
@@ -24,6 +25,14 @@ export function WebsiteFooter({ websiteConfig, tenantSlug }: WebsiteFooterProps)
   const logoUrl = websiteConfig.logoUrl;
   const homeHref = tenantHomePath(tenantSlug);
   const year = new Date().getFullYear();
+
+  // PayHere requires these three policy pages to be linked from the landing
+  // page, so keep them in the footer bottom bar on every page.
+  const policyLinks = [
+    { label: 'Privacy Policy', href: ROUTES.privacyPolicy(tenantSlug) },
+    { label: 'Refund Policy', href: ROUTES.refundPolicy(tenantSlug) },
+    { label: 'Terms & Conditions', href: ROUTES.termsAndConditions(tenantSlug) },
+  ];
 
   const socialEntries = (
     [
@@ -134,9 +143,18 @@ export function WebsiteFooter({ websiteConfig, tenantSlug }: WebsiteFooterProps)
 
         {/* Bottom bar */}
         <div className="footer-bottom-bar reveal-on-scroll">
-          <p className="footer-copy-text">
-            &copy; {year} {siteName}. All Rights Reserved. Crafted with Ancestral Wisdom.
-          </p>
+          <div className="footer-legal-wrap">
+            <p className="footer-copy-text">
+              &copy; {year} {siteName}. All Rights Reserved. Crafted with Ancestral Wisdom.
+            </p>
+            <nav className="footer-legal-links" aria-label="Legal policies">
+              {policyLinks.map((link) => (
+                <a key={link.href} href={link.href} className="footer-legal-link">
+                  {link.label}
+                </a>
+              ))}
+            </nav>
+          </div>
           <button onClick={scrollTop} className="footer-back-top-btn" aria-label="Back to Top">
             <span>TOP</span>
             <i className="fa-solid fa-arrow-up text-xs" />
@@ -304,6 +322,43 @@ export function WebsiteFooter({ websiteConfig, tenantSlug }: WebsiteFooterProps)
           .footer-bottom-bar {
             flex-direction: row;
           }
+        }
+        .footer-legal-wrap {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 10px;
+          text-align: center;
+        }
+        @media (min-width: 640px) {
+          .footer-legal-wrap {
+            align-items: flex-start;
+            text-align: left;
+          }
+        }
+        .footer-legal-links {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 8px 20px;
+        }
+        @media (min-width: 640px) {
+          .footer-legal-links {
+            justify-content: flex-start;
+          }
+        }
+        .footer-legal-link {
+          font-size: 0.75rem;
+          font-family: var(--font-sans);
+          color: #94a3b8;
+          text-decoration: none;
+          letter-spacing: 0.02em;
+          transition: color 200ms ease;
+        }
+        .footer-legal-link:hover {
+          color: #97c93e;
+          text-decoration: underline;
+          text-underline-offset: 3px;
         }
         .footer-copy-text {
           font-size: 0.8125rem;
