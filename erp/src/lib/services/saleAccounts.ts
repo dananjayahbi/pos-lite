@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { PaymentEntrySource } from '@/generated/prisma/client';
 import type { PaymentLegMethod, ReturnRefundMethod } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { ApiError } from '@/lib/api/errors';
 import { postLedgerEntries } from '@/lib/services/paymentAccount.service';
 import type { TxClient } from '@/lib/services/inventory.service';
 
@@ -14,6 +15,7 @@ import type { TxClient } from '@/lib/services/inventory.service';
  *
  *   CASH          → the Cash account
  *   CARD          → the card/bank acquirer account
+ *   BANK_TRANSFER → the bank account
  *   LANKAQR       → the QR/gateway account
  *   SPLIT         → cash portion to Cash, digital portion to the digital account
  *   NONE (zero)   → nothing to collect, no entries
@@ -23,22 +25,31 @@ import type { TxClient } from '@/lib/services/inventory.service';
  * adds accounts keeps working. Resolution order:
  *
  *   1. `preferredAccountId` passed by the caller (operator picked one)
- *   2. the tenant's default account for that method, if flagged
+ *   2. the tenant's default account for that method (`isDefault`)
  *   3. the first ACTIVE account matching the method's expected type
  *
- * When a tenant has not created any account yet, sales still complete — the
- * ledger entry is skipped and the sale is unaffected. Accounting must never be
- * the reason a customer cannot pay.
+ * A missing or mismatched account is a hard error: silently posting a card
+ * payment into the cash drawer made the account balances lie. The message names
+ * exactly what to create or fix.
  */
 
 /** Which account type each tender method should look for. */
 const METHOD_ACCOUNT_TYPE = {
   CASH: 'CASH',
   CARD: 'CREDIT_CARD',
+  BANK_TRANSFER: 'BANK',
   LANKAQR: 'PAYMENT_GATEWAY',
 } as const;
 
+const METHOD_ACCOUNT_LABEL: Record<keyof typeof METHOD_ACCOUNT_TYPE, string> = {
+  CASH: 'cash',
+  CARD: 'card',
+  BANK_TRANSFER: 'bank transfer',
+  LANKAQR: 'LankaQR',
+};
+
 type TenderMethod = keyof typeof METHOD_ACCOUNT_TYPE;
+type AccountLookup = Pick<TxClient, 'paymentAccount'>;
 
 export interface SaleAccountLeg {
   method: TenderMethod;
@@ -49,49 +60,116 @@ interface ResolveOptions {
   tenantId: string;
   method: TenderMethod;
   preferredAccountId?: string | undefined;
+  /** Transaction client, so resolution and posting see the same snapshot. */
+  client?: AccountLookup | undefined;
 }
 
 /**
- * Find the account a tender method should settle into, or `null` when the
- * tenant has no eligible account.
+ * Resolve an active, non-petty-cash account of a given type. Used by sale
+ * tenders and by payment flows that are not sales (PayHere gateway, courier COD
+ * settlements).
  */
-export async function resolveSaleAccountId({
+export async function resolveAccountForType({
   tenantId,
-  method,
+  expectedType,
+  label,
   preferredAccountId,
-}: ResolveOptions): Promise<string | null> {
-  // Petty-cash accounts are intentionally excluded from sale routing. Their
-  // balance is owned by the petty-cash fund, so a sale landing there would
-  // either be rejected by the ledger guard (the bug this fixes) or desync the
-  // fund. Sales must settle into a normal account; if the tenant has none the
-  // ledger entry is skipped, and the sale still completes.
+  client = prisma,
+}: {
+  tenantId: string;
+  expectedType: 'CASH' | 'BANK' | 'PAYMENT_GATEWAY' | 'COURIER' | 'WALLET' | 'CREDIT_CARD';
+  label: string;
+  preferredAccountId?: string | undefined;
+  client?: AccountLookup | undefined;
+}): Promise<string> {
   const saleable = { tenantId, status: 'ACTIVE', pettyCashFund: null } as const;
 
   if (preferredAccountId) {
-    const preferred = await prisma.paymentAccount.findFirst({
-      where: { ...saleable, id: preferredAccountId },
-      select: { id: true },
+    const preferred = await client.paymentAccount.findFirst({
+      where: { tenantId, id: preferredAccountId },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        status: true,
+        pettyCashFund: { select: { id: true } },
+      },
     });
-    if (preferred) return preferred.id;
+    if (!preferred) {
+      throw new ApiError(
+        422,
+        'PAYMENT_ACCOUNT_NOT_FOUND',
+        'The selected payment account no longer exists. Pick another account.',
+        { path: ['paymentAccountId'] },
+      );
+    }
+    if (preferred.status !== 'ACTIVE') {
+      throw new ApiError(
+        422,
+        'PAYMENT_ACCOUNT_CLOSED',
+        `The selected account "${preferred.name}" is closed. Pick an active account.`,
+        { path: ['paymentAccountId'] },
+      );
+    }
+    if (preferred.pettyCashFund) {
+      throw new ApiError(
+        422,
+        'PAYMENT_ACCOUNT_MISMATCH',
+        `The selected account "${preferred.name}" is managed by Petty Cash and cannot receive this money.`,
+        { path: ['paymentAccountId'] },
+      );
+    }
+    if (preferred.type !== expectedType) {
+      throw new ApiError(
+        422,
+        'PAYMENT_ACCOUNT_MISMATCH',
+        `"${preferred.name}" is a ${preferred.type} account, but ${label} money must post to a ${expectedType} account.`,
+        { path: ['paymentAccountId'] },
+      );
+    }
+    return preferred.id;
   }
 
-  const byType = await prisma.paymentAccount.findFirst({
-    where: { ...saleable, type: METHOD_ACCOUNT_TYPE[method] },
+  const defaultAccount = await client.paymentAccount.findFirst({
+    where: { ...saleable, type: expectedType, isDefault: true },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  });
+  if (defaultAccount) return defaultAccount.id;
+
+  const byType = await client.paymentAccount.findFirst({
+    where: { ...saleable, type: expectedType },
     orderBy: { createdAt: 'asc' },
     select: { id: true },
   });
   if (byType) return byType.id;
 
-  // A tenant may only have a BANK account (no CASH/CREDIT_CARD typed one).
-  // Fall back to the first active account so money is still tracked rather
-  // than silently unaccounted for.
-  const anyActive = await prisma.paymentAccount.findFirst({
-    where: saleable,
-    orderBy: { createdAt: 'asc' },
-    select: { id: true },
-  });
+  throw new ApiError(
+    422,
+    'PAYMENT_ACCOUNT_REQUIRED',
+    `No active ${label} payment account is configured. Add one under Payment Accounts (type ${expectedType}).`,
+    { path: ['paymentAccountId'] },
+  );
+}
 
-  return anyActive?.id ?? null;
+/**
+ * Find the account a tender method should settle into. Throws a typed 422 when
+ * the operator named an unusable account or the tenant has no account for the
+ * method, so the sale never completes with untracked money.
+ */
+export async function resolveSaleAccountId({
+  tenantId,
+  method,
+  preferredAccountId,
+  client = prisma,
+}: ResolveOptions): Promise<string> {
+  return resolveAccountForType({
+    tenantId,
+    expectedType: METHOD_ACCOUNT_TYPE[method],
+    label: METHOD_ACCOUNT_LABEL[method],
+    ...(preferredAccountId !== undefined ? { preferredAccountId } : {}),
+    client,
+  });
 }
 
 /**
@@ -117,24 +195,22 @@ export async function postSaleToAccounts(
     debit: number;
   }> = [];
 
-  const resolved = new Map<TenderMethod, string | null>();
+  const resolved = new Map<TenderMethod, string>();
 
   for (const leg of legs) {
     const amount = new Decimal(leg.amount);
     if (amount.lessThanOrEqualTo(0)) continue;
 
-    let accountId = resolved.get(leg.method) ?? null;
-    if (!resolved.has(leg.method)) {
+    let accountId = resolved.get(leg.method);
+    if (!accountId) {
       accountId = await resolveSaleAccountId({
         tenantId,
         method: leg.method,
         preferredAccountId: preferredAccountIds[leg.method],
+        client: tx,
       });
       resolved.set(leg.method, accountId);
     }
-
-    // No eligible account: leave the sale untouched rather than failing it.
-    if (!accountId) continue;
 
     lines.push({
       accountId,
@@ -203,7 +279,15 @@ export async function reverseSaleAccounts(
  * without a database.
  */
 export function buildSaleAccountLegs(input: {
-  paymentMethod: 'CASH' | 'CARD' | 'LANKAQR' | 'SPLIT' | 'NONE' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT';
+  paymentMethod:
+    | 'CASH'
+    | 'CARD'
+    | 'BANK_TRANSFER'
+    | 'LANKAQR'
+    | 'SPLIT'
+    | 'NONE'
+    | 'STORE_CREDIT'
+    | 'EXCHANGE_CREDIT';
   totalAmount: Decimal | number | string;
   cardAmount?: Decimal | number | string | undefined;
   splitLegMethod?: 'CARD' | 'LANKAQR' | undefined;
@@ -225,6 +309,8 @@ export function buildSaleAccountLegs(input: {
       return [{ method: 'CASH', amount: total }];
     case 'CARD':
       return [{ method: 'CARD', amount: total }];
+    case 'BANK_TRANSFER':
+      return [{ method: 'BANK_TRANSFER', amount: total }];
     case 'LANKAQR':
       return [{ method: 'LANKAQR', amount: total }];
     case 'SPLIT': {
@@ -277,9 +363,11 @@ export function buildReturnAccountLegs(input: {
   // CARD_REVERSAL — return through the digital account the sale actually used.
   const digitalTender: TenderMethod | null = tenders.has('CARD')
     ? 'CARD'
-    : tenders.has('LANKAQR')
-      ? 'LANKAQR'
-      : null;
+    : tenders.has('BANK_TRANSFER')
+      ? 'BANK_TRANSFER'
+      : tenders.has('LANKAQR')
+        ? 'LANKAQR'
+        : null;
 
   return digitalTender ? [{ method: digitalTender, amount }] : [];
 }
@@ -307,19 +395,17 @@ export async function postReturnRefundToAccounts(
     credit: number;
   }> = [];
 
-  const resolved = new Map<TenderMethod, string | null>();
+  const resolved = new Map<TenderMethod, string>();
 
   for (const leg of legs) {
     const amount = new Decimal(leg.amount);
     if (amount.lessThanOrEqualTo(0)) continue;
 
-    let accountId = resolved.get(leg.method) ?? null;
-    if (!resolved.has(leg.method)) {
-      accountId = await resolveSaleAccountId({ tenantId, method: leg.method });
+    let accountId = resolved.get(leg.method);
+    if (!accountId) {
+      accountId = await resolveSaleAccountId({ tenantId, method: leg.method, client: tx });
       resolved.set(leg.method, accountId);
     }
-
-    if (!accountId) continue;
 
     lines.push({
       accountId,

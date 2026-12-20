@@ -41,6 +41,9 @@ export function buildSaleTenderLegs(input: {
       case 'CARD':
         legs.push({ method: 'CARD', amount: payable });
         break;
+      case 'BANK_TRANSFER':
+        legs.push({ method: 'BANK_TRANSFER', amount: payable });
+        break;
       case 'LANKAQR':
         legs.push({ method: 'LANKAQR', amount: payable });
         break;

@@ -59,6 +59,16 @@ export function PaymentAccountCard({
               {account.name}
             </h3>
             <AccountTypeBadge type={account.type} />
+            {account.isDefault && (
+              <Badge className="border border-espresso/20 bg-espresso/5 font-body text-espresso">
+                Default
+              </Badge>
+            )}
+            {account.feePercent && Number(account.feePercent) > 0 && (
+              <Badge className="border border-amber-200 bg-amber-50 font-body text-amber-800">
+                {Number(account.feePercent).toFixed(2)}% fee
+              </Badge>
+            )}
             {account.pettyCashFundId && (
               <Badge className="border border-green-200 bg-green-50 font-body text-green-700">
                 Petty Cash

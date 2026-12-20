@@ -45,6 +45,8 @@ export function collectedTenderMethods(
       return new Set(['CASH']);
     case 'CARD':
       return new Set(['CARD']);
+    case 'BANK_TRANSFER':
+      return new Set(['BANK_TRANSFER']);
     case 'LANKAQR':
       return new Set(['LANKAQR']);
     // The split's digital leg method was not persisted on the sale header, so
@@ -71,7 +73,7 @@ export function isTenderCompatibleRefundMethod(
   const tenders = collectedTenderMethods(sale);
   if (method === 'CASH') return tenders.has('CASH');
   if (method === 'CARD_REVERSAL') {
-    return tenders.has('CARD') || tenders.has('LANKAQR');
+    return tenders.has('CARD') || tenders.has('LANKAQR') || tenders.has('BANK_TRANSFER');
   }
   return false;
 }
@@ -90,7 +92,7 @@ export function refundMethodTenderMismatchReason(
     return 'Not available: no cash was collected on the original sale.';
   }
   if (method === 'CARD_REVERSAL') {
-    return 'Not available: the original sale was not paid by card or QR.';
+    return 'Not available: the original sale was not paid by card or QR (including bank transfer).';
   }
   return 'Not available for the original payment method.';
 }

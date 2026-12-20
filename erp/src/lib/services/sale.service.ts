@@ -6,6 +6,10 @@ import { adjustStockInTx, type TxClient } from '@/lib/services/inventory.service
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
 import { createPayment } from '@/lib/services/payment.service';
 import { buildSaleAccountLegs, postSaleToAccounts, reverseSaleAccounts } from '@/lib/services/saleAccounts';
+import {
+  cancelSaleDeliveryInTx,
+  createSaleDeliveryInTx,
+} from '@/lib/services/sale-delivery.service';
 import { redeemCredit, addToSpendTotal, issueCredit, reverseSpendOnVoid } from '@/lib/services/customer.service';
 import { kickCashDrawer } from '@/lib/hardware/cashDrawer';
 import type { PrinterConfig } from '@/lib/hardware/printer';
@@ -290,7 +294,6 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
     }
     const canOverrideDiscounts = hasManagerRole || hasValidOverride;
 
-    let cartDiscount: Decimal;
     // ARGUS #1122: promotions are always re-evaluated server-side. The client's
     // snapshot is evidence, not authority — if it is omitted (or stale) the
     // server still finds and applies the active promotions instead of silently
@@ -341,7 +344,7 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
           ? { manualDiscount: input.cartDiscountAmount }
           : {}),
     });
-    cartDiscount = reconciled.cartDiscount;
+    const cartDiscount = reconciled.cartDiscount;
     const serverPromotions: unknown = clampPromotionDiscounts(
       evaluation.appliedDiscounts,
       reconciled.appliedPromotionTotal,
@@ -746,8 +749,26 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
     // Route the collected money into payment accounts. Only the payable part
     // was collected; the credit leg reduces the customer's balance instead of
     // landing in a cash/bank account. Inside the transaction so the sale and
-    // the money commit together; a tenant with no accounts yet simply writes
-    // nothing and the sale still completes.
+    // the money commit together. A missing/mismatched account is a hard error
+    // so the sale can never complete with untracked money.
+    const preferredAccounts: Partial<
+      Record<'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR', string>
+    > = {};
+    if (input.paymentMethod === 'SPLIT') {
+      if (input.paymentAccountId) preferredAccounts.CASH = input.paymentAccountId;
+      if (input.splitAccountId && input.splitLegMethod) {
+        preferredAccounts[input.splitLegMethod] = input.splitAccountId;
+      }
+    } else if (input.paymentAccountId) {
+      const methodKey =
+        effectivePaymentMethod === 'CARD' ||
+        effectivePaymentMethod === 'BANK_TRANSFER' ||
+        effectivePaymentMethod === 'LANKAQR'
+          ? effectivePaymentMethod
+          : 'CASH';
+      preferredAccounts[methodKey] = input.paymentAccountId;
+    }
+
     await postSaleToAccounts(
       tx,
       tenantId,
@@ -760,8 +781,35 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         ...(input.cardAmount !== undefined && { cardAmount: input.cardAmount }),
         ...(input.splitLegMethod !== undefined && { splitLegMethod: input.splitLegMethod }),
       }),
-      input.paymentAccountId !== undefined ? { CASH: input.paymentAccountId } : {},
+      preferredAccounts,
     );
+
+    // Deliver to customer: create the dispatch record in the same transaction.
+    // The customer paid at the counter, so the delivery is PAID and the courier
+    // collects nothing; the goods value excludes the delivery charge so
+    // shipping is not charged twice.
+    if (input.deliverToCustomer && input.deliveryAddress) {
+      await createSaleDeliveryInTx(tx, tenantId, input.cashierId, {
+        saleId: sale.id,
+        customerId: input.customerId ?? null,
+        address: input.deliveryAddress,
+        goodsAmount: totalAmount.minus(deliveryCharge),
+        shippingFee: deliveryCharge,
+        ...(input.deliveryWeightKg !== undefined
+          ? { totalWeightKg: input.deliveryWeightKg }
+          : {}),
+        itemCount: lineData.reduce((sum, line) => sum + line.quantity, 0),
+        lines: lineData.map((line, index) => ({
+          variantId: line.variantId,
+          productNameSnapshot: line.productNameSnapshot,
+          sku: line.sku,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          lineTotal: Decimal.max(line.lineTotalAfterDiscount.minus(discountShares[index]!), 0),
+        })),
+        notes: `Created with sale ${sale.id.slice(0, 8).toUpperCase()}`,
+      });
+    }
 
     const completeSale = await tx.sale.findUniqueOrThrow({
       where: { id: sale.id },
@@ -1248,6 +1296,17 @@ export async function voidSale(tenantId: string, saleId: string, actorId: string
     // `postSaleToAccounts` at collection time.
     await reverseSaleAccounts(tx, tenantId, actorId, sale.id, sale.id.slice(0, 8).toUpperCase());
 
+    // A delivery created with this sale must not stay in Dispatch Orders after
+    // the sale is voided. Stock is restored above, so the helper only cancels
+    // the dispatch record (no second restock).
+    await cancelSaleDeliveryInTx(
+      tx,
+      tenantId,
+      sale.id,
+      actorId,
+      'Sale voided - delivery cancelled',
+    );
+
     // Store/exchange credit redeemed on this sale must return to the customer.
     // The tender legs are the source of truth; voiding previously reversed only
     // the payment account legs, so the redeemed balance vanished.
@@ -1294,7 +1353,7 @@ export async function voidSale(tenantId: string, saleId: string, actorId: string
     });
 
     return updatedSale;
-  });
+  }, { maxWait: 10_000, timeout: 30_000 });
 
   void createAuditLog({
     tenantId,

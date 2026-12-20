@@ -121,7 +121,7 @@ export function CartPanel({
   });
 
   const [retrieveOpen, setRetrieveOpen] = useState(false);
-  const [paymentMode, setPaymentMode] = useState<'cash' | 'card' | 'split' | 'lankaqr' | null>(null);
+  const [paymentMode, setPaymentMode] = useState<'cash' | 'card' | 'bank' | 'split' | 'lankaqr' | null>(null);
   const [paymentMethodOpen, setPaymentMethodOpen] = useState(false);
   const [addCustomerOpen, setAddCustomerOpen] = useState(false);
   const [zeroValueOpen, setZeroValueOpen] = useState(false);
@@ -800,6 +800,14 @@ export function CartPanel({
         onSaleComplete={handleSaleComplete}
         totalAmount={amountDue}
         salePayload={salePayload}
+      />
+      <CardPaymentModal
+        open={paymentMode === 'bank'}
+        onClose={handlePaymentClose}
+        onSaleComplete={handleSaleComplete}
+        totalAmount={amountDue}
+        salePayload={salePayload}
+        method="BANK_TRANSFER"
       />
       <SplitPaymentModal
         open={paymentMode === 'split'}

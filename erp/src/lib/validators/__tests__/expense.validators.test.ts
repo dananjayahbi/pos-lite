@@ -31,6 +31,7 @@ describe('CreateExpenseSchema - petty-cash categories & receipt (docs 37, 38)', 
       description: 'Lunch for team',
       expenseDate: '2026-08-07',
       receiptImageUrl: 'https://example.com/receipt.png',
+      paymentAccountId: 'cmaccount000000000000000',
     });
     expect(parsed.success).toBe(true);
   });
@@ -41,6 +42,7 @@ describe('CreateExpenseSchema - petty-cash categories & receipt (docs 37, 38)', 
       amount: 1200,
       description: 'Monthly tea & sugar',
       expenseDate: '2026-08-07',
+      paymentAccountId: 'cmaccount000000000000000',
     });
     expect(parsed.success).toBe(true);
   });
@@ -62,6 +64,7 @@ describe('CreateExpenseSchema - petty-cash categories & receipt (docs 37, 38)', 
       amount: 300,
       description: 'Delivery run',
       expenseDate: '2026-08-07',
+      paymentAccountId: 'cmaccount000000000000000',
     });
     expect(parsed.success).toBe(true);
   });
@@ -86,7 +89,7 @@ describe('CreateExpenseSchema - petty-cash categories & receipt (docs 37, 38)', 
     expect(parsed.success).toBe(false);
   });
 
-  it('accepts a payment account link and an explicit unlink', () => {
+  it('accepts a payment account link and rejects an account-less expense', () => {
     const linked = CreateExpenseSchema.safeParse({
       category: 'MISCELLANEOUS',
       amount: 100,
@@ -103,6 +106,6 @@ describe('CreateExpenseSchema - petty-cash categories & receipt (docs 37, 38)', 
       expenseDate: '2026-08-07',
       paymentAccountId: null,
     });
-    expect(unlinked.success).toBe(true);
+    expect(unlinked.success).toBe(false);
   });
 });

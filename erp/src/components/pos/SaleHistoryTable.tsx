@@ -69,7 +69,7 @@ interface Sale {
   taxAmount: number;
   deliveryCharge: number;
   totalAmount: number;
-  paymentMethod: 'CASH' | 'CARD' | 'LANKAQR' | 'SPLIT' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT' | 'NONE' | null;
+  paymentMethod: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT' | 'NONE' | null;
   status: 'OPEN' | 'COMPLETED' | 'VOIDED';
   authorizingManagerId: string | null;
   saleDate: string | null;
@@ -113,6 +113,7 @@ function PaymentBadge({ method }: { method: string | null }) {
   const colors: Record<string, string> = {
     CASH: 'bg-[#2D6A4F] text-white',
     CARD: 'bg-[#1D4E89] text-white',
+    BANK_TRANSFER: 'bg-[#0F766E] text-white',
     LANKAQR: 'bg-[#5B3E96] text-white',
     SPLIT: 'bg-terracotta text-white',
     STORE_CREDIT: 'bg-[#7C5E10] text-white',
@@ -295,6 +296,7 @@ export function SaleHistoryTable() {
           <option value="">All Payments</option>
           <option value="CASH">Cash</option>
           <option value="CARD">Card</option>
+          <option value="BANK_TRANSFER">Bank Transfer</option>
           <option value="LANKAQR">LankaQR</option>
           <option value="SPLIT">Split</option>
           <option value="STORE_CREDIT">Store Credit</option>

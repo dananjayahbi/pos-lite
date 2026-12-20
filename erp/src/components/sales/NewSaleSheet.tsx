@@ -5,8 +5,16 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2, Minus, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { formatRupee } from '@/lib/format';
 import { toYMD } from '@/lib/date-range';
@@ -55,7 +63,50 @@ interface CartItem {
   imageUrl: string | null;
 }
 
-type PaymentMethod = 'CASH' | 'CARD' | 'LANKAQR' | 'SPLIT';
+type PaymentMethod = 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT';
+
+interface PaymentAccountOption {
+  id: string;
+  name: string;
+  type: 'CASH' | 'BANK' | 'PAYMENT_GATEWAY' | 'COURIER' | 'WALLET' | 'CREDIT_CARD';
+  status: 'ACTIVE' | 'CLOSED';
+  isDefault: boolean;
+}
+
+interface DeliveryAddressForm {
+  fullName: string;
+  phone: string;
+  addressLine1: string;
+  addressLine2: string;
+  cityName: string;
+  districtName: string;
+  postalCode: string;
+}
+
+const EMPTY_DELIVERY_ADDRESS: DeliveryAddressForm = {
+  fullName: '',
+  phone: '',
+  addressLine1: '',
+  addressLine2: '',
+  cityName: '',
+  districtName: '',
+  postalCode: '',
+};
+
+const PAYMENT_ACCOUNT_TYPE: Record<Exclude<PaymentMethod, 'SPLIT'>, PaymentAccountOption['type']> = {
+  CASH: 'CASH',
+  CARD: 'CREDIT_CARD',
+  BANK_TRANSFER: 'BANK',
+  LANKAQR: 'PAYMENT_GATEWAY',
+};
+
+const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  CASH: 'Cash',
+  CARD: 'Card',
+  BANK_TRANSFER: 'Bank Transfer',
+  LANKAQR: 'LankaQR',
+  SPLIT: 'Split',
+};
 
 interface NewSaleSheetProps {
   open: boolean;
@@ -80,6 +131,13 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
   const [customer, setCustomer] = useState<PickedCustomer | null>(null);
   const [saleDate, setSaleDate] = useState(() => toYMD(new Date()));
   const [deliveryCharge, setDeliveryCharge] = useState('');
+  const [paymentAccountId, setPaymentAccountId] = useState('');
+  const [splitAccountId, setSplitAccountId] = useState('');
+  const [deliverToCustomer, setDeliverToCustomer] = useState(false);
+  const [deliveryAddress, setDeliveryAddress] = useState<DeliveryAddressForm>(
+    EMPTY_DELIVERY_ADDRESS,
+  );
+  const [deliveryWeightKg, setDeliveryWeightKg] = useState('');
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -95,6 +153,44 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     staleTime: 60_000,
   });
   const lankaQrEnabled = lankaQr.enabled;
+
+  const { data: paymentAccounts = [] } = useQuery<PaymentAccountOption[]>({
+    queryKey: ['payment-account-destinations'],
+    queryFn: async () => {
+      const res = await fetch('/api/store/payment-accounts/destinations');
+      if (!res.ok) return [];
+      const json = (await res.json()) as {
+        success: boolean;
+        data?: { accounts?: PaymentAccountOption[] };
+      };
+      return json.data?.accounts ?? [];
+    },
+    enabled: open,
+    staleTime: 60_000,
+  });
+
+  const accountsOfType = useCallback(
+    (type: PaymentAccountOption['type']) =>
+      paymentAccounts.filter((account) => account.status === 'ACTIVE' && account.type === type),
+    [paymentAccounts],
+  );
+
+  /** The account a method will settle into: explicit choice, else its default. */
+  const accountFor = (type: PaymentAccountOption['type'], selectedId: string) => {
+    const options = accountsOfType(type);
+    if (selectedId && options.some((account) => account.id === selectedId)) {
+      return { options, id: selectedId };
+    }
+    const fallback = options.find((account) => account.isDefault) ?? options[0];
+    return { options, id: fallback?.id ?? '' };
+  };
+
+  const primaryAccountType =
+    paymentMethod === 'SPLIT' ? 'CASH' : PAYMENT_ACCOUNT_TYPE[paymentMethod];
+  const primaryAccount = accountFor(primaryAccountType, paymentAccountId);
+  const splitAccount = accountFor('CREDIT_CARD', splitAccountId);
+  const accountsReady =
+    primaryAccount.id !== '' && (paymentMethod !== 'SPLIT' || splitAccount.id !== '');
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 350);
@@ -250,6 +346,31 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
         body.cashReceived = parseFloat(cashReceived);
         body.cardAmount = parseFloat(cardAmount);
         if (cardRef.trim()) body.cardReferenceNumber = cardRef.trim();
+        if (primaryAccount.id) body.paymentAccountId = primaryAccount.id;
+        if (splitAccount.id) body.splitAccountId = splitAccount.id;
+      } else if (primaryAccount.id) {
+        body.paymentAccountId = primaryAccount.id;
+      }
+
+      if (deliverToCustomer) {
+        body.deliverToCustomer = true;
+        body.deliveryAddress = {
+          fullName: deliveryAddress.fullName.trim(),
+          phone: deliveryAddress.phone.trim(),
+          addressLine1: deliveryAddress.addressLine1.trim(),
+          ...(deliveryAddress.addressLine2.trim()
+            ? { addressLine2: deliveryAddress.addressLine2.trim() }
+            : {}),
+          cityName: deliveryAddress.cityName.trim(),
+          ...(deliveryAddress.districtName.trim()
+            ? { districtName: deliveryAddress.districtName.trim() }
+            : {}),
+          ...(deliveryAddress.postalCode.trim()
+            ? { postalCode: deliveryAddress.postalCode.trim() }
+            : {}),
+        };
+        const weight = parseFloat(deliveryWeightKg);
+        if (Number.isFinite(weight) && weight > 0) body.deliveryWeightKg = weight;
       }
 
       const res = await fetch('/api/store/sales', {
@@ -286,6 +407,11 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     setCustomer(null);
     setSaleDate(toYMD(new Date()));
     setDeliveryCharge('');
+    setPaymentAccountId('');
+    setSplitAccountId('');
+    setDeliverToCustomer(false);
+    setDeliveryAddress(EMPTY_DELIVERY_ADDRESS);
+    setDeliveryWeightKg('');
   }
 
   const cashNum = parseFloat(cashReceived) || 0;
@@ -295,17 +421,24 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     cart.length > 0 &&
     (paymentMethod === 'CASH'
       ? cashNum >= total
-      : paymentMethod === 'CARD'
+      : paymentMethod === 'CARD' || paymentMethod === 'BANK_TRANSFER'
         ? true
         : paymentMethod === 'LANKAQR'
           ? !lankaQr.referenceRequired || cardRef.trim().length > 0
           : cashNum > 0 && cardNum > 0 && cashNum + cardNum >= total);
 
-  const paymentMethods: PaymentMethod[] = lankaQrEnabled
-    ? ['CASH', 'CARD', 'LANKAQR', 'SPLIT']
-    : ['CASH', 'CARD', 'SPLIT'];
+  const deliveryAddressValid =
+    !deliverToCustomer ||
+    (deliveryAddress.fullName.trim().length > 0 &&
+      deliveryAddress.phone.trim().length > 0 &&
+      deliveryAddress.addressLine1.trim().length > 0 &&
+      deliveryAddress.cityName.trim().length > 0);
 
-  const canSubmit = isPaymentValid && !isPending;
+  const paymentMethods: PaymentMethod[] = lankaQrEnabled
+    ? ['CASH', 'CARD', 'BANK_TRANSFER', 'LANKAQR', 'SPLIT']
+    : ['CASH', 'CARD', 'BANK_TRANSFER', 'SPLIT'];
+
+  const canSubmit = isPaymentValid && deliveryAddressValid && accountsReady && !isPending;
 
   return (
     <Sheet
@@ -372,6 +505,161 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                 disabled={isPending}
               />
             </div>
+          </div>
+
+          {/* Deliver to customer: sale + delivery created together */}
+          <div className="border-mist rounded-lg border p-3">
+            <label
+              htmlFor="deliver-to-customer"
+              className="flex cursor-pointer items-start gap-2.5"
+            >
+              <Checkbox
+                id="deliver-to-customer"
+                checked={deliverToCustomer}
+                onCheckedChange={(checked) => {
+                  const next = checked === true;
+                  setDeliverToCustomer(next);
+                  if (next) {
+                    setDeliveryAddress((prev) => ({
+                      ...prev,
+                      fullName: prev.fullName || customer?.name || '',
+                      phone: prev.phone || customer?.phone || '',
+                    }));
+                  }
+                }}
+                disabled={isPending}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="text-espresso block text-sm font-semibold">
+                  Deliver to customer
+                </span>
+                <span className="text-sand-ink block text-xs">
+                  Creates a paid delivery in Dispatch Orders. The courier collects nothing; the
+                  sale&apos;s Delivery Charge is used as the shipping fee.
+                </span>
+              </span>
+            </label>
+
+            {deliverToCustomer && (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="delivery-full-name" className="mb-1.5 block text-xs font-semibold">
+                    Recipient name *
+                  </Label>
+                  <Input
+                    id="delivery-full-name"
+                    value={deliveryAddress.fullName}
+                    onChange={(e) =>
+                      setDeliveryAddress((prev) => ({ ...prev, fullName: e.target.value }))
+                    }
+                    disabled={isPending}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="delivery-phone" className="mb-1.5 block text-xs font-semibold">
+                    Phone *
+                  </Label>
+                  <Input
+                    id="delivery-phone"
+                    value={deliveryAddress.phone}
+                    onChange={(e) =>
+                      setDeliveryAddress((prev) => ({ ...prev, phone: e.target.value }))
+                    }
+                    placeholder="07XXXXXXXX"
+                    disabled={isPending}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="delivery-address-1" className="mb-1.5 block text-xs font-semibold">
+                    Address *
+                  </Label>
+                  <Input
+                    id="delivery-address-1"
+                    value={deliveryAddress.addressLine1}
+                    onChange={(e) =>
+                      setDeliveryAddress((prev) => ({ ...prev, addressLine1: e.target.value }))
+                    }
+                    disabled={isPending}
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="delivery-address-2" className="mb-1.5 block text-xs font-semibold">
+                    Address line 2
+                  </Label>
+                  <Input
+                    id="delivery-address-2"
+                    value={deliveryAddress.addressLine2}
+                    onChange={(e) =>
+                      setDeliveryAddress((prev) => ({ ...prev, addressLine2: e.target.value }))
+                    }
+                    disabled={isPending}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="delivery-city" className="mb-1.5 block text-xs font-semibold">
+                    City *
+                  </Label>
+                  <Input
+                    id="delivery-city"
+                    value={deliveryAddress.cityName}
+                    onChange={(e) =>
+                      setDeliveryAddress((prev) => ({ ...prev, cityName: e.target.value }))
+                    }
+                    disabled={isPending}
+                  />
+                </div>
+                <div>
+                  <Label
+                    htmlFor="delivery-district"
+                    className="mb-1.5 block text-xs font-semibold"
+                  >
+                    District
+                  </Label>
+                  <Input
+                    id="delivery-district"
+                    value={deliveryAddress.districtName}
+                    onChange={(e) =>
+                      setDeliveryAddress((prev) => ({ ...prev, districtName: e.target.value }))
+                    }
+                    disabled={isPending}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="delivery-postal" className="mb-1.5 block text-xs font-semibold">
+                    Postal code
+                  </Label>
+                  <Input
+                    id="delivery-postal"
+                    value={deliveryAddress.postalCode}
+                    onChange={(e) =>
+                      setDeliveryAddress((prev) => ({ ...prev, postalCode: e.target.value }))
+                    }
+                    disabled={isPending}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="delivery-weight" className="mb-1.5 block text-xs font-semibold">
+                    Weight (kg)
+                  </Label>
+                  <Input
+                    id="delivery-weight"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={deliveryWeightKg}
+                    onChange={(e) => setDeliveryWeightKg(e.target.value)}
+                    placeholder="Optional"
+                    disabled={isPending}
+                  />
+                </div>
+                {!deliveryAddressValid && (
+                  <p className="text-terracotta sm:col-span-2 text-xs">
+                    Recipient name, phone, address and city are required when delivering.
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Product search */}
@@ -563,7 +851,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                 <Label className="text-espresso mb-2 block text-xs font-semibold">
                   Payment Method
                 </Label>
-                <div className={`grid gap-2 ${lankaQrEnabled ? 'grid-cols-1 sm:grid-cols-4' : 'grid-cols-1 sm:grid-cols-3'}`}>
+                <div className={`grid gap-2 ${lankaQrEnabled ? 'grid-cols-1 sm:grid-cols-5' : 'grid-cols-1 sm:grid-cols-4'}`}>
                   {paymentMethods.map((m) => (
                     <button
                       key={m}
@@ -575,10 +863,72 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                           : 'border-mist text-sand-ink hover:border-terracotta/50 hover:text-espresso'
                       }`}
                     >
-                      {m}
+                      {PAYMENT_METHOD_LABEL[m]}
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Payment account: every sale must post to a real account */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label className="text-espresso mb-1.5 block text-xs font-semibold">
+                    {paymentMethod === 'SPLIT' ? 'Cash account' : 'Payment account'}
+                  </Label>
+                  <Select
+                    value={primaryAccount.id}
+                    onValueChange={setPaymentAccountId}
+                    disabled={isPending || primaryAccount.options.length === 0}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select account" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {primaryAccount.options.map((account) => (
+                        <SelectItem key={account.id} value={account.id}>
+                          {account.name}
+                          {account.isDefault ? ' (default)' : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {primaryAccount.options.length === 0 && (
+                    <p className="text-terracotta mt-1 text-xs">
+                      No active {primaryAccountType} account. Add one under Payment Accounts
+                      before saving.
+                    </p>
+                  )}
+                </div>
+
+                {paymentMethod === 'SPLIT' && (
+                  <div>
+                    <Label className="text-espresso mb-1.5 block text-xs font-semibold">
+                      Card account
+                    </Label>
+                    <Select
+                      value={splitAccount.id}
+                      onValueChange={setSplitAccountId}
+                      disabled={isPending || splitAccount.options.length === 0}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {splitAccount.options.map((account) => (
+                          <SelectItem key={account.id} value={account.id}>
+                            {account.name}
+                            {account.isDefault ? ' (default)' : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {splitAccount.options.length === 0 && (
+                      <p className="text-terracotta mt-1 text-xs">
+                        No active CREDIT_CARD account for the card portion.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Cash received */}

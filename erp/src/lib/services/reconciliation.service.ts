@@ -24,6 +24,9 @@ import {
   unmatchedRowFromParsed,
   type UnmatchedStatementRow,
 } from '@/lib/services/reconciliation-import.core';
+import { PaymentEntrySource } from '@/generated/prisma/client';
+import { postLedgerEntries } from '@/lib/services/paymentAccount.service';
+import { resolveAccountForType } from '@/lib/services/saleAccounts';
 
 /**
  * Reconciliation service — COD settlement ledger + remittance statement import.
@@ -367,6 +370,56 @@ async function matchStatementRow(
 }
 
 /**
+ * Post a settled COD remittance into the tenant's courier account.
+ *
+ * `settledAmount` is the net amount the courier actually remitted (the
+ * statement already deducted its fee), so it is the money that reached the
+ * business. Idempotent on the ledger entry id; a re-import of the same entry is
+ * skipped by `settleEntry` before this runs.
+ */
+async function postCodSettlementToAccount(params: {
+  entryId: string;
+  tenantId: string;
+  waybillId: string | null;
+  settledAmount: number | null;
+}): Promise<void> {
+  const { entryId, tenantId, waybillId, settledAmount } = params;
+  if (settledAmount === null || !Number.isFinite(settledAmount) || settledAmount <= 0) return;
+
+  const already = await prisma.paymentAccountEntry.count({
+    where: {
+      tenantId,
+      source: PaymentEntrySource.COURIER_COD_SETTLEMENT,
+      sourceId: entryId,
+    },
+  });
+  if (already > 0) return;
+
+  try {
+    const accountId = await resolveAccountForType({
+      tenantId,
+      expectedType: 'COURIER',
+      label: 'courier settlement',
+    });
+    await prisma.$transaction(async (tx) => {
+      await postLedgerEntries(tx, tenantId, 'SYSTEM', [
+        {
+          accountId,
+          source: PaymentEntrySource.COURIER_COD_SETTLEMENT,
+          sourceId: entryId,
+          description: `COD settlement ${waybillId ?? entryId.slice(0, 8).toUpperCase()}`,
+          debit: settledAmount,
+        },
+      ]);
+    });
+  } catch (error) {
+    // The reconciliation result must still be recorded; a missing/misconfigured
+    // courier account is surfaced in logs instead of aborting the whole import.
+    console.warn('COD settlement was not posted to a payment account:', error);
+  }
+}
+
+/**
  * Settle a matched ledger entry against a statement row. When the remitted
  * amount equals expected COD, the entry clears; otherwise it is flagged as a
  * discrepancy with a classified failure-mode category. Returns the outcome.
@@ -389,6 +442,19 @@ async function settleEntry(
   const expected = Number(entry.expectedCod.toString());
   const settledAmount = row.amount ? Number(row.amount) : null;
   const statedFees = row.fees ? Number(row.fees) : null;
+  // What the courier actually remitted: the statement's payable/net column when
+  // present, otherwise collected COD minus the stated deduction. This is the
+  // figure that must reach the payment account.
+  const remittedNet =
+    row.payable !== undefined && row.payable !== ''
+      ? Number(row.payable)
+      : settledAmount !== null
+        ? settledAmount - (statedFees ?? 0)
+        : null;
+  const netSettlementAmount =
+    remittedNet !== null && Number.isFinite(remittedNet) && remittedNet > 0
+      ? remittedNet
+      : null;
   const deliveryFee = entry.delivery?.shippingFee ?? null;
 
   // Doc 15: expected net payout + deduction breakdown (single source of truth).
@@ -432,6 +498,12 @@ async function settleEntry(
         discrepancyAmount: null,
       },
     });
+    await postCodSettlementToAccount({
+      entryId,
+      tenantId: entry.tenantId,
+      waybillId: entry.waybillId ?? null,
+      settledAmount: netSettlementAmount,
+    });
     return 'matched';
   }
 
@@ -459,6 +531,12 @@ async function settleEntry(
           ? `Courier over-charged ${audit.deductionVariance} above the contract terms`
           : classification.reason,
     },
+  });
+  await postCodSettlementToAccount({
+    entryId,
+    tenantId: entry.tenantId,
+    waybillId: entry.waybillId ?? null,
+    settledAmount: netSettlementAmount,
   });
   return 'discrepancy';
 }

@@ -114,13 +114,16 @@ function originalDigitalTenderLabel(
   );
   const hasCard = methods.has('CARD');
   const hasQr = methods.has('LANKAQR');
+  const hasBank = methods.has('BANK_TRANSFER');
 
+  if (hasBank) return 'bank transfer';
   if (hasCard && hasQr) return 'card/LankaQR';
   if (hasQr) return 'LankaQR';
   if (hasCard) return 'card';
 
   if (originalSale.paymentMethod === 'LANKAQR') return 'LankaQR';
   if (originalSale.paymentMethod === 'CARD') return 'card';
+  if (originalSale.paymentMethod === 'BANK_TRANSFER') return 'bank transfer';
   if (originalSale.paymentMethod === 'SPLIT') return 'card/QR';
   return null;
 }

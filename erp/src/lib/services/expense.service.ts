@@ -290,6 +290,17 @@ export async function createExpense(
     }
   }
 
+  // Every expense must leave a real account. The fund path resolves its account
+  // above; without either, saving would make the cash-flow report lie.
+  if (!effectiveAccountId) {
+    throw new ApiError(
+      422,
+      'PAYMENT_ACCOUNT_REQUIRED',
+      'Select the payment account the money left. Create one under Payment Accounts if needed.',
+      { path: ['paymentAccountId'] },
+    );
+  }
+
   // M19-01/#403: the overdraw check and fund deduction happen under the fund
   // row lock inside the transaction below, not in an unlocked pre-check.
 
@@ -463,6 +474,17 @@ export async function updateExpense(
     if (denial) {
       throw new ApiError(422, 'CATEGORY_NOT_ENABLED', denial);
     }
+  }
+
+  // An edit must not leave an expense without an account either. Legacy rows
+  // with no account must be given one when they are next saved.
+  if (!newAccountId) {
+    throw new ApiError(
+      422,
+      'PAYMENT_ACCOUNT_REQUIRED',
+      'Select the payment account the money left. Create one under Payment Accounts if needed.',
+      { path: ['paymentAccountId'] },
+    );
   }
 
   // M19-01 (D2): an edit that increases or re-links a fund-backed spend is

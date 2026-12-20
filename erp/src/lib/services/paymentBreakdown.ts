@@ -30,6 +30,11 @@ export function sumPaymentBreakdown(
       case 'CARD':
         total.card = total.card.plus(amount);
         break;
+      case 'BANK_TRANSFER':
+        // Non-cash money, reported with the digital/card bucket so the shift
+        // breakdown still accounts for every leg.
+        total.card = total.card.plus(amount);
+        break;
       case 'LANKAQR':
         total.lankaqr = total.lankaqr.plus(amount);
         break;

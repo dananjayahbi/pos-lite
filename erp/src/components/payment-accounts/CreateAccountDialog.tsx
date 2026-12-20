@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -166,6 +167,8 @@ function AccountForm({ account, onCreate, onUpdate, onCancel }: AccountFormProps
   const [openingBalance, setOpeningBalance] = useState('0');
   const [note, setNote] = useState(account?.note ?? '');
   const [details, setDetails] = useState<AccountDetailRow[]>(account?.details ?? []);
+  const [isDefault, setIsDefault] = useState(account?.isDefault ?? false);
+  const [feePercent, setFeePercent] = useState(account?.feePercent ?? '0');
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -177,7 +180,9 @@ function AccountForm({ account, onCreate, onUpdate, onCancel }: AccountFormProps
     isEditing ||
     openingBalance.trim() === '' ||
     (!Number.isNaN(openingBalanceNumber) && openingBalanceNumber >= 0);
-  const canSubmit = nameValid && openingBalanceValid && !isSubmitting;
+  const feeNumber = feePercent.trim() === '' ? 0 : Number.parseFloat(feePercent);
+  const feeValid = !Number.isNaN(feeNumber) && feeNumber >= 0 && feeNumber <= 100;
+  const canSubmit = nameValid && openingBalanceValid && feeValid && !isSubmitting;
 
   /** Blank rows would only add noise to the stored JSON. */
   const cleanedDetails = details
@@ -198,6 +203,8 @@ function AccountForm({ account, onCreate, onUpdate, onCancel }: AccountFormProps
           accountNumber: accountNumber.trim() === '' ? null : accountNumber.trim(),
           note: note.trim() === '' ? null : note.trim(),
           details: cleanedDetails,
+          isDefault,
+          feePercent: feeNumber,
         });
       } else {
         await onCreate({
@@ -209,6 +216,8 @@ function AccountForm({ account, onCreate, onUpdate, onCancel }: AccountFormProps
             : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
           ...(cleanedDetails.length > 0 ? { details: cleanedDetails } : {}),
+          isDefault,
+          feePercent: feeNumber,
         });
       }
     } catch (submitError) {
@@ -285,6 +294,51 @@ function AccountForm({ account, onCreate, onUpdate, onCancel }: AccountFormProps
             className="mt-1.5 border-mist font-mono"
             disabled={isSubmitting}
           />
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <Label htmlFor="payment-account-fee" className="font-body">
+              Provider fee % <span className="font-normal text-mist-ink">(optional)</span>
+            </Label>
+            <Input
+              id="payment-account-fee"
+              type="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              max="100"
+              value={feePercent}
+              onChange={(event) => setFeePercent(event.target.value)}
+              className="mt-1.5 border-mist font-mono"
+              disabled={isSubmitting}
+            />
+            <p className="mt-1 font-body text-[11px] text-sand-ink">
+              Gateway/courier deduction. Settlements post net of this fee.
+            </p>
+            {!feeValid && (
+              <p className="mt-1 font-body text-xs text-[#9B2226]">
+                Fee must be between 0 and 100.
+              </p>
+            )}
+          </div>
+          <div className="flex items-start gap-2 rounded-lg border border-mist bg-linen/30 p-3">
+            <Checkbox
+              id="payment-account-default"
+              checked={isDefault}
+              onCheckedChange={(checked) => setIsDefault(checked === true)}
+              disabled={isSubmitting}
+              className="mt-0.5"
+            />
+            <div>
+              <Label htmlFor="payment-account-default" className="font-body">
+                Default for this type
+              </Label>
+              <p className="mt-1 font-body text-[11px] text-sand-ink">
+                New sales using this account type settle here unless the operator picks another.
+              </p>
+            </div>
+          </div>
         </div>
 
         {!isEditing && (

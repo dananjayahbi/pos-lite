@@ -1,10 +1,14 @@
 import 'server-only';
 
-import { OrderPaymentMethod, OrderPaymentStatus } from '@/generated/prisma/client';
+import Decimal from 'decimal.js';
+
+import { OrderPaymentMethod, OrderPaymentStatus, PaymentEntrySource } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { setSentryTenantContext } from '@/lib/sentry/context';
 import { getBaseUrl, getWebsiteBaseUrl } from '@/lib/utils/url';
 import { mapOrderPayhereStatus } from '@/lib/payments/payhere-status';
+import { postLedgerEntries } from '@/lib/services/paymentAccount.service';
+import { resolveAccountForType } from '@/lib/services/saleAccounts';
 import {
   buildPayhereRedirect,
   splitFullName,
@@ -169,6 +173,89 @@ export interface OrderPaymentIpnDetails {
   method?: string | null;
   /** `status_message` — logged only, never shown raw to the customer. */
   statusMessage?: string | null;
+  /** `payhere_amount` — the gross amount the gateway collected. */
+  amount?: string | number | null;
+}
+
+/**
+ * Post settled website card money into the tenant's gateway account, net of
+ * the configured gateway fee.
+ *
+ * Called after the payment-status transaction so a missing gateway account can
+ * never roll back a payment PayHere has already taken. The returned failure
+ * reason is written to the order timeline for the operator.
+ */
+async function postGatewayPayment(
+  delivery: { id: string; tenantId: string; orderRef: string },
+  grossAmount: Decimal,
+): Promise<{ posted: boolean; reason?: string }> {
+  if (grossAmount.lessThanOrEqualTo(0)) return { posted: false, reason: 'Zero amount' };
+
+  const already = await prisma.paymentAccountEntry.count({
+    where: {
+      tenantId: delivery.tenantId,
+      source: PaymentEntrySource.PAYHERE_ORDER_PAYMENT,
+      sourceId: delivery.id,
+    },
+  });
+  if (already > 0) return { posted: true };
+
+  try {
+    const accountId = await resolveAccountForType({
+      tenantId: delivery.tenantId,
+      expectedType: 'PAYMENT_GATEWAY',
+      label: 'card gateway',
+    });
+
+    await prisma.$transaction(async (tx) => {
+      const account = await tx.paymentAccount.findFirst({
+        where: { id: accountId, tenantId: delivery.tenantId },
+        select: { name: true, feePercent: true },
+      });
+      if (!account) throw new Error('Gateway account disappeared');
+
+      const feePercent = new Decimal(account.feePercent.toString());
+      const fee = grossAmount
+        .mul(feePercent)
+        .div(100)
+        .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+      const net = grossAmount.minus(fee).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+      const lines: Array<{
+        accountId: string;
+        source: PaymentEntrySource;
+        sourceId: string;
+        description: string;
+        debit?: number;
+        credit?: number;
+      }> = [
+        {
+          accountId,
+          source: PaymentEntrySource.PAYHERE_ORDER_PAYMENT,
+          sourceId: delivery.id,
+          description: `PayHere ${delivery.orderRef} (gross ${grossAmount.toFixed(2)})`,
+          debit: grossAmount.toNumber(),
+        },
+      ];
+      if (fee.greaterThan(0)) {
+        lines.push({
+          accountId,
+          source: PaymentEntrySource.PAYHERE_ORDER_PAYMENT,
+          sourceId: delivery.id,
+          description: `PayHere fee ${feePercent.toFixed(2)}% on ${delivery.orderRef} (net ${net.toFixed(2)})`,
+          credit: fee.toNumber(),
+        });
+      }
+      await postLedgerEntries(tx, delivery.tenantId, 'SYSTEM', lines);
+    });
+
+    return { posted: true };
+  } catch (error) {
+    return {
+      posted: false,
+      reason: error instanceof Error ? error.message : 'Unknown payment-account error',
+    };
+  }
 }
 
 /**
@@ -186,6 +273,9 @@ export async function processOrderPaymentStatus(
     select: {
       id: true,
       tenantId: true,
+      orderRef: true,
+      codAmount: true,
+      shippingFee: true,
       paymentMethod: true,
       paymentStatus: true,
     },
@@ -239,6 +329,32 @@ export async function processOrderPaymentStatus(
       },
     });
   });
+
+  // Settled card money must reach the gateway account, net of the configured
+  // fee. Runs after the status flip so PayHere is never told "failed" just
+  // because the tenant has no gateway account; the warning below makes that
+  // misconfiguration visible on the order instead of silently losing it.
+  if (nextStatus === OrderPaymentStatus.PAID) {
+    const goods = new Decimal(delivery.codAmount.toString());
+    const shipping = new Decimal((delivery.shippingFee ?? 0).toString());
+    const gross =
+      details.amount !== undefined && details.amount !== null
+        ? new Decimal(details.amount.toString())
+        : goods.plus(shipping);
+    const result = await postGatewayPayment(delivery, gross);
+    if (!result.posted) {
+      await prisma.deliveryEvent.create({
+        data: {
+          tenantId: delivery.tenantId,
+          deliveryId,
+          status: 'PLACED',
+          source: 'INTERNAL',
+          remarks: `Paid via PayHere but not posted to a payment account: ${result.reason ?? 'unknown reason'}`,
+          eventAt: new Date(),
+        },
+      });
+    }
+  }
 
   return { updated: true, status: nextStatus };
 }

@@ -156,6 +156,9 @@ enum NotificationType {
 enum PaymentMethod {
   CASH
   CARD
+  // Money received directly into a bank account (slip / online transfer).
+  // Without this value an operator had to record a transfer as cash or card.
+  BANK_TRANSFER
   SPLIT
   LANKAQR
   NONE
@@ -168,6 +171,7 @@ enum PaymentMethod {
 enum PaymentLegMethod {
   CASH
   CARD
+  BANK_TRANSFER
   LANKAQR
   // Credit redeemed from the customer's balance; moves no money into an account.
   STORE_CREDIT
@@ -2317,7 +2321,7 @@ model Delivery {
   tenant          Tenant           @relation(fields: [tenantId], references: [id])
   source          DeliverySource   @default(ERP_MANUAL)
   status          DeliveryStatus   @default(PLACED)
-  saleId          String?
+  saleId          String?          @unique
   sale            Sale?            @relation(fields: [saleId], references: [id])
   customerId      String?
   customer        Customer?        @relation(fields: [customerId], references: [id])
@@ -2753,6 +2757,10 @@ enum PaymentEntrySource {
   FUND_TRANSFER
   ADJUSTMENT
   CLOSING_TRANSFER
+  // Website card money settled through PayHere into the gateway account.
+  PAYHERE_ORDER_PAYMENT
+  // Courier COD remittance settled into the courier/bank account.
+  COURIER_COD_SETTLEMENT
 }
 
 model PaymentAccount {
@@ -2762,6 +2770,15 @@ model PaymentAccount {
   name          String
   type          PaymentAccountType
   status        PaymentAccountStatus @default(ACTIVE)
+  // The account a tender method settles into by default. One account per
+  // (tenant, type) may be flagged; the sale service uses it before falling
+  // back to the oldest matching account, so two accounts of one type are no
+  // longer silently ambiguous.
+  isDefault     Boolean              @default(false)
+  // Fee charged by the provider before money reaches this account (PayHere
+  // percentage, courier deduction). Used to post the net amount for gateway
+  // and COD settlements while keeping the gross/fee visible in the ledger.
+  feePercent    Decimal              @default(0) @db.Decimal(5, 2)
   // Bank account number / gateway merchant id / courier name. Free-form.
   accountNumber String?
   // Free-form label-value pairs (branch, SWIFT, merchant id, —) mirroring the
@@ -2785,6 +2802,7 @@ model PaymentAccount {
   @@unique([tenantId, name])
   @@index([tenantId, status])
   @@index([tenantId, type])
+  @@index([tenantId, type, isDefault])
   @@map("payment_accounts")
 }
 

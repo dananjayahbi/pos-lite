@@ -352,7 +352,7 @@ export async function listPaymentAccountDestinations(tenantId: string) {
       status: PaymentAccountStatus.ACTIVE,
       pettyCashFund: null,
     },
-    select: { id: true, name: true, type: true, status: true },
+    select: { id: true, name: true, type: true, status: true, isDefault: true },
     orderBy: { name: 'asc' },
   });
 
@@ -392,12 +392,23 @@ export async function createPaymentAccount(
   }
 
   return prisma.$transaction(async (tx) => {
+    if (input.isDefault) {
+      // A tender method can only have one default; clear the previous holder
+      // first so "oldest account wins" is no longer an accident.
+      await tx.paymentAccount.updateMany({
+        where: { tenantId, type: input.type, isDefault: true },
+        data: { isDefault: false },
+      });
+    }
+
     const account = await tx.paymentAccount.create({
       data: {
         tenantId,
         name: input.name,
         type: input.type,
         createdById: actorId,
+        ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
+        ...(input.feePercent !== undefined ? { feePercent: input.feePercent } : {}),
         ...(input.accountNumber !== undefined ? { accountNumber: input.accountNumber } : {}),
         ...(input.note !== undefined ? { note: input.note } : {}),
         ...(input.details !== undefined ? { details: input.details as Prisma.InputJsonValue } : {}),
@@ -428,6 +439,8 @@ export async function createPaymentAccount(
         name: account.name,
         type: account.type,
         openingBalance: input.openingBalance,
+        isDefault: account.isDefault,
+        feePercent: account.feePercent.toString(),
       },
     });
 
@@ -483,11 +496,21 @@ export async function updatePaymentAccount(
   // audit writer here would let a rolled-back update leave an orphan row
   // (ARGUS #426).
   return prisma.$transaction(async (tx) => {
+    const nextType = input.type ?? before.type;
+    if (input.isDefault === true) {
+      await tx.paymentAccount.updateMany({
+        where: { tenantId, type: nextType, isDefault: true, id: { not: accountId } },
+        data: { isDefault: false },
+      });
+    }
+
     const updated = await tx.paymentAccount.update({
       where: { id: accountId },
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.type !== undefined ? { type: input.type } : {}),
+        ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
+        ...(input.feePercent !== undefined ? { feePercent: input.feePercent } : {}),
         ...(input.accountNumber !== undefined ? { accountNumber: input.accountNumber } : {}),
         ...(input.note !== undefined ? { note: input.note } : {}),
         ...(input.details !== undefined ? { details: input.details as Prisma.InputJsonValue } : {}),
@@ -501,8 +524,20 @@ export async function updatePaymentAccount(
       entityType: 'PaymentAccount',
       entityId: accountId,
       action: AUDIT_ACTIONS.PAYMENT_ACCOUNT_UPDATED,
-      before: { name: before.name, type: before.type, note: before.note },
-      after: { name: updated.name, type: updated.type, note: updated.note },
+      before: {
+        name: before.name,
+        type: before.type,
+        note: before.note,
+        isDefault: before.isDefault,
+        feePercent: before.feePercent.toString(),
+      },
+      after: {
+        name: updated.name,
+        type: updated.type,
+        note: updated.note,
+        isDefault: updated.isDefault,
+        feePercent: updated.feePercent.toString(),
+      },
     });
 
     return updated;

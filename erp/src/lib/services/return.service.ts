@@ -18,6 +18,7 @@ import {
   postReturnRefundToAccounts,
 } from '@/lib/services/saleAccounts';
 import { resolveSaleIdByReference } from '@/lib/services/returnReference';
+import { cancelSaleDeliveryInTx } from '@/lib/services/sale-delivery.service';
 import { issueCredit } from '@/lib/services/customer.service';
 import { postLedgerEntries } from '@/lib/services/paymentAccount.service';
 import { reconcileCommissionForSale } from '@/lib/services/commission.service';
@@ -413,6 +414,37 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
     }
 
     // 8. Return fully loaded record
+    // A delivery created with this sale must not stay in Dispatch Orders when
+    // the customer has returned every unit. Partial returns keep the delivery
+    // (the remaining goods still ship); the sale/return path already owns the
+    // stock movements, so the helper only cancels the dispatch record.
+    const returnedRows = await tx.returnLine.findMany({
+      where: {
+        originalSaleLineId: { in: sale.lines.map((line) => line.id) },
+        return: { tenantId, originalSaleId: sale.id, status: 'COMPLETED' },
+      },
+      select: { originalSaleLineId: true, quantity: true },
+    });
+    const returnedByLine = new Map<string, number>();
+    for (const row of returnedRows) {
+      returnedByLine.set(
+        row.originalSaleLineId,
+        (returnedByLine.get(row.originalSaleLineId) ?? 0) + row.quantity,
+      );
+    }
+    const fullyReturned = sale.lines.every(
+      (line) => (returnedByLine.get(line.id) ?? 0) >= line.quantity,
+    );
+    if (fullyReturned) {
+      await cancelSaleDeliveryInTx(
+        tx,
+        tenantId,
+        sale.id,
+        input.initiatedById,
+        'Sale fully returned - delivery cancelled',
+      );
+    }
+
     return tx.return.findUniqueOrThrow({
       where: { id: returnRecord.id },
       include: {

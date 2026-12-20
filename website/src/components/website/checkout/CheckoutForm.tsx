@@ -265,6 +265,31 @@ export function CheckoutForm({ tenantSlug, cardPaymentAvailable = true }: Checko
               ? 'Place order & pay'
               : 'Place order (COD)'}
         </button>
+
+        <p className="mt-3 text-center text-[0.6875rem] leading-5 text-[#64748b]">
+          By placing your order you agree to our{' '}
+          <Link
+            href={ROUTES.termsAndConditions(tenantSlug)}
+            className="text-[#97c93e] transition-colors hover:underline"
+          >
+            Terms &amp; Conditions
+          </Link>
+          ,{' '}
+          <Link
+            href={ROUTES.refundPolicy(tenantSlug)}
+            className="text-[#97c93e] transition-colors hover:underline"
+          >
+            Refund Policy
+          </Link>{' '}
+          and{' '}
+          <Link
+            href={ROUTES.privacyPolicy(tenantSlug)}
+            className="text-[#97c93e] transition-colors hover:underline"
+          >
+            Privacy Policy
+          </Link>
+          .
+        </p>
       </div>
 
       {/* Summary */}

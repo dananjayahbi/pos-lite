@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef } from 'react';
-import { Banknote, CreditCard, Layers, QrCode } from 'lucide-react';
+import { Banknote, CreditCard, Landmark, Layers, QrCode } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-export type PaymentMethodMode = 'cash' | 'card' | 'lankaqr' | 'split';
+export type PaymentMethodMode = 'cash' | 'card' | 'bank' | 'lankaqr' | 'split';
 
 interface PaymentMethodOption {
   mode: PaymentMethodMode;
@@ -28,7 +28,7 @@ interface PaymentMethodModalProps {
   totalLabel: string;
 }
 
-const NUMERIC_SHORTCUTS: Record<string, number> = { '1': 0, '2': 1, '3': 2, '4': 3 };
+const NUMERIC_SHORTCUTS: Record<string, number> = { '1': 0, '2': 1, '3': 2, '4': 3, '5': 4 };
 
 /**
  * Payment-method chooser as a real modal.
@@ -51,6 +51,7 @@ export function PaymentMethodModal({
     const list: PaymentMethodOption[] = [
       { mode: 'cash', label: 'Cash', icon: Banknote },
       { mode: 'card', label: 'Card', icon: CreditCard },
+      { mode: 'bank', label: 'Bank Transfer', icon: Landmark },
     ];
     if (allowLankaQr) {
       list.push({ mode: 'lankaqr', label: 'LankaQR', icon: QrCode });
@@ -119,7 +120,7 @@ export function PaymentMethodModal({
           <DialogDescription className="font-body text-sm text-mist-ink">
             Choose a payment method. Use <kbd className="font-mono">↑</kbd>/
             <kbd className="font-mono">↓</kbd> then <kbd className="font-mono">Enter</kbd>, or
-            press <kbd className="font-mono">1</kbd>–<kbd className="font-mono">4</kbd>.
+            press <kbd className="font-mono">1</kbd>-<kbd className="font-mono">5</kbd>.
           </DialogDescription>
         </DialogHeader>
 
