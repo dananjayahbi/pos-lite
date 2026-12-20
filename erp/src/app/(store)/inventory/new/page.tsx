@@ -34,7 +34,7 @@ export default function NewProductPage() {
 
   return (
     <div className="min-h-screen bg-linen p-6 md:p-8">
-      <Card className="border-mist bg-pearl p-6 md:p-8">
+      <Card className="relative border-mist bg-pearl p-6 md:p-8">
         <WizardProgressBar currentStep={step} />
         <div className="mt-8">
           {step === 1 && <WizardStep1BasicInfo />}

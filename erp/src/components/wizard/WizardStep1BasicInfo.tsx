@@ -66,6 +66,13 @@ export function WizardStep1BasicInfo() {
   const [newBrandName, setNewBrandName] = useState('');
   const [brandCreating, setBrandCreating] = useState(false);
 
+  // New products default to Exempt VAT; only reuse a stored rule when it is
+  // a known value so stale/partial wizard data can never fall back to Standard VAT.
+  const initialTaxRule =
+    step1Data && TAX_RULE_OPTIONS.some((opt) => opt.value === step1Data.taxRule)
+      ? step1Data.taxRule
+      : TAX_RULE.EXEMPT;
+
   const {
     register,
     handleSubmit,
@@ -82,7 +89,7 @@ export function WizardStep1BasicInfo() {
           categoryId: step1Data.categoryId,
           brandId: step1Data.brandId,
           tags: step1Data.tags,
-          taxRule: step1Data.taxRule,
+          taxRule: initialTaxRule,
           mainImageUrl: step1Data.mainImageUrl,
           mainImageThumbnailUrl: step1Data.mainImageThumbnailUrl ?? '',
           activeIngredients: step1Data.activeIngredients,
@@ -99,7 +106,7 @@ export function WizardStep1BasicInfo() {
           categoryId: '',
           brandId: '',
           tags: [],
-          taxRule: TAX_RULE.STANDARD_VAT,
+          taxRule: initialTaxRule,
           mainImageUrl: '',
           mainImageThumbnailUrl: '',
           activeIngredients: '',

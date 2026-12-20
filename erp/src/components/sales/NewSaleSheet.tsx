@@ -258,11 +258,11 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
         })),
         {
           cartDiscount: parseFloat(cartDiscount) || 0,
-          deliveryCharge: parseFloat(deliveryCharge) || 0,
+          deliveryCharge: deliverToCustomer ? parseFloat(deliveryCharge) || 0 : 0,
           taxRates: rates,
         },
       ),
-    [cart, cartDiscount, deliveryCharge, rates],
+    [cart, cartDiscount, deliverToCustomer, deliveryCharge, rates],
   );
 
   const cartSubtotal = totals.subtotal;
@@ -471,7 +471,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
               disabled={isPending}
               className="sm:col-span-2"
             />
-            <div>
+            <div className="sm:col-span-2">
               <Label
                 htmlFor="sale-date"
                 className="text-espresso mb-1.5 block text-xs font-semibold"
@@ -484,24 +484,6 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                 value={saleDate}
                 max={toYMD(new Date())}
                 onChange={(e) => setSaleDate(e.target.value)}
-                disabled={isPending}
-              />
-            </div>
-            <div>
-              <Label
-                htmlFor="delivery-charge"
-                className="text-espresso mb-1.5 block text-xs font-semibold"
-              >
-                Delivery Charge (LKR)
-              </Label>
-              <Input
-                id="delivery-charge"
-                type="number"
-                min="0"
-                step="1"
-                value={deliveryCharge}
-                onChange={(e) => setDeliveryCharge(e.target.value)}
-                placeholder="0"
                 disabled={isPending}
               />
             </div>
@@ -525,6 +507,8 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                       fullName: prev.fullName || customer?.name || '',
                       phone: prev.phone || customer?.phone || '',
                     }));
+                  } else {
+                    setDeliveryCharge('');
                   }
                 }}
                 disabled={isPending}
@@ -543,6 +527,24 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
 
             {deliverToCustomer && (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Label
+                    htmlFor="delivery-charge"
+                    className="text-espresso mb-1.5 block text-xs font-semibold"
+                  >
+                    Delivery Charge (LKR)
+                  </Label>
+                  <Input
+                    id="delivery-charge"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={deliveryCharge}
+                    onChange={(e) => setDeliveryCharge(e.target.value)}
+                    placeholder="0"
+                    disabled={isPending}
+                  />
+                </div>
                 <div>
                   <Label htmlFor="delivery-full-name" className="mb-1.5 block text-xs font-semibold">
                     Recipient name *
