@@ -37,8 +37,12 @@ async function fetchDistricts(env: CourierEnv, token: string, provinceId: number
     .filter((d): d is CourierDistrict => d !== null);
 }
 
-async function fetchCities(env: CourierEnv, token: string, districtId: number): Promise<CourierCity[]> {
-  const res = await transExpressRequest<unknown[]>(env, `/cities?district_id=${districtId}`, {
+async function fetchCities(
+  env: CourierEnv,
+  token: string,
+  district: CourierDistrict,
+): Promise<CourierCity[]> {
+  const res = await transExpressRequest<unknown[]>(env, `/cities?district_id=${district.id}`, {
     method: "GET",
     token,
     timeoutMs: 15_000,
@@ -46,7 +50,12 @@ async function fetchCities(env: CourierEnv, token: string, districtId: number): 
   if (!res.ok) return [];
   return res.data
     .map(normalizeLocation)
-    .filter((c): c is CourierCity => c !== null);
+    .filter((c): c is CourierLocation => c !== null)
+    .map((city) => ({
+      ...city,
+      districtId: district.id,
+      districtName: district.text,
+    }));
 }
 
 export async function transExpressSyncLocations(
@@ -75,7 +84,7 @@ export async function transExpressSyncLocations(
     const provinceDistricts = await fetchDistricts(env, token, province.id);
     districts.push(...provinceDistricts);
     for (const district of provinceDistricts) {
-      const districtCities = await fetchCities(env, token, district.id);
+      const districtCities = await fetchCities(env, token, district);
       cities.push(...districtCities);
     }
   }

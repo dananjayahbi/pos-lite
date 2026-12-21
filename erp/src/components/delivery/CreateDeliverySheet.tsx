@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
@@ -67,6 +66,7 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
   const weight = watch('totalWeightKg') as number | undefined;
   const cityId = watch('address.cityId') as number | undefined;
   const cityName = watch('address.cityName') as string | undefined;
+  const districtName = watch('address.districtName') as string | undefined;
   const districtId = watch('address.districtId') as number | undefined;
   const previewRequest = buildRatePreviewRequest({
     weightKg: weight,
@@ -90,15 +90,14 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
   const cities = (locations.data?.cities ?? []) as Array<{
     id: number | null;
     name: string;
+    districtId?: number | null;
+    districtName?: string | null;
   }>;
   const districts = (locations.data?.districts ?? []) as Array<{
     id: number;
     text: string;
   }>;
   const usingFallbackCities = locations.data?.source === 'FALLBACK';
-  // ARGUS #1191: districts come only from the synced courier cache. An empty
-  // list used to leave a dead dropdown and an estimate that could never resolve.
-  const districtsUnavailable = !locations.isLoading && !locations.isError && districts.length === 0;
 
   const onSubmit = (data: z.output<typeof CreateDeliverySchema>) => {
     createDelivery.mutate(data, { onSuccess: closeCreate });
@@ -181,48 +180,24 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
 
           {/* District */}
           <div className="space-y-1.5">
-            <Label>District</Label>
-            <Select
-              value={districtId ? String(districtId) : ''}
-              disabled={districts.length === 0}
-              onValueChange={(value) => {
-                const district = districts.find((d) => String(d.id) === value);
-                setValue('address.districtId', district?.id, { shouldValidate: true });
-                setValue('address.districtName', district?.text, { shouldValidate: true });
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue
-                  placeholder={
-                    locations.isLoading
-                      ? 'Loading districts...'
-                      : districtsUnavailable
-                        ? 'Districts unavailable'
-                        : 'Select district'
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {districts.map((district) => (
-                  <SelectItem key={district.id} value={String(district.id)}>
-                    {district.text}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {districtsUnavailable ? (
-              <p className="text-xs text-amber-800">
-                District options need synced Trans Express locations. Sync locations in{' '}
-                <Link href="/delivery/settings" className="underline">
-                  Courier Settings
-                </Link>{' '}
-                to estimate district or zone rates before saving.
-              </p>
-            ) : (
-              <p className="text-xs text-espresso/50">
-                Optional. Used with the city for district/city zone rates.
-              </p>
-            )}
+            <Label htmlFor="districtDisplay">District</Label>
+            <Input
+              id="districtDisplay"
+              value={districtName ?? ''}
+              readOnly
+              aria-readonly="true"
+              placeholder={
+                locations.isLoading
+                  ? 'Loading…'
+                  : cityName
+                    ? 'No district mapping for this city'
+                    : 'Select a city first'
+              }
+              className="text-espresso/80 bg-linen/40 cursor-default focus-visible:border-input focus-visible:ring-0"
+            />
+            <p className="text-xs text-espresso/50">
+              Filled automatically from the selected city.
+            </p>
           </div>
 
           {/* City */}
@@ -235,6 +210,18 @@ export function CreateDeliverySheet({ open, onOpenChange }: CreateDeliverySheetP
                 const city = cities.find((c) => c.name === name);
                 setValue('address.cityName', name, { shouldValidate: true });
                 setValue('address.cityId', city?.id ?? undefined);
+                if (city?.districtId != null) {
+                  const mappedDistrict = districts.find((d) => d.id === city.districtId);
+                  setValue('address.districtId', city.districtId, { shouldValidate: true });
+                  setValue(
+                    'address.districtName',
+                    mappedDistrict?.text ?? city.districtName ?? '',
+                    { shouldValidate: true },
+                  );
+                } else {
+                  setValue('address.districtId', undefined, { shouldValidate: true });
+                  setValue('address.districtName', '', { shouldValidate: true });
+                }
               }}
             >
               <SelectTrigger>

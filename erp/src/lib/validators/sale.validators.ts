@@ -27,7 +27,9 @@ const SaleDeliveryAddressSchema = z.object({
   addressLine1: z.string().trim().min(1, 'Address is required').max(255),
   addressLine2: z.string().trim().max(255).optional(),
   cityName: z.string().trim().min(1, 'City is required').max(120),
+  cityId: z.number().int().positive().optional(),
   districtName: z.string().trim().max(120).optional(),
+  districtId: z.number().int().positive().optional(),
   postalCode: z.string().trim().max(20).optional(),
 });
 

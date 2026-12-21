@@ -39,7 +39,11 @@ export interface CourierProvince {
 
 export type CourierDistrict = CourierLocation;
 
-export type CourierCity = CourierLocation;
+export interface CourierCity extends CourierLocation {
+  /** District this city was fetched under during the Trans Express sync. */
+  districtId?: number;
+  districtName?: string;
+}
 
 /** Parcel payload for a single-order upload. */
 export interface CourierOrderPayload {

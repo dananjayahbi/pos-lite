@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -47,6 +48,7 @@ const ENV_OPTIONS: { value: CourierEnv; label: string }[] = [
 ];
 
 export function CourierSettingsForm() {
+  const queryClient = useQueryClient();
   const { data, isLoading, isError, isFetching, refetch, save } = useCourierSettings();
   const account = data as CourierAccountData | undefined;
 
@@ -163,6 +165,7 @@ export function CourierSettingsForm() {
       });
       const json = (await res.json()) as { success: boolean; error?: { message?: string } };
       if (!json.success) throw new Error(json.error?.message ?? 'Location sync failed');
+      await queryClient.invalidateQueries({ queryKey: ['locations'] });
       toast.success('Locations synced. Save the account to keep these changes.');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to sync locations');

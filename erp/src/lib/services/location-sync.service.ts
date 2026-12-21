@@ -16,7 +16,12 @@ import type { CourierCity } from '@/lib/courier/types';
 interface LocationCache {
   provinces: { id: number; text: string }[];
   districts: { id: number; text: string }[];
-  cities: { id: number; text: string }[];
+  cities: {
+    id: number;
+    text: string;
+    districtId?: number;
+    districtName?: string;
+  }[];
   syncedAt: string;
 }
 

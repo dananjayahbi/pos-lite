@@ -16,11 +16,16 @@ export interface CustomerCityOption {
   label: string;
   /** Trans Express city id when the option came from a synced cache. */
   id?: number;
+  /** Trans Express district the city belongs to (newer synced caches). */
+  districtId?: number;
+  districtName?: string;
 }
 
 interface CachedCity {
   id: number;
   text: string;
+  districtId?: number;
+  districtName?: string;
 }
 
 /**
@@ -38,16 +43,29 @@ export function buildCustomerCityOptions(
   const seen = new Set<string>();
   const options: CustomerCityOption[] = [];
 
-  const push = (label: string, id?: number) => {
+  const push = (
+    label: string,
+    id?: number,
+    districtId?: number,
+    districtName?: string,
+  ) => {
     const trimmed = label.trim();
     if (trimmed.length === 0) return;
     const key = trimmed.toLowerCase();
     if (seen.has(key)) return;
     seen.add(key);
-    options.push(id === undefined ? { value: trimmed, label: trimmed } : { value: trimmed, label: trimmed, id });
+    options.push({
+      value: trimmed,
+      label: trimmed,
+      ...(id === undefined ? {} : { id }),
+      ...(districtId === undefined ? {} : { districtId }),
+      ...(districtName === undefined ? {} : { districtName }),
+    });
   };
 
-  for (const city of cachedCities) push(city.text, city.id);
+  for (const city of cachedCities) {
+    push(city.text, city.id, city.districtId, city.districtName);
+  }
   if (source === 'FALLBACK') {
     for (const city of fallbackCities) push(city);
   }

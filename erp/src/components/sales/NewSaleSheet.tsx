@@ -16,6 +16,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import { useLocations } from '@/hooks/delivery';
 import { formatRupee } from '@/lib/format';
 import { toYMD } from '@/lib/date-range';
 import { CustomerPicker, type PickedCustomer } from '@/components/sales/CustomerPicker';
@@ -80,6 +82,9 @@ interface DeliveryAddressForm {
   addressLine2: string;
   cityName: string;
   districtName: string;
+  /** Courier master ids captured from the synced location dropdowns. */
+  cityId?: number | undefined;
+  districtId?: number | undefined;
   postalCode: string;
 }
 
@@ -153,6 +158,22 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     staleTime: 60_000,
   });
   const lankaQrEnabled = lankaQr.enabled;
+
+  const {
+    data: locationsData,
+    isLoading: locationsLoading,
+    isError: locationsError,
+    isFetching: locationsFetching,
+    refetch: refetchLocations,
+  } = useLocations({ enabled: open });
+
+  const districts = locationsData?.districts ?? [];
+  const cities = locationsData?.cities ?? [];
+  const usingFallbackCities = locationsData?.source === 'FALLBACK';
+
+  useEffect(() => {
+    if (open) void refetchLocations();
+  }, [open, refetchLocations]);
 
   const { data: paymentAccounts = [] } = useQuery<PaymentAccountOption[]>({
     queryKey: ['payment-account-destinations'],
@@ -362,8 +383,12 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
             ? { addressLine2: deliveryAddress.addressLine2.trim() }
             : {}),
           cityName: deliveryAddress.cityName.trim(),
+          ...(deliveryAddress.cityId !== undefined ? { cityId: deliveryAddress.cityId } : {}),
           ...(deliveryAddress.districtName.trim()
             ? { districtName: deliveryAddress.districtName.trim() }
+            : {}),
+          ...(deliveryAddress.districtId !== undefined
+            ? { districtId: deliveryAddress.districtId }
             : {}),
           ...(deliveryAddress.postalCode.trim()
             ? { postalCode: deliveryAddress.postalCode.trim() }
@@ -437,6 +462,48 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
   const paymentMethods: PaymentMethod[] = lankaQrEnabled
     ? ['CASH', 'CARD', 'BANK_TRANSFER', 'LANKAQR', 'SPLIT']
     : ['CASH', 'CARD', 'BANK_TRANSFER', 'SPLIT'];
+
+  const cityOptions = cities.map((city) => ({
+    value: city.id !== null ? `id:${city.id}` : `name:${city.name}`,
+    label: city.name,
+  }));
+  const selectedCityValue =
+    deliveryAddress.cityId !== undefined
+      ? `id:${deliveryAddress.cityId}`
+      : deliveryAddress.cityName
+        ? `name:${deliveryAddress.cityName}`
+        : '';
+
+  function handleCityChange(value: string) {
+    const city = cities.find(
+      (option) =>
+        (option.id !== null ? `id:${option.id}` : `name:${option.name}`) === value,
+    );
+    if (!city) {
+      setDeliveryAddress((prev) => ({
+        ...prev,
+        cityName: '',
+        cityId: undefined,
+        districtName: '',
+        districtId: undefined,
+      }));
+      return;
+    }
+    // Trans Express returns cities per district; use that mapping to fill the
+    // district automatically. Older caches without the mapping clear it so a
+    // previous city's district never stays attached to the new city.
+    const mappedDistrict =
+      city.districtId != null
+        ? districts.find((district) => district.id === city.districtId)
+        : undefined;
+    setDeliveryAddress((prev) => ({
+      ...prev,
+      cityName: city.name,
+      cityId: city.id ?? undefined,
+      districtName: mappedDistrict?.text ?? city.districtName ?? '',
+      districtId: mappedDistrict?.id ?? city.districtId ?? undefined,
+    }));
+  }
 
   const canSubmit = isPaymentValid && deliveryAddressValid && accountsReady && !isPending;
 
@@ -598,18 +665,48 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                     disabled={isPending}
                   />
                 </div>
+                {locationsError && (
+                  <div className="text-terracotta flex items-center justify-between gap-2 text-xs sm:col-span-2">
+                    <span>Could not load courier locations.</span>
+                    <button
+                      type="button"
+                      onClick={() => void refetchLocations()}
+                      disabled={locationsFetching}
+                      className="underline disabled:opacity-50"
+                    >
+                      {locationsFetching ? 'Retrying…' : 'Retry'}
+                    </button>
+                  </div>
+                )}
                 <div>
                   <Label htmlFor="delivery-city" className="mb-1.5 block text-xs font-semibold">
                     City *
                   </Label>
-                  <Input
+                  <SearchableSelect
                     id="delivery-city"
-                    value={deliveryAddress.cityName}
-                    onChange={(e) =>
-                      setDeliveryAddress((prev) => ({ ...prev, cityName: e.target.value }))
+                    value={selectedCityValue}
+                    onChange={handleCityChange}
+                    options={cityOptions}
+                    placeholder={
+                      locationsLoading
+                        ? 'Loading cities…'
+                        : cityOptions.length === 0
+                          ? 'Cities unavailable'
+                          : 'Search and select city'
                     }
-                    disabled={isPending}
+                    searchPlaceholder=""
+                    emptyMessage="No matching city"
+                    minSearchChars={3}
+                    maxResults={50}
+                    disabled={isPending || locationsLoading || cityOptions.length === 0}
+                    clearable
                   />
+                  {usingFallbackCities && (
+                    <p className="text-mist-ink mt-1 text-[11px]">
+                      Common cities shown. Sync Trans Express locations in Delivery Settings for the
+                      full courier city list.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <Label
@@ -621,11 +718,21 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                   <Input
                     id="delivery-district"
                     value={deliveryAddress.districtName}
-                    onChange={(e) =>
-                      setDeliveryAddress((prev) => ({ ...prev, districtName: e.target.value }))
+                    readOnly
+                    aria-readonly="true"
+                    placeholder={
+                      locationsLoading
+                        ? 'Loading…'
+                        : deliveryAddress.cityName
+                          ? 'No district mapping for this city'
+                          : 'Select a city first'
                     }
                     disabled={isPending}
+                    className="text-espresso/80 bg-linen/40 cursor-default focus-visible:border-input focus-visible:ring-0"
                   />
+                  <p className="text-mist-ink mt-1 text-[11px]">
+                    Filled automatically from the selected city.
+                  </p>
                 </div>
                 <div>
                   <Label htmlFor="delivery-postal" className="mb-1.5 block text-xs font-semibold">

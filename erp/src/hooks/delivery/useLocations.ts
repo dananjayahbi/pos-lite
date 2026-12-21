@@ -7,6 +7,9 @@ export interface DeliveryLocationCity {
   /** Trans Express city id; null when the curated fallback list is used. */
   id: number | null;
   name: string;
+  /** District the city belongs to in the Trans Express hierarchy. */
+  districtId?: number | null;
+  districtName?: string | null;
 }
 
 export interface DeliveryLocations {
@@ -17,7 +20,7 @@ export interface DeliveryLocations {
   source: 'TRANSEXPRESS' | 'FALLBACK';
 }
 
-export function useLocations() {
+export function useLocations(options: { enabled?: boolean } = {}) {
   const queryClient = useQueryClient();
 
   const query = useQuery<DeliveryLocations>({
@@ -28,7 +31,8 @@ export function useLocations() {
       if (!json.success) throw new Error(json.error?.message ?? 'Failed to fetch locations');
       return json.data;
     },
-    staleTime: 60 * 60 * 1000,
+    enabled: options.enabled ?? true,
+    staleTime: 5 * 60 * 1000,
   });
 
   const sync = useMutation({

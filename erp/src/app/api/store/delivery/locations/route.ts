@@ -32,7 +32,12 @@ export async function GET() {
     data: {
       provinces: cache?.provinces ?? [],
       districts: cache?.districts ?? [],
-      cities: cities.map((city) => ({ id: city.id ?? null, name: city.label })),
+      cities: cities.map((city) => ({
+        id: city.id ?? null,
+        name: city.label,
+        districtId: city.districtId ?? null,
+        districtName: city.districtName ?? null,
+      })),
       syncedAt: cache?.syncedAt ?? null,
       source,
     },

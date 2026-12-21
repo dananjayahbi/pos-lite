@@ -29,7 +29,9 @@ export interface SaleDeliveryAddressInput {
   addressLine1: string;
   addressLine2?: string | undefined;
   cityName: string;
+  cityId?: number | undefined;
   districtName?: string | undefined;
+  districtId?: number | undefined;
   postalCode?: string | undefined;
 }
 
@@ -115,7 +117,9 @@ export async function createSaleDeliveryInTx(
       addressLine1: input.address.addressLine1,
       addressLine2: input.address.addressLine2 ?? null,
       cityName: input.address.cityName,
+      cityId: input.address.cityId ?? null,
       districtName: input.address.districtName ?? null,
+      districtId: input.address.districtId ?? null,
       postalCode: input.address.postalCode ?? null,
     },
   });
