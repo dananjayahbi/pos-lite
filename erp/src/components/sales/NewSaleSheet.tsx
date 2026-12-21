@@ -85,7 +85,6 @@ interface DeliveryAddressForm {
   /** Courier master ids captured from the synced location dropdowns. */
   cityId?: number | undefined;
   districtId?: number | undefined;
-  postalCode: string;
 }
 
 const EMPTY_DELIVERY_ADDRESS: DeliveryAddressForm = {
@@ -95,7 +94,6 @@ const EMPTY_DELIVERY_ADDRESS: DeliveryAddressForm = {
   addressLine2: '',
   cityName: '',
   districtName: '',
-  postalCode: '',
 };
 
 const PAYMENT_ACCOUNT_TYPE: Record<Exclude<PaymentMethod, 'SPLIT'>, PaymentAccountOption['type']> = {
@@ -142,7 +140,6 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
   const [deliveryAddress, setDeliveryAddress] = useState<DeliveryAddressForm>(
     EMPTY_DELIVERY_ADDRESS,
   );
-  const [deliveryWeightKg, setDeliveryWeightKg] = useState('');
 
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -390,12 +387,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           ...(deliveryAddress.districtId !== undefined
             ? { districtId: deliveryAddress.districtId }
             : {}),
-          ...(deliveryAddress.postalCode.trim()
-            ? { postalCode: deliveryAddress.postalCode.trim() }
-            : {}),
         };
-        const weight = parseFloat(deliveryWeightKg);
-        if (Number.isFinite(weight) && weight > 0) body.deliveryWeightKg = weight;
       }
 
       const res = await fetch('/api/store/sales', {
@@ -436,7 +428,6 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     setSplitAccountId('');
     setDeliverToCustomer(false);
     setDeliveryAddress(EMPTY_DELIVERY_ADDRESS);
-    setDeliveryWeightKg('');
   }
 
   const cashNum = parseFloat(cashReceived) || 0;
@@ -594,24 +585,6 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
 
             {deliverToCustomer && (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <Label
-                    htmlFor="delivery-charge"
-                    className="text-espresso mb-1.5 block text-xs font-semibold"
-                  >
-                    Delivery Charge (LKR)
-                  </Label>
-                  <Input
-                    id="delivery-charge"
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={deliveryCharge}
-                    onChange={(e) => setDeliveryCharge(e.target.value)}
-                    placeholder="0"
-                    disabled={isPending}
-                  />
-                </div>
                 <div>
                   <Label htmlFor="delivery-full-name" className="mb-1.5 block text-xs font-semibold">
                     Recipient name *
@@ -734,31 +707,21 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                     Filled automatically from the selected city.
                   </p>
                 </div>
-                <div>
-                  <Label htmlFor="delivery-postal" className="mb-1.5 block text-xs font-semibold">
-                    Postal code
+                <div className="sm:col-span-2">
+                  <Label
+                    htmlFor="delivery-charge"
+                    className="text-espresso mb-1.5 block text-xs font-semibold"
+                  >
+                    Delivery Charge (LKR)
                   </Label>
                   <Input
-                    id="delivery-postal"
-                    value={deliveryAddress.postalCode}
-                    onChange={(e) =>
-                      setDeliveryAddress((prev) => ({ ...prev, postalCode: e.target.value }))
-                    }
-                    disabled={isPending}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="delivery-weight" className="mb-1.5 block text-xs font-semibold">
-                    Weight (kg)
-                  </Label>
-                  <Input
-                    id="delivery-weight"
+                    id="delivery-charge"
                     type="number"
                     min="0"
-                    step="0.01"
-                    value={deliveryWeightKg}
-                    onChange={(e) => setDeliveryWeightKg(e.target.value)}
-                    placeholder="Optional"
+                    step="1"
+                    value={deliveryCharge}
+                    onChange={(e) => setDeliveryCharge(e.target.value)}
+                    placeholder="0"
                     disabled={isPending}
                   />
                 </div>
