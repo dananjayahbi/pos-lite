@@ -47,6 +47,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         <CategoryProductGrid
           products={productResponse.products}
           tenantSlug={tenantSlug}
+          categoryName={category.name}
         />
       </main>
     </div>

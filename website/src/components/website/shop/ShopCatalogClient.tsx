@@ -95,7 +95,7 @@ export function ShopCatalogClient({
       {/* Product area */}
       <div className="lg:col-span-9">
         <ResultsStatusBar count={filtered.length} query={state.q} />
-        <ShopProductMesh products={filtered} tenantSlug={tenantSlug} />
+        <ShopProductMesh products={filtered} tenantSlug={tenantSlug} categories={categories} />
       </div>
     </div>
   );

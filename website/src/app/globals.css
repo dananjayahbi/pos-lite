@@ -1476,12 +1476,13 @@ a.contact-val:hover {
 /* 2. Product Mesh Grid */
 .shop-product-grid {
   display: grid;
-  grid-template-columns: repeat(1, minmax(0, 1fr));
-  gap: 24px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 @media (min-width: 640px) {
   .shop-product-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
   }
 }
 @media (min-width: 1024px) {
@@ -1503,8 +1504,8 @@ a.contact-val:hover {
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 28px;
-  padding: 16px;
+  border-radius: 18px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1524,7 +1525,7 @@ a.contact-val:hover {
   position: relative;
   width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: 20px;
+  border-radius: 0;
   overflow: hidden;
   background: #051610;
 }
@@ -1538,32 +1539,21 @@ a.contact-val:hover {
   transform: scale(1.08);
 }
 
-.shop-card-badge {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  background: rgba(5, 22, 16, 0.85);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(151, 201, 62, 0.3);
-  color: #97c93e;
-  font-size: 0.625rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.shop-card-body {
+  padding: 0 10px;
 }
 
 .shop-card-title {
   font-family: var(--font-serif);
-  font-size: 1.0625rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: #ffffff;
   line-height: 1.35;
-  margin-top: 14px;
-  min-height: 44px;
+  margin-top: 10px;
+  /* Reserve three lines so prices and the always-visible CTA stay aligned. */
+  min-height: calc(1.35em * 3);
   display: -webkit-box;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   transition: color 250ms ease;
@@ -1572,12 +1562,26 @@ a.contact-val:hover {
   color: #97c93e;
 }
 
+.shop-card-category {
+  font-family: var(--font-sans);
+  font-size: 0.5625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin-top: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .shop-card-price {
-  font-size: 1.125rem;
+  font-size: 0.875rem;
   font-weight: 800;
   color: #97c93e;
   font-family: var(--font-sans);
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 /* Add-to-Cart CTA — matches AddToCartButton but styled to the reference pill */
@@ -1591,35 +1595,16 @@ a.contact-val:hover {
    revealed on hover (and on keyboard focus, which opacity-only hid before). */
 .shop-card-cta-slot {
   display: grid;
-  grid-template-rows: 0fr;
-  margin-top: 0;
-  opacity: 0;
-  transition:
-    grid-template-rows 300ms cubic-bezier(0.16, 1, 0.3, 1),
-    margin-top 300ms cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 200ms ease;
+  grid-template-rows: 1fr;
+  margin-top: 8px;
+  padding: 0 10px 10px;
+  opacity: 1;
 }
 .shop-card-cta-slot > * {
   min-height: 0;
-  overflow: hidden;
 }
 .shop-card-cta-inner {
   min-height: 0;
-}
-.shop-card:hover .shop-card-cta-slot,
-.shop-card:focus-within .shop-card-cta-slot {
-  grid-template-rows: 1fr;
-  margin-top: 12px;
-  opacity: 1;
-}
-/* Touch devices have no hover: keep the CTA permanently visible so the card
-   is usable and the space it needs is never phantom padding. */
-@media (hover: none) {
-  .shop-card-cta-slot {
-    grid-template-rows: 1fr;
-    margin-top: 12px;
-    opacity: 1;
-  }
 }
 
 /* Add-to-Cart CTA — matches AddToCartButton but styled to the reference pill */
@@ -1627,18 +1612,18 @@ a.contact-val:hover {
   display: flex !important;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  padding: 10px;
-  border-radius: 14px;
+  padding: 7px;
+  border-radius: 10px;
   background: rgba(151, 201, 62, 0.12);
   border: 1px solid rgba(151, 201, 62, 0.3);
   color: #97c93e;
-  font-size: 0.75rem;
+  font-size: 0.625rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  margin-top: 14px;
+  margin-top: 0;
   transition: all 250ms ease;
 }
 .shop-card:hover .shop-card-cta {
@@ -1648,10 +1633,42 @@ a.contact-val:hover {
   box-shadow: 0 0 15px rgba(151, 201, 62, 0.3);
 }
 
+/* Mobile keeps two compact cards per row; tablet and desktop restore the
+   reference card spacing and typography. */
+@media (min-width: 640px) {
+  .shop-card {
+    border-radius: 28px;
+  }
+  .shop-card-body {
+    padding: 0 16px;
+  }
+  .shop-card-title {
+    font-size: 0.875rem;
+    margin-top: 14px;
+  }
+  .shop-card-category {
+    font-size: 0.625rem;
+    margin-top: 8px;
+  }
+  .shop-card-price {
+    font-size: 1rem;
+    margin-top: 6px;
+  }
+  .shop-card-cta-slot {
+    margin-top: 12px;
+    padding: 0 16px 16px;
+  }
+  .shop-card-cta {
+    gap: 8px;
+    padding: 10px;
+    border-radius: 14px;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+  }
+}
+
 /* ── Side filter panel (desktop sticky sidebar) ────────────────────────── */
 .shop-filter-sidebar {
-  position: sticky;
-  top: 96px;
   background: rgba(8, 32, 23, 0.7);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);

@@ -21,6 +21,8 @@ import { AddToCartButton } from '@/components/website/cart/AddToCartButton';
 interface ShopProductCardProps {
   product: PublicProduct;
   tenantSlug: string;
+  /** Resolved category name; hidden when the product has no category. */
+  categoryName?: string | undefined;
 }
 
 function pickImage(p: PublicProduct): string | undefined {
@@ -35,11 +37,10 @@ function pickPrice(p: PublicProduct): number {
   return p.variants?.[0]?.retailPrice ?? p.primaryVariant?.retailPrice ?? 0;
 }
 
-export function ShopProductCard({ product, tenantSlug }: ShopProductCardProps) {
+export function ShopProductCard({ product, tenantSlug, categoryName }: ShopProductCardProps) {
   const image = pickImage(product);
   const price = pickPrice(product);
   const variant = pickVariant(product);
-  const inStock = (variant?.stockQuantity ?? 0) > 0;
 
   return (
     <article className="shop-card group">
@@ -58,10 +59,14 @@ export function ShopProductCard({ product, tenantSlug }: ShopProductCardProps) {
               Image unavailable
             </div>
           )}
-          <span className="shop-card-badge">{product.categoryId ? 'Formulation' : 'Botanical'}</span>
         </div>
-        <h4 className="shop-card-title">{product.name}</h4>
-        <p className="shop-card-price">{formatLKR(price)}</p>
+        <div className="shop-card-body">
+          <h4 className="shop-card-title">{product.name}</h4>
+          {product.categoryId && categoryName ? (
+            <p className="shop-card-category">{categoryName}</p>
+          ) : null}
+          <p className="shop-card-price">{formatLKR(price)}</p>
+        </div>
       </Link>
 
       {/* Collapsed slot for the hover-revealed CTA. The inner wrapper is what
@@ -80,9 +85,6 @@ export function ShopProductCard({ product, tenantSlug }: ShopProductCardProps) {
             className="shop-card-cta"
             hideIcon
           />
-          {!inStock && (
-            <p className="mt-1 text-center text-[11px] text-red-400">Out of stock</p>
-          )}
         </div>
       </div>
     </article>

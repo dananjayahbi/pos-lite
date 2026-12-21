@@ -2,12 +2,13 @@
 
 import React from 'react';
 import { useRevealOnScroll } from '@/hooks/useRevealOnScroll';
-import type { PublicProduct } from '@/types/website.types';
+import type { PublicCategory, PublicProduct } from '@/types/website.types';
 import { ShopProductCard } from './ShopProductCard';
 
 interface ShopProductMeshProps {
   products: PublicProduct[];
   tenantSlug: string;
+  categories: PublicCategory[];
 }
 
 /**
@@ -15,8 +16,9 @@ interface ShopProductMeshProps {
  * `#shop-product-grid`). Renders a dedicated empty state when the catalog
  * returns nothing.
  */
-export function ShopProductMesh({ products, tenantSlug }: ShopProductMeshProps) {
+export function ShopProductMesh({ products, tenantSlug, categories }: ShopProductMeshProps) {
   const revealRef = useRevealOnScroll<HTMLDivElement>();
+  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
 
   if (products.length === 0) {
     return (
@@ -29,7 +31,12 @@ export function ShopProductMesh({ products, tenantSlug }: ShopProductMeshProps) 
   return (
     <div ref={revealRef} id="shop-product-grid" className="shop-product-grid">
       {products.map((product) => (
-        <ShopProductCard key={product.id} product={product} tenantSlug={tenantSlug} />
+        <ShopProductCard
+          key={product.id}
+          product={product}
+          tenantSlug={tenantSlug}
+          categoryName={product.categoryId ? categoryNames.get(product.categoryId) : undefined}
+        />
       ))}
     </div>
   );

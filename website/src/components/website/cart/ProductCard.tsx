@@ -31,6 +31,8 @@ interface ProductCardProps {
   imageOverride?: string;
   /** Optional override for the displayed price (in LKR). */
   priceOverride?: number;
+  /** Resolved category name; hidden when the product has no category. */
+  categoryName?: string | undefined;
 }
 
 function pickImage(p: PublicProduct): string | undefined {
@@ -54,11 +56,11 @@ export function ProductCard({
   tenantSlug,
   imageOverride,
   priceOverride,
+  categoryName,
 }: ProductCardProps) {
   const image = imageOverride ?? pickImage(product);
   const price = priceOverride ?? pickPrice(product);
   const variant = pickVariant(product);
-  const inStock = (variant?.stockQuantity ?? 0) > 0;
 
   return (
     <article className="product-card group flex h-full flex-col rounded-xl border border-white/10 bg-[#082017] p-3">
@@ -83,29 +85,29 @@ export function ProductCard({
         </div>
         <div className="p-3 text-center">
           <h4
-            className="mb-1 line-clamp-2 text-xs font-medium text-white md:text-sm"
+            className="mb-1 line-clamp-3 min-h-[3.15rem] text-xs font-medium leading-snug text-white"
             style={{ fontFamily: 'var(--font-serif), serif' }}
           >
             {product.name}
           </h4>
-          <p className="text-sm font-semibold text-[#97c93e]">{formatLKR(price)}</p>
+          {product.categoryId && categoryName ? (
+            <p className="mb-1 truncate text-[10px] font-semibold tracking-wide text-[#94a3b8] uppercase">
+              {categoryName}
+            </p>
+          ) : null}
+          <p className="text-[13px] font-semibold text-[#97c93e]">{formatLKR(price)}</p>
         </div>
       </Link>
       <div className="px-3 pb-3">
-        <div className="opacity-0 transition-opacity group-hover:opacity-100">
-          <AddToCartButton
-            tenantSlug={tenantSlug}
-            variant={variant}
-            product={{ id: product.id, name: product.name, mainImageUrl: product.mainImageUrl }}
-            size="md"
-            variantStyle="outline"
-            className="w-full"
-            hideIcon
-          />
-        </div>
-        {!inStock && (
-          <p className="mt-1 text-center text-[11px] text-red-400">Out of stock</p>
-        )}
+        <AddToCartButton
+          tenantSlug={tenantSlug}
+          variant={variant}
+          product={{ id: product.id, name: product.name, mainImageUrl: product.mainImageUrl }}
+          size="md"
+          variantStyle="outline"
+          className="w-full"
+          hideIcon
+        />
       </div>
     </article>
   );
