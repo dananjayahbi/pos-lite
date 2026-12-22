@@ -11,6 +11,7 @@ import { dispatchWebhooks } from '@/lib/webhooks/dispatch';
 import { computeReturnRefund } from '@/lib/services/returnRefund.core';
 import {
   collectedTenderMethods,
+  isRefundableAccountType,
   refundMethodTenderMismatchReason,
 } from '@/lib/services/returnTender.core';
 import {
@@ -284,21 +285,84 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
       tx,
     );
 
-    // ARGUS #96: the refund must leave through a tender the sale actually
-    // collected. Manager/owner authorization alone is not an override — that
-    // would let a card reversal be recorded against a cash sale and desync the
-    // drawer. Store credit/exchange stay available on every tender.
-    const tenderMismatch = refundMethodTenderMismatchReason(
-      input.refundMethod,
-      sale,
-    );
-    if (tenderMismatch) {
-      const collected = [...collectedTenderMethods(sale)];
-      throw new ApiError(
-        422,
-        'REFUND_METHOD_MISMATCH',
-        `${tenderMismatch} Original tender: ${collected.length > 0 ? collected.join(', ') : 'none recorded'}.`,
+    // Account refund: the operator may send the full refund to any active
+    // cash / bank / gateway / card account, regardless of how the original sale
+    // was paid (including split sales). This always credits one account only.
+    const explicitRefundAccountId =
+      input.refundAccountId !== undefined &&
+      input.refundMethod !== ReturnRefundMethod.STORE_CREDIT &&
+      input.refundMethod !== ReturnRefundMethod.EXCHANGE
+        ? input.refundAccountId
+        : undefined;
+    let explicitRefundAccount: { id: string; name: string; type: string } | null = null;
+    if (explicitRefundAccountId) {
+      const account = await tx.paymentAccount.findFirst({
+        where: { id: explicitRefundAccountId, tenantId },
+        select: {
+          id: true,
+          name: true,
+          type: true,
+          status: true,
+          pettyCashFund: { select: { id: true } },
+        },
+      });
+      if (!account) {
+        throw new ApiError(
+          422,
+          'REFUND_ACCOUNT_NOT_FOUND',
+          'The selected refund account was not found.',
+          { path: ['refundAccountId'] },
+        );
+      }
+      if (account.status !== 'ACTIVE') {
+        throw new ApiError(
+          422,
+          'REFUND_ACCOUNT_CLOSED',
+          `The selected refund account "${account.name}" is closed.`,
+          { path: ['refundAccountId'] },
+        );
+      }
+      if (account.pettyCashFund) {
+        throw new ApiError(
+          422,
+          'REFUND_ACCOUNT_PETTY_CASH',
+          `"${account.name}" is managed by Petty Cash and cannot be used for sale refunds.`,
+          { path: ['refundAccountId'] },
+        );
+      }
+      if (!isRefundableAccountType(account.type)) {
+        throw new ApiError(
+          422,
+          'REFUND_ACCOUNT_TYPE_INVALID',
+          `"${account.name}" cannot be used for customer refunds. Pick a cash, bank or payment gateway account.`,
+          { path: ['refundAccountId'] },
+        );
+      }
+      explicitRefundAccount = { id: account.id, name: account.name, type: account.type };
+    }
+
+    const effectiveRefundMethod: ReturnRefundMethod = explicitRefundAccount
+      ? explicitRefundAccount.type === 'CASH'
+        ? ReturnRefundMethod.CASH
+        : ReturnRefundMethod.CARD_REVERSAL
+      : input.refundMethod;
+
+    // Legacy method-only refunds still follow the original tender. Explicit
+    // account refunds are allowed from any cash / bank / gateway account so a
+    // split sale can still be refunded from one chosen account.
+    if (!explicitRefundAccount) {
+      const tenderMismatch = refundMethodTenderMismatchReason(
+        input.refundMethod,
+        sale,
       );
+      if (tenderMismatch) {
+        const collected = [...collectedTenderMethods(sale)];
+        throw new ApiError(
+          422,
+          'REFUND_METHOD_MISMATCH',
+          `${tenderMismatch} Original tender: ${collected.length > 0 ? collected.join(', ') : 'none recorded'}.`,
+        );
+      }
     }
 
     // Custom / exact tender refund: when the caller names a payment method
@@ -319,6 +383,7 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
     }
     if (
       selectedPayment &&
+      !explicitRefundAccount &&
       input.refundMethod !== ReturnRefundMethod.STORE_CREDIT &&
       input.refundMethod !== ReturnRefundMethod.EXCHANGE
     ) {
@@ -346,9 +411,11 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
                 payment.method !== 'EXCHANGE_CREDIT',
             )
           : undefined;
-    const targetPayment = selectedPayment ?? fallbackTargetPayment;
+    const targetPayment =
+      selectedPayment ?? (explicitRefundAccount ? undefined : fallbackTargetPayment);
     if (
       input.refundAccountId !== undefined &&
+      !explicitRefundAccount &&
       targetPayment?.accountId &&
       targetPayment.accountId !== input.refundAccountId
     ) {
@@ -374,7 +441,7 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
     // Store credit is held against a customer balance (the POS reads
     // Customer.creditBalance). A guest sale has nobody to issue it to, so the
     // refund method is rejected rather than creating an unusable credit row.
-    if (input.refundMethod === ReturnRefundMethod.STORE_CREDIT && !sale.customerId) {
+    if (effectiveRefundMethod === ReturnRefundMethod.STORE_CREDIT && !sale.customerId) {
       throw new Error(
         `RETURN_STORE_CREDIT_REQUIRES_CUSTOMER: sale ${input.originalSaleId} has no linked customer`,
       );
@@ -385,13 +452,19 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
         originalSaleId: input.originalSaleId,
         initiatedById: input.initiatedById,
         authorizedById: input.authorizedById,
-        refundMethod: input.refundMethod,
-        refundMethodOptionId: targetPayment?.paymentMethodOptionId ?? null,
+        refundMethod: effectiveRefundMethod,
+        refundMethodOptionId: explicitRefundAccount
+          ? null
+          : (targetPayment?.paymentMethodOptionId ?? null),
         refundMethodNameSnapshot:
-          input.refundPaymentMethodId !== undefined
+          input.refundPaymentMethodId !== undefined && !explicitRefundAccount
             ? (targetPayment?.paymentMethodNameSnapshot ?? null)
             : null,
-        refundAccountId: targetPayment?.accountId ?? input.refundAccountId ?? null,
+        refundAccountId:
+          explicitRefundAccount?.id ??
+          targetPayment?.accountId ??
+          input.refundAccountId ??
+          null,
         refundAmount: totalRefund.toFixed(2),
         taxAmount: totalTaxRefund.toFixed(2),
         restockItems: input.restockItems,
@@ -464,14 +537,27 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
     // no account money. Skipped when the tenant has no eligible account.
     const returnReference = returnRecord.id.slice(0, 8).toUpperCase();
     let refundAccountLegs = buildReturnAccountLegs({
-      refundMethod: input.refundMethod,
+      refundMethod: effectiveRefundMethod,
       refundAmount: totalRefund,
       originalTenders: collectedTenderMethods(sale),
     });
     if (
+      explicitRefundAccount &&
+      effectiveRefundMethod !== ReturnRefundMethod.STORE_CREDIT &&
+      effectiveRefundMethod !== ReturnRefundMethod.EXCHANGE
+    ) {
+      refundAccountLegs = [
+        {
+          method: explicitRefundAccount.type === 'CASH' ? 'CASH' : 'CARD',
+          amount: totalRefund,
+          accountId: explicitRefundAccount.id,
+          paymentMethodName: explicitRefundAccount.name,
+        },
+      ];
+    } else if (
       targetPayment &&
-      input.refundMethod !== ReturnRefundMethod.STORE_CREDIT &&
-      input.refundMethod !== ReturnRefundMethod.EXCHANGE
+      effectiveRefundMethod !== ReturnRefundMethod.STORE_CREDIT &&
+      effectiveRefundMethod !== ReturnRefundMethod.EXCHANGE
     ) {
       const legMethod =
         targetPayment.method === 'CASH'
@@ -547,6 +633,7 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
         originalSale: true,
         initiatedBy: true,
         authorizedBy: true,
+        refundAccount: { select: { id: true, name: true, type: true } },
       },
     });
   }, { maxWait: 10_000, timeout: 30_000 });
@@ -558,19 +645,26 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
     entityType: 'Return',
     entityId: result.id,
     action: AUDIT_ACTIONS.RETURN_COMPLETED,
-    after: { originalSaleId: input.originalSaleId, refundAmount: result.refundAmount, refundMethod: input.refundMethod, lineCount: result.lines.length },
+    after: {
+      originalSaleId: input.originalSaleId,
+      refundAmount: result.refundAmount,
+      refundMethod: result.refundMethod,
+      refundAccountId: result.refundAccountId,
+      lineCount: result.lines.length,
+    },
   }).catch(() => {});
 
   void dispatchWebhooks(tenantId, 'return.initiated', {
     returnId: result.id,
     originalSaleId: input.originalSaleId,
     refundAmount: result.refundAmount.toString(),
-    refundMethod: input.refundMethod,
+    refundMethod: result.refundMethod,
+    refundAccountId: result.refundAccountId,
     lineCount: result.lines.length,
   });
 
   // Kick cash drawer for cash refunds (fire-and-forget)
-  if (input.refundMethod === ReturnRefundMethod.CASH) {
+  if (result.refundMethod === ReturnRefundMethod.CASH) {
     void prisma.tenant
       .findUnique({ where: { id: tenantId }, select: { settings: true } })
       .then((tenant) => {
@@ -625,6 +719,7 @@ export async function getReturnById(tenantId: string, returnId: string) {
       originalSale: true,
       initiatedBy: true,
       authorizedBy: true,
+      refundAccount: { select: { id: true, name: true, type: true } },
     },
   });
 
@@ -797,6 +892,37 @@ interface GetReturnsFilters {
   limit?: number | undefined;
 }
 
+/**
+ * Completed EXCHANGE returns that have not funded a replacement sale yet, for
+ * one linked customer. Used by the New Sale form so exchange credit is no
+ * longer trapped only in the POS cart.
+ */
+export async function listOpenExchangeCredits(tenantId: string, customerId: string) {
+  const rows = await prisma.return.findMany({
+    where: {
+      tenantId,
+      refundMethod: ReturnRefundMethod.EXCHANGE,
+      status: ReturnStatus.COMPLETED,
+      originalSale: { customerId },
+      linkedSales: { none: {} },
+    },
+    select: { id: true, refundAmount: true, createdAt: true, originalSaleId: true },
+    orderBy: { createdAt: 'asc' },
+    take: 20,
+  });
+
+  return {
+    credits: rows.map((row) => ({
+      id: row.id,
+      ref: row.id.slice(0, 8).toUpperCase(),
+      refundAmount: row.refundAmount.toString(),
+      originalSaleId: row.originalSaleId,
+      originalSaleRef: row.originalSaleId.slice(0, 8).toUpperCase(),
+      createdAt: row.createdAt.toISOString(),
+    })),
+  };
+}
+
 export async function getReturns(tenantId: string, filters: GetReturnsFilters = {}) {
   const page = filters.page ?? 1;
   const limit = Math.min(filters.limit ?? 25, 100);
@@ -834,6 +960,7 @@ export async function getReturns(tenantId: string, filters: GetReturnsFilters = 
         initiatedBy: true,
         authorizedBy: true,
         refundMethodOption: { select: { id: true, name: true, isSystem: true } },
+        refundAccount: { select: { id: true, name: true, type: true } },
       },
       orderBy: { createdAt: 'desc' },
       skip,

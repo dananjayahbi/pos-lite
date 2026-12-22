@@ -4,6 +4,7 @@ import {
   collectedTenderMethods,
   customRefundOptionsForSale,
   defaultRefundMethodForSale,
+  isRefundableAccountType,
   isTenderCompatibleRefundMethod,
   refundMethodTenderMismatchReason,
 } from '@/lib/services/returnTender.core';
@@ -152,5 +153,17 @@ describe('customRefundOptionsForSale', () => {
   it('returns an empty list for legacy sales without custom methods', () => {
     expect(customRefundOptionsForSale({ paymentMethod: 'CARD', payments: [{ method: 'CARD' }] })).toEqual([]);
     expect(customRefundOptionsForSale(null)).toEqual([]);
+  });
+});
+
+describe('isRefundableAccountType', () => {
+  it('allows cash, bank, gateway, card and wallet accounts only', () => {
+    expect(isRefundableAccountType('CASH')).toBe(true);
+    expect(isRefundableAccountType('BANK')).toBe(true);
+    expect(isRefundableAccountType('PAYMENT_GATEWAY')).toBe(true);
+    expect(isRefundableAccountType('CREDIT_CARD')).toBe(true);
+    expect(isRefundableAccountType('WALLET')).toBe(true);
+    expect(isRefundableAccountType('COURIER')).toBe(false);
+    expect(isRefundableAccountType(null)).toBe(false);
   });
 });

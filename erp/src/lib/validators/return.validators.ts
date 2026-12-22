@@ -11,9 +11,10 @@ export const ReturnCreateSchema = z.object({
   originalSaleId: z.string().min(1),
   lines: z.array(ReturnLineSchema).min(1),
   refundMethod: z.nativeEnum(ReturnRefundMethod, { error: 'Invalid refund method' }),
-  /** Tenant custom/system method selected for the refund (optional; old clients omit). */
+  // Legacy custom-gateway reversal option; new UI refunds through a chosen
+  // payment account instead.
   refundPaymentMethodId: z.string().min(1).optional(),
-  /** Exact original account when supplied; validated against the original sale. */
+  /** Chosen refund account (cash/bank/gateway). Allowed for any sale. */
   refundAccountId: z.string().min(1).optional(),
   restockItems: z.boolean().default(true),
   // A refund always needs a reason (ARGUS #102); a mistyped refund is reversed
@@ -26,14 +27,16 @@ export const ReturnCreateSchema = z.object({
   authorizedById: z.string().min(1).optional(),
   cardReversalReference: z.string().max(50).optional(),
 }).superRefine((data, ctx) => {
-  if (data.refundMethod === ReturnRefundMethod.CARD_REVERSAL) {
-    if (!data.cardReversalReference || data.cardReversalReference.trim().length === 0) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['cardReversalReference'],
-        message: 'Reversal reference number is required for card reversals',
-      });
-    }
+  if (
+    data.refundMethod === ReturnRefundMethod.CARD_REVERSAL &&
+    !data.refundAccountId &&
+    (!data.cardReversalReference || data.cardReversalReference.trim().length === 0)
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['cardReversalReference'],
+      message: 'Reversal reference number is required for card reversals',
+    });
   }
 });
 

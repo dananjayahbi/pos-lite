@@ -138,8 +138,9 @@ export function parseQueryDate(
     }
   }
   // An end-date filter must include the whole selected day, not just its
-  // midnight (ARGUS #452).
-  if (opts.endOfDay) {
+  // midnight (ARGUS #452). Only date-only values are expanded; an explicit
+  // datetime keeps the caller's time.
+  if (opts.endOfDay && dateOnly) {
     return new Date(`${value}T23:59:59.999Z`);
   }
   return d;

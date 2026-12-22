@@ -158,10 +158,27 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
     if (input.linkedReturnId) {
       const exchangeReturn = await tx.return.findFirst({
         where: { id: input.linkedReturnId, tenantId },
-        select: { id: true, refundMethod: true, status: true, refundAmount: true },
+        select: {
+          id: true,
+          refundMethod: true,
+          status: true,
+          refundAmount: true,
+          originalSale: { select: { customerId: true } },
+        },
       });
       if (!exchangeReturn) {
         throw new ApiError(400, 'RETURN_NOT_FOUND', 'The linked return was not found');
+      }
+      if (
+        exchangeReturn.originalSale.customerId &&
+        input.customerId &&
+        exchangeReturn.originalSale.customerId !== input.customerId
+      ) {
+        throw new ApiError(
+          422,
+          'EXCHANGE_CUSTOMER_MISMATCH',
+          'This exchange credit belongs to a different customer. Select the original customer to use it.',
+        );
       }
       if (exchangeReturn.status !== 'COMPLETED') {
         throw new ApiError(

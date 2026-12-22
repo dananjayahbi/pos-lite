@@ -43,6 +43,8 @@ interface ReturnData {
   refundAmount: number | string;
   refundMethod: 'CASH' | 'CARD_REVERSAL' | 'STORE_CREDIT' | 'EXCHANGE';
   refundMethodNameSnapshot?: string | null;
+  refundAccountId?: string | null;
+  refundAccount?: { id: string; name: string; type?: string | null } | null;
   restockItems: boolean;
   reason: string;
   createdAt: string;
@@ -186,7 +188,9 @@ export function ReturnDetailModal({
                 >
                   {returnData.refundMethodNameSnapshot?.trim()
                     ? `${returnData.refundMethodNameSnapshot.trim()} Reversal`
-                    : (refundMethodLabel[returnData.refundMethod] ?? returnData.refundMethod)}
+                    : returnData.refundAccount?.name?.trim()
+                      ? returnData.refundAccount.name.trim()
+                      : (refundMethodLabel[returnData.refundMethod] ?? returnData.refundMethod)}
                 </Badge>
               </div>
             </div>

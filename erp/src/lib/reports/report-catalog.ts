@@ -69,6 +69,12 @@ export const REPORT_CATALOG: ReportCatalogGroup[] = [
         description: 'Every adjustment, sale, return and transfer entry.',
         permission: PERMISSIONS.REPORT.viewStockReport,
       },
+      {
+        href: '/reports/damaged-stock',
+        label: 'Damaged Stock',
+        description: 'Returned damaged items not restocked, valued at cost.',
+        permission: PERMISSIONS.REPORT.viewStockReport,
+      },
     ],
   },
   {

@@ -185,6 +185,7 @@ export async function GET(request: NextRequest) {
       JOIN product_variants pv ON rl."variantId" = pv."id"
       WHERE r."tenantId" = ${tenantId}
         AND r."status" = 'COMPLETED'
+        AND rl."isRestocked" = true
         AND r."createdAt" >= ${from}
         AND r."createdAt" <= ${to}
     `);
@@ -295,6 +296,7 @@ export async function GET(request: NextRequest) {
       JOIN product_variants pv ON rl."variantId" = pv."id"
       WHERE r."tenantId" = ${tenantId}
         AND r."status" = 'COMPLETED'
+        AND rl."isRestocked" = true
         AND r."createdAt" >= ${from}
         AND r."createdAt" <= ${to}
       GROUP BY DATE_TRUNC('month', r."createdAt" + interval '5 hours 30 minutes')

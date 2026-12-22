@@ -66,6 +66,8 @@ interface ReturnRecord {
   refundAmount: number | string;
   refundMethod: 'CASH' | 'CARD_REVERSAL' | 'STORE_CREDIT' | 'EXCHANGE';
   refundMethodNameSnapshot?: string | null;
+  refundAccountId?: string | null;
+  refundAccount?: { id: string; name: string; type?: string | null } | null;
   restockItems: boolean;
   reason: string;
   status: string;
@@ -179,70 +181,98 @@ export function ReturnsHistoryTable() {
 
   return (
     <div className="space-y-4 p-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <label className="font-body text-xs text-mist-ink">From</label>
-          <input
-            type="date"
-            value={filters.from}
-            onChange={(e) => setFilters((prev) => ({ ...prev, from: e.target.value, page: 1 }))}
-            className="h-9 rounded-md border border-mist/50 bg-white px-3 font-body text-sm text-espresso focus:outline-none focus:ring-1 focus:ring-terracotta"
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="font-body text-xs text-mist-ink">To</label>
-          <input
-            type="date"
-            value={filters.to}
-            onChange={(e) => setFilters((prev) => ({ ...prev, to: e.target.value, page: 1 }))}
-            className="h-9 rounded-md border border-mist/50 bg-white px-3 font-body text-sm text-espresso focus:outline-none focus:ring-1 focus:ring-terracotta"
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="font-body text-xs text-mist-ink">Refund Method</label>
-          <Select
-            value={filters.refundMethod}
-            onValueChange={(value) =>
-              setFilters((prev) => ({ ...prev, refundMethod: value === 'ALL' ? '' : value, page: 1 }))
-            }
-          >
-            <SelectTrigger className="h-9 w-40 font-body text-sm">
-              <SelectValue placeholder="All Methods" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Methods</SelectItem>
-              <SelectItem value="CASH">Cash</SelectItem>
-              <SelectItem value="CARD_REVERSAL">Card Reversal</SelectItem>
-              <SelectItem value="STORE_CREDIT">Store Credit</SelectItem>
-              <SelectItem value="EXCHANGE">Exchange</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1">
-          <label className="font-body text-xs text-mist-ink">Sale Ref</label>
-          <Input
-            placeholder="Search by sale reference..."
-            value={filters.originalSaleId}
-            onChange={(e) => setFilters((prev) => ({ ...prev, originalSaleId: e.target.value }))}
-            className="h-9 w-50 font-body text-sm"
-            aria-invalid={lookupError !== null}
-            aria-describedby={lookupError ? 'returns-sale-ref-error' : undefined}
-          />
-          {lookupError && (
-            <p
-              id="returns-sale-ref-error"
-              role="alert"
-              className="max-w-64 font-body text-[11px] leading-snug text-[#9B2226]"
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-full space-y-1 sm:w-[150px]">
+            <label htmlFor="returns-from" className="font-body text-mist-ink block text-xs">
+              From
+            </label>
+            <input
+              id="returns-from"
+              type="date"
+              value={filters.from}
+              onChange={(e) => setFilters((prev) => ({ ...prev, from: e.target.value, page: 1 }))}
+              className="border-mist/50 font-body text-espresso focus:ring-terracotta h-9 w-full rounded-md border bg-white px-3 text-sm focus:ring-1 focus:outline-none"
+            />
+          </div>
+          <div className="w-full space-y-1 sm:w-[150px]">
+            <label htmlFor="returns-to" className="font-body text-mist-ink block text-xs">
+              To
+            </label>
+            <input
+              id="returns-to"
+              type="date"
+              value={filters.to}
+              onChange={(e) => setFilters((prev) => ({ ...prev, to: e.target.value, page: 1 }))}
+              className="border-mist/50 font-body text-espresso focus:ring-terracotta h-9 w-full rounded-md border bg-white px-3 text-sm focus:ring-1 focus:outline-none"
+            />
+          </div>
+          <div className="w-full space-y-1 sm:w-[180px]">
+            <label
+              htmlFor="returns-refund-method"
+              className="font-body text-mist-ink block text-xs"
             >
-              {lookupError}
-            </p>
+              Refund Method
+            </label>
+            <Select
+              value={filters.refundMethod}
+              onValueChange={(value) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  refundMethod: value === 'ALL' ? '' : value,
+                  page: 1,
+                }))
+              }
+            >
+              <SelectTrigger
+                id="returns-refund-method"
+                className="font-body h-9 w-full text-sm"
+              >
+                <SelectValue placeholder="All Methods" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Methods</SelectItem>
+                <SelectItem value="CASH">Cash</SelectItem>
+                <SelectItem value="CARD_REVERSAL">Bank / Gateway Refund</SelectItem>
+                <SelectItem value="STORE_CREDIT">Store Credit</SelectItem>
+                <SelectItem value="EXCHANGE">Exchange</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="w-full space-y-1 sm:w-60">
+            <label htmlFor="returns-sale-ref" className="font-body text-mist-ink block text-xs">
+              Sale Ref
+            </label>
+            <Input
+              id="returns-sale-ref"
+              placeholder="Search by sale reference..."
+              value={filters.originalSaleId}
+              onChange={(e) => setFilters((prev) => ({ ...prev, originalSaleId: e.target.value }))}
+              className="font-body h-9 w-full text-sm"
+              aria-invalid={lookupError !== null}
+              aria-describedby={lookupError ? 'returns-sale-ref-error' : undefined}
+            />
+          </div>
+          {hasFilters && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={clearFilters}
+              className="h-9 w-full sm:w-auto"
+            >
+              <X className="mr-1 h-3.5 w-3.5" />
+              Clear Filters
+            </Button>
           )}
         </div>
-        {hasFilters && (
-          <Button variant="outline" size="sm" onClick={clearFilters} className="h-9">
-            <X className="mr-1 h-3.5 w-3.5" />
-            Clear Filters
-          </Button>
+        {lookupError && (
+          <p
+            id="returns-sale-ref-error"
+            role="alert"
+            className="font-body max-w-72 text-[11px] leading-snug text-[#9B2226]"
+          >
+            {lookupError}
+          </p>
         )}
       </div>
 
@@ -333,7 +363,10 @@ export function ReturnsHistoryTable() {
                       >
                         {returnRecord.refundMethodNameSnapshot?.trim()
                           ? `${returnRecord.refundMethodNameSnapshot.trim()} Reversal`
-                          : (refundMethodLabel[returnRecord.refundMethod] ?? returnRecord.refundMethod)}
+                          : returnRecord.refundAccount?.name?.trim()
+                            ? returnRecord.refundAccount.name.trim()
+                            : (refundMethodLabel[returnRecord.refundMethod] ??
+                              returnRecord.refundMethod)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-center">

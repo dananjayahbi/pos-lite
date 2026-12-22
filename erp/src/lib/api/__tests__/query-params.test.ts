@@ -126,6 +126,12 @@ describe('XC-01 parseQueryDate', () => {
       '2026-11-20T23:59:59.999Z',
     );
   });
+
+  it('keeps an explicit datetime unchanged when endOfDay is requested', () => {
+    expect(
+      parseQueryDate(sp('to=2026-11-20T10:20:30.000Z'), 'to', { endOfDay: true })?.toISOString(),
+    ).toBe('2026-11-20T10:20:30.000Z');
+  });
 });
 
 describe('XC-01 parseQueryBool', () => {

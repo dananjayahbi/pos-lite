@@ -83,6 +83,23 @@ export const REFUND_METHODS: readonly ReturnRefundMethod[] = [
 ];
 
 /**
+ * Payment accounts a refund can be sent from/to. Courier COD clearing and
+ * petty-cash accounts are intentionally excluded; cash and bank/gateway/card
+ * accounts are all valid single-account refund destinations.
+ */
+export const REFUNDABLE_ACCOUNT_TYPES = [
+  'CASH',
+  'BANK',
+  'PAYMENT_GATEWAY',
+  'CREDIT_CARD',
+  'WALLET',
+] as const;
+
+export function isRefundableAccountType(type: string | null | undefined): boolean {
+  return (REFUNDABLE_ACCOUNT_TYPES as readonly string[]).includes(type ?? '');
+}
+
+/**
  * Tenders collected on the sale. `Payment` legs are authoritative because a
  * split sale has both a cash and a digital leg; the header `paymentMethod` is
  * only a fallback for rows created before payment legs were persisted.

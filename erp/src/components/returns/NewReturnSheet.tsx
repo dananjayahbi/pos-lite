@@ -8,15 +8,16 @@ import { AlertTriangle, ArrowLeftRight, Loader2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { canAuthorizeReturn } from '@/components/returns/returnAuthorizer';
-import {
-  REFUND_METHODS,
-  customRefundOptionsForSale,
-  defaultRefundMethodForSale,
-  refundMethodTenderMismatchReason,
-  type SaleTenderSnapshot,
-} from '@/lib/services/returnTender.core';
+import { isRefundableAccountType } from '@/lib/services/returnTender.core';
 import type { PaymentLegMethod, PaymentMethod, ReturnRefundMethod } from '@/generated/prisma/client';
 import { formatRupee } from '@/lib/format';
 import { buildReturnRefundPreview } from '@/components/returns/refundPreview';
@@ -78,7 +79,22 @@ interface ReturnLine {
   sku: string;
 }
 
-type RefundMethod = 'CASH' | 'CARD_REVERSAL' | 'STORE_CREDIT' | 'EXCHANGE';
+type RefundOptionMode = 'ACCOUNT' | 'EXCHANGE';
+
+interface RefundAccountOption {
+  id: string;
+  name: string;
+  type: string;
+  isDefault?: boolean;
+}
+
+const REFUND_ACCOUNT_TYPE_LABELS: Record<string, string> = {
+  CASH: 'Cash',
+  BANK: 'Bank',
+  PAYMENT_GATEWAY: 'Payment Gateway',
+  CREDIT_CARD: 'Credit Card',
+  WALLET: 'Wallet',
+};
 
 interface NewReturnSheetProps {
   open: boolean;
@@ -96,16 +112,12 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
   const [saleIdInput, setSaleIdInput] = useState('');
   const [queriedSaleId, setQueriedSaleId] = useState('');
   const [returnLines, setReturnLines] = useState<ReturnLine[]>([]);
-  const [refundMethod, setRefundMethod] = useState<RefundMethod>('CASH');
-  const [refundPaymentMethodId, setRefundPaymentMethodId] = useState<string | undefined>(
-    undefined,
-  );
+  const [refundMode, setRefundMode] = useState<RefundOptionMode>('ACCOUNT');
   const [refundAccountId, setRefundAccountId] = useState<string | undefined>(undefined);
   const [restockItems, setRestockItems] = useState(true);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [cardReversalRef, setCardReversalRef] = useState('');
-  const [cardRefError, setCardRefError] = useState<string | null>(null);
 
   const {
     data: sale,
@@ -133,6 +145,8 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
   // Initialise return lines when sale data loads
   useEffect(() => {
     if (!sale) return;
+    // Initialize selectable return lines when a looked-up sale loads.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setReturnLines(
       sale.lines
         .filter((l) => l.quantity - l.returnedQuantity > 0)
@@ -149,12 +163,47 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
     );
   }, [sale]);
 
-  const selectedLines = returnLines.filter((l) => l.enabled && l.quantity > 0);
-  const storeCreditAvailable = Boolean(sale?.customer?.id);
-  const customRefundOptions = useMemo(
-    () => customRefundOptionsForSale(sale as SaleTenderSnapshot | undefined),
-    [sale],
+  const refundAccountsQuery = useQuery<RefundAccountOption[]>({
+    queryKey: ['payment-account-destinations', 'return-refund'],
+    queryFn: async () => {
+      const res = await fetch('/api/store/payment-accounts/destinations');
+      if (!res.ok) return [];
+      const json = (await res.json()) as {
+        success: boolean;
+        data?: { accounts?: RefundAccountOption[] };
+      };
+      return (json.data?.accounts ?? []).filter((account) =>
+        isRefundableAccountType(account.type),
+      );
+    },
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const refundAccounts = useMemo(
+    () => refundAccountsQuery.data ?? [],
+    [refundAccountsQuery.data],
   );
+
+  const selectedLines = returnLines.filter((l) => l.enabled && l.quantity > 0);
+  const defaultRefundAccount = useMemo(() => {
+    const saleAccountIds = (sale?.payments ?? [])
+      .map((payment) => payment.accountId)
+      .filter((id): id is string => Boolean(id));
+    return (
+      refundAccounts.find((account) => saleAccountIds.includes(account.id)) ??
+      refundAccounts.find((account) => account.type === 'CASH') ??
+      refundAccounts[0]
+    );
+  }, [refundAccounts, sale]);
+  const selectedRefundAccount =
+    refundAccounts.find((account) => account.id === refundAccountId) ?? defaultRefundAccount;
+  const effectiveRefundMethod: ReturnRefundMethod =
+    refundMode === 'EXCHANGE'
+      ? 'EXCHANGE'
+      : selectedRefundAccount?.type === 'CASH'
+        ? 'CASH'
+        : 'CARD_REVERSAL';
+  const refundAccountIsCash = selectedRefundAccount?.type === 'CASH';
 
   // ARGUS #99: same pure calculation as the return service, so the preview's
   // line refunds/tax match what will be persisted for the selected quantities.
@@ -178,48 +227,12 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
     [refundPreview],
   );
 
-  // ARGUS #96: only refund through a tender the sale collected.
-  const tenderMismatchReasons = useMemo(() => {
-    const reasons: Partial<Record<ReturnRefundMethod, string>> = {};
-    if (!sale) return reasons;
-    for (const method of REFUND_METHODS) {
-      const reason = refundMethodTenderMismatchReason(
-        method,
-        sale as SaleTenderSnapshot,
-      );
-      if (reason) reasons[method] = reason;
-    }
-    return reasons;
-  }, [sale]);
-
-  // Derived, never synced via an effect: a method ruled out by the original
-  // tender or the customer link falls back without cascading renders.
-  const fallbackRefundMethod = defaultRefundMethodForSale(sale as SaleTenderSnapshot, {
-    storeCreditAvailable,
-  });
-  const effectiveRefundMethod: RefundMethod =
-    (refundMethod !== 'STORE_CREDIT' || storeCreditAvailable) &&
-    !tenderMismatchReasons[refundMethod]
-      ? refundMethod
-      : fallbackRefundMethod;
-  const effectiveCustomRefundOption =
-    effectiveRefundMethod === 'CARD_REVERSAL'
-      ? (customRefundOptions.find((option) => option.methodId === refundPaymentMethodId) ??
-        customRefundOptions[0])
-      : undefined;
-
   const refundDestination =
-    effectiveRefundMethod === 'CASH'
-      ? 'Cash from the drawer'
-      : effectiveRefundMethod === 'CARD_REVERSAL'
-        ? `${effectiveCustomRefundOption?.methodName ?? 'Card'} reversal${cardReversalRef.trim() ? ` · ${cardReversalRef.trim()}` : ''}${
-            effectiveCustomRefundOption?.accountName
-              ? ` → ${effectiveCustomRefundOption.accountName}`
-              : ''
-          }`
-        : effectiveRefundMethod === 'EXCHANGE'
-          ? 'Exchange credit toward a replacement sale'
-          : 'Store credit to the linked customer';
+    refundMode === 'EXCHANGE'
+      ? 'Exchange credit toward a same-item or replacement sale'
+      : selectedRefundAccount
+        ? `${selectedRefundAccount.name}${cardReversalRef.trim() ? ` · ${cardReversalRef.trim()}` : ''}`
+        : 'Select a refund account';
 
   const { mutate: submitReturn, isPending } = useMutation({
     mutationFn: async () => {
@@ -229,14 +242,8 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
       if (reason.trim().length < 5) {
         throw new Error('Enter a reason of at least 5 characters');
       }
-      if (effectiveRefundMethod === 'STORE_CREDIT' && !storeCreditAvailable) {
-        throw new Error('Store credit requires a sale linked to a customer');
-      }
-      if (tenderMismatchReasons[effectiveRefundMethod]) {
-        throw new Error(tenderMismatchReasons[effectiveRefundMethod]);
-      }
-      if (effectiveRefundMethod === 'CARD_REVERSAL' && cardReversalRef.trim().length === 0) {
-        throw new Error('Enter the bank reference number for the card reversal');
+      if (refundMode === 'ACCOUNT' && !selectedRefundAccount) {
+        throw new Error('Select a refund account');
       }
 
       if (!currentUserId) throw new Error('Session expired, please refresh');
@@ -252,14 +259,11 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
         refundMethod: effectiveRefundMethod,
         restockItems,
         reason: reason.trim(),
-        ...(effectiveRefundMethod === 'CARD_REVERSAL' && effectiveCustomRefundOption
+        ...(refundMode === 'ACCOUNT' && selectedRefundAccount
           ? {
-              refundPaymentMethodId: effectiveCustomRefundOption.methodId,
-              ...((effectiveCustomRefundOption.accountId ?? refundAccountId)
-                ? {
-                    refundAccountId:
-                      effectiveCustomRefundOption.accountId ?? refundAccountId,
-                  }
+              refundAccountId: selectedRefundAccount.id,
+              ...(cardReversalRef.trim()
+                ? { cardReversalReference: cardReversalRef.trim() }
                 : {}),
             }
           : {}),
@@ -268,9 +272,6 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
         // them as the authorizer would fail the manager check in the route.
         ...(canAuthorizeReturn(session?.user?.role) ? { authorizedById: currentUserId } : {}),
       };
-      if (effectiveRefundMethod === 'CARD_REVERSAL' && cardReversalRef.trim()) {
-        body.cardReversalReference = cardReversalRef.trim();
-      }
 
       const res = await fetch('/api/store/returns', {
         method: 'POST',
@@ -322,14 +323,12 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
     setSaleIdInput('');
     setQueriedSaleId('');
     setReturnLines([]);
-    setRefundMethod('CASH');
-    setRefundPaymentMethodId(undefined);
+    setRefundMode('ACCOUNT');
     setRefundAccountId(undefined);
     setRestockItems(true);
     setReason('');
     setReasonError(null);
     setCardReversalRef('');
-    setCardRefError(null);
   }
 
   // ARGUS #1133: validate on the click so the user sees which field blocked
@@ -347,11 +346,9 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
     } else {
       setReasonError(null);
     }
-    if (effectiveRefundMethod === 'CARD_REVERSAL' && cardReversalRef.trim().length === 0) {
-      setCardRefError('Reversal reference number is required for card reversals.');
+    if (refundMode === 'ACCOUNT' && !selectedRefundAccount) {
+      toast.error('Select a refund account');
       invalid = true;
-    } else {
-      setCardRefError(null);
     }
     if (invalid) return;
     submitReturn();
@@ -526,121 +523,105 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
 
           {returnLines.length > 0 && (
             <>
-              {/* Refund method */}
+              {/* Refund option: one chosen account OR same-item exchange */}
               <div>
-                <Label className="mb-2 block text-xs font-semibold text-espresso">Refund Method</Label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(['CASH', 'CARD_REVERSAL', 'STORE_CREDIT', 'EXCHANGE'] as const)
-                    .filter((m) => !(m === 'CARD_REVERSAL' && customRefundOptions.length > 0))
-                    .map((m) => {
-                    const unavailableReason =
-                      m === 'STORE_CREDIT' && !storeCreditAvailable
-                        ? 'Not available: the original sale is not linked to a customer'
-                        : tenderMismatchReasons[m];
-                    const unavailable = unavailableReason !== undefined;
-                    const label =
-                      m === 'CARD_REVERSAL'
-                        ? 'Card Reversal'
-                        : m === 'STORE_CREDIT'
-                          ? 'Store Credit'
-                          : m === 'EXCHANGE'
-                            ? 'Exchange'
-                            : 'Cash';
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        disabled={unavailable}
-                        title={unavailableReason}
-                        onClick={() => {
-                          setRefundMethod(m);
-                          setRefundPaymentMethodId(undefined);
-                          setRefundAccountId(undefined);
-                        }}
-                        className={`flex items-center justify-center gap-1.5 rounded-md border py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                          effectiveRefundMethod === m &&
-                          !(m === 'CARD_REVERSAL' && effectiveCustomRefundOption)
-                            ? 'border-terracotta bg-terracotta/10 text-terracotta'
-                            : 'border-mist text-sand-ink hover:border-terracotta/50 hover:text-espresso'
-                        }`}
-                      >
-                        {m === 'EXCHANGE' && <ArrowLeftRight className="h-3.5 w-3.5" />}
-                        {label}
-                      </button>
-                    );
-                  })}
-                  {customRefundOptions.map((option) => {
-                    const unavailableReason = tenderMismatchReasons.CARD_REVERSAL;
-                    const unavailable = unavailableReason !== undefined;
-                    const selected =
-                      effectiveRefundMethod === 'CARD_REVERSAL' &&
-                      effectiveCustomRefundOption?.methodId === option.methodId;
-                    return (
-                      <button
-                        key={option.methodId}
-                        type="button"
-                        disabled={unavailable}
-                        title={unavailableReason}
-                        onClick={() => {
-                          setRefundMethod('CARD_REVERSAL');
-                          setRefundPaymentMethodId(option.methodId);
-                          setRefundAccountId(option.accountId ?? undefined);
-                        }}
-                        className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                          selected
-                            ? 'border-terracotta bg-terracotta/10 text-terracotta'
-                            : 'border-mist text-sand-ink hover:border-terracotta/50 hover:text-espresso'
-                        }`}
-                      >
-                        {option.methodName} Reversal
-                      </button>
-                    );
-                  })}
+                <Label className="mb-2 block text-xs font-semibold text-espresso">Refund Option</Label>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setRefundMode('ACCOUNT')}
+                    className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium transition-colors ${
+                      refundMode === 'ACCOUNT'
+                        ? 'border-terracotta bg-terracotta/10 text-terracotta'
+                        : 'border-mist text-sand-ink hover:border-terracotta/50 hover:text-espresso'
+                    }`}
+                  >
+                    Refund to Account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRefundMode('EXCHANGE')}
+                    className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium transition-colors ${
+                      refundMode === 'EXCHANGE'
+                        ? 'border-terracotta bg-terracotta/10 text-terracotta'
+                        : 'border-mist text-sand-ink hover:border-terracotta/50 hover:text-espresso'
+                    }`}
+                  >
+                    <ArrowLeftRight className="h-3.5 w-3.5" />
+                    Exchange (Same Item)
+                  </button>
                 </div>
-                {effectiveRefundMethod === 'EXCHANGE' && (
-                  <p className="mt-1.5 text-[11px] text-mist-ink">
-                    The refund becomes exchange credit on the POS cart. Complete the
-                    replacement sale in the POS.
-                  </p>
-                )}
-                {!storeCreditAvailable && (
-                  <p className="mt-1.5 text-[11px] text-mist-ink">
-                    Store credit needs a sale linked to a customer.
-                  </p>
-                )}
-                {tenderMismatchReasons[effectiveRefundMethod] && (
-                  <p className="mt-1.5 text-[11px] text-[#9B2226]">
-                    {tenderMismatchReasons[effectiveRefundMethod]}
+
+                {refundMode === 'ACCOUNT' ? (
+                  <div className="mt-3 space-y-2">
+                    <Label htmlFor="refund-account" className="block text-xs font-semibold text-espresso">
+                      Refund Account
+                    </Label>
+                    <Select
+                      value={selectedRefundAccount?.id ?? ''}
+                      onValueChange={(accountId) => {
+                        setRefundAccountId(accountId);
+                        if (
+                          refundAccounts.find((account) => account.id === accountId)?.type ===
+                          'CASH'
+                        ) {
+                          setCardReversalRef('');
+                        }
+                      }}
+                      disabled={refundAccountsQuery.isLoading || refundAccounts.length === 0}
+                    >
+                      <SelectTrigger id="refund-account" className="w-full">
+                        <SelectValue
+                          placeholder={
+                            refundAccountsQuery.isLoading
+                              ? 'Loading accounts…'
+                              : 'Select refund account'
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {refundAccounts.map((account) => (
+                          <SelectItem key={account.id} value={account.id}>
+                            {account.name} · {REFUND_ACCOUNT_TYPE_LABELS[account.type] ?? account.type}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {!refundAccountsQuery.isLoading && refundAccounts.length === 0 && (
+                      <p className="text-[11px] text-[#9B2226]">
+                        No active cash, bank or payment gateway account is available for refunds.
+                      </p>
+                    )}
+                    {selectedRefundAccount && !refundAccountIsCash && (
+                      <div>
+                        <Label
+                          htmlFor="card-reversal-ref"
+                          className="mb-1.5 block text-xs font-semibold text-espresso"
+                        >
+                          Bank / Gateway Reference{' '}
+                          <span className="font-normal text-sand-ink">(optional)</span>
+                        </Label>
+                        <Input
+                          id="card-reversal-ref"
+                          value={cardReversalRef}
+                          onChange={(e) => setCardReversalRef(e.target.value)}
+                          placeholder="Bank transfer / transaction reference"
+                          maxLength={50}
+                        />
+                      </div>
+                    )}
+                    <p className="text-[11px] text-mist-ink">
+                      The full refund will be posted to this one account only. Works for cash,
+                      bank transfer, gateway and split-paid sales.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-[11px] text-mist-ink">
+                    The refund becomes exchange credit on the POS cart and for the linked customer
+                    in New Sale. Complete the replacement sale to use it.
                   </p>
                 )}
               </div>
-
-              {/* Card reversal reference */}
-              {effectiveRefundMethod === 'CARD_REVERSAL' && (
-                <div>
-                  <Label htmlFor="card-reversal-ref" className="mb-1.5 block text-xs font-semibold text-espresso">
-                    Reversal Reference <span className="text-terracotta">*</span>
-                  </Label>
-                  <Input
-                    id="card-reversal-ref"
-                    value={cardReversalRef}
-                    onChange={(e) => {
-                      setCardReversalRef(e.target.value);
-                      if (cardRefError) setCardRefError(null);
-                    }}
-                    placeholder="Bank reference number"
-                    maxLength={50}
-                    aria-invalid={cardRefError ? true : undefined}
-                    aria-describedby={cardRefError ? 'card-reversal-ref-error' : undefined}
-                    className={cardRefError ? 'border-red-300 focus-visible:ring-red-200' : undefined}
-                  />
-                  {cardRefError && (
-                    <p id="card-reversal-ref-error" role="alert" className="mt-1.5 text-xs text-red-700">
-                      {cardRefError}
-                    </p>
-                  )}
-                </div>
-              )}
 
               {/* Restock toggle */}
               <div className="flex items-center gap-3">

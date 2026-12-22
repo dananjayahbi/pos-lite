@@ -9,16 +9,14 @@ import { canAuthorizeReturn } from '@/components/returns/returnAuthorizer';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ReturnItemSelectionStep } from '@/components/pos/ReturnItemSelectionStep';
-import { ReturnRefundOptionsStep } from '@/components/pos/ReturnRefundOptionsStep';
+import {
+  ReturnRefundOptionsStep,
+  type RefundAccountChoice,
+  type ReturnRefundMode,
+} from '@/components/pos/ReturnRefundOptionsStep';
 import { ReturnReceiptDialog } from '@/components/pos/ReturnReceiptDialog';
 import { computeReturnRefund } from '@/lib/services/returnRefund.core';
-import {
-  REFUND_METHODS,
-  customRefundOptionsForSale,
-  defaultRefundMethodForSale,
-  refundMethodTenderMismatchReason,
-  type SaleTenderSnapshot,
-} from '@/lib/services/returnTender.core';
+import { isRefundableAccountType } from '@/lib/services/returnTender.core';
 import type { ReturnRefundMethod } from '@/generated/prisma/client';
 import Decimal from 'decimal.js';
 import { toast } from 'sonner';
@@ -39,10 +37,7 @@ interface ReturnWizardSheetProps {
 export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete }: ReturnWizardSheetProps) {
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedLines, setSelectedLines] = useState<SelectedLine[]>([]);
-  const [refundMethod, setRefundMethod] = useState<ReturnRefundMethod>('CASH');
-  const [refundPaymentMethodId, setRefundPaymentMethodId] = useState<string | undefined>(
-    undefined,
-  );
+  const [refundMode, setRefundMode] = useState<ReturnRefundMode>('ACCOUNT');
   const [refundAccountId, setRefundAccountId] = useState<string | undefined>(undefined);
   const [cardReversalReference, setCardReversalReference] = useState('');
   const [restockItems, setRestockItems] = useState(true);
@@ -75,52 +70,46 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
     enabled: open && saleId !== null,
   });
 
-  // Store credit is issued to the sale's customer; a guest sale has nobody to
-  // hold the balance, so the method is unavailable (the API rejects it too).
-  const saleHasCustomer = Boolean(
-    (saleData as { customer?: { id?: string } | null } | undefined)?.customer?.id,
-  );
-  const customRefundOptions = useMemo(
-    () => customRefundOptionsForSale(saleData as SaleTenderSnapshot | undefined),
-    [saleData],
-  );
-
-  // ARGUS #96: cash/card refunds are only offered for a tender the sale
-  // actually collected. Store credit/exchange remain available.
-  const tenderMismatchReasons = useMemo(() => {
-    const reasons: Partial<Record<ReturnRefundMethod, string>> = {};
-    if (!saleData) return reasons;
-    for (const method of REFUND_METHODS) {
-      const reason = refundMethodTenderMismatchReason(
-        method,
-        saleData as SaleTenderSnapshot,
+  const refundAccountsQuery = useQuery<RefundAccountChoice[]>({
+    queryKey: ['payment-account-destinations', 'return-refund'],
+    queryFn: async () => {
+      const res = await fetch('/api/store/payment-accounts/destinations');
+      if (!res.ok) return [];
+      const json = (await res.json()) as {
+        success: boolean;
+        data?: { accounts?: RefundAccountChoice[] };
+      };
+      return (json.data?.accounts ?? []).filter((account) =>
+        isRefundableAccountType(account.type),
       );
-      if (reason) reasons[method] = reason;
-    }
-    return reasons;
-  }, [saleData]);
+    },
+    enabled: open,
+    staleTime: 60_000,
+  });
+  const refundAccounts = useMemo(
+    () => refundAccountsQuery.data ?? [],
+    [refundAccountsQuery.data],
+  );
 
-  // Derived, never synced via an effect: an invalid choice falls back to the
-  // most truthful method for this sale without cascading renders.
+  // One chosen account refunds the full amount from any sale, including splits.
+  const fallbackRefundAccount = useMemo(() => {
+    return (
+      refundAccounts.find((account) => account.type === 'CASH') ?? refundAccounts[0]
+    );
+  }, [refundAccounts]);
+  const selectedRefundAccount =
+    refundAccounts.find((account) => account.id === refundAccountId) ?? fallbackRefundAccount;
   const effectiveRefundMethod: ReturnRefundMethod =
-    !(refundMethod === 'STORE_CREDIT' && !saleHasCustomer) &&
-    !tenderMismatchReasons[refundMethod]
-      ? refundMethod
-      : defaultRefundMethodForSale(saleData as SaleTenderSnapshot, {
-          storeCreditAvailable: saleHasCustomer,
-        });
-
-  const effectiveCustomRefundOption =
-    effectiveRefundMethod === 'CARD_REVERSAL'
-      ? (customRefundOptions.find((option) => option.methodId === refundPaymentMethodId) ??
-        customRefundOptions[0])
-      : undefined;
+    refundMode === 'EXCHANGE'
+      ? 'EXCHANGE'
+      : selectedRefundAccount?.type === 'CASH'
+        ? 'CASH'
+        : 'CARD_REVERSAL';
 
   const resetWizard = useCallback(() => {
     setStep(1);
     setSelectedLines([]);
-    setRefundMethod('CASH');
-    setRefundPaymentMethodId(undefined);
+    setRefundMode('ACCOUNT');
     setRefundAccountId(undefined);
     setCardReversalReference('');
     setRestockItems(true);
@@ -149,12 +138,8 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
 
   const handleSubmit = async () => {
     if (!saleId) return;
-    if (effectiveRefundMethod === 'STORE_CREDIT' && !saleHasCustomer) {
-      toast.error('Store credit requires a sale linked to a customer');
-      return;
-    }
-    if (tenderMismatchReasons[effectiveRefundMethod]) {
-      toast.error(tenderMismatchReasons[effectiveRefundMethod]);
+    if (refundMode === 'ACCOUNT' && !selectedRefundAccount) {
+      toast.error('Select a refund account');
       return;
     }
 
@@ -174,16 +159,13 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
           restockItems,
           reason,
           ...(authorizedById ? { authorizedById } : {}),
-          ...(effectiveRefundMethod === 'CARD_REVERSAL' && effectiveCustomRefundOption
+          ...(refundMode === 'ACCOUNT' && selectedRefundAccount
             ? {
-                refundPaymentMethodId: effectiveCustomRefundOption.methodId,
-                ...((effectiveCustomRefundOption.accountId ?? refundAccountId)
-                  ? { refundAccountId: effectiveCustomRefundOption.accountId ?? refundAccountId }
+                refundAccountId: selectedRefundAccount.id,
+                ...(cardReversalReference.trim()
+                  ? { cardReversalReference: cardReversalReference.trim() }
                   : {}),
               }
-            : {}),
-          ...(effectiveRefundMethod === 'CARD_REVERSAL' && cardReversalReference
-            ? { cardReversalReference }
             : {}),
         }),
       });
@@ -216,8 +198,8 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
           returnId: returnRecord.id,
           refundAmount: returnRecord.refundAmount,
           refundMethod:
-            effectiveRefundMethod === 'CARD_REVERSAL' && effectiveCustomRefundOption
-              ? `${effectiveCustomRefundOption.methodName} Reversal`
+            refundMode === 'ACCOUNT' && selectedRefundAccount
+              ? selectedRefundAccount.name
               : effectiveRefundMethod,
         });
         return;
@@ -384,20 +366,18 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
               {step === 2 && (
                 <ReturnRefundOptionsStep
                   refundTotal={refundTotal}
-                  refundMethod={effectiveRefundMethod}
+                  refundMode={refundMode}
+                  refundAccountId={selectedRefundAccount?.id}
+                  accounts={refundAccounts}
+                  accountsLoading={refundAccountsQuery.isLoading}
                   cardReversalReference={cardReversalReference}
                   reason={reason}
-                  storeCreditAvailable={saleHasCustomer}
-                  tenderMismatchReasons={tenderMismatchReasons}
-                  customOptions={customRefundOptions}
-                  selectedCustomMethodId={effectiveCustomRefundOption?.methodId}
                   onChange={(patch) => {
-                    if (patch.refundMethod !== undefined) setRefundMethod(patch.refundMethod);
-                    if ('refundPaymentMethodId' in patch) {
-                      setRefundPaymentMethodId(patch.refundPaymentMethodId);
-                    }
+                    if (patch.refundMode !== undefined) setRefundMode(patch.refundMode);
                     if ('refundAccountId' in patch) setRefundAccountId(patch.refundAccountId);
-                    if (patch.cardReversalReference !== undefined) setCardReversalReference(patch.cardReversalReference);
+                    if (patch.cardReversalReference !== undefined) {
+                      setCardReversalReference(patch.cardReversalReference);
+                    }
                     if (patch.reason !== undefined) setReason(patch.reason);
                   }}
                 />

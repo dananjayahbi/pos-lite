@@ -123,6 +123,22 @@ const definitions: Record<string, ReportDefinition> = {
     ],
     extension: "pdf",
   },
+  "/reports/damaged-stock": {
+    title: "Damaged Stock",
+    columns: [
+      { key: "Date", header: "Date" },
+      { key: "Return Ref", header: "Return Ref" },
+      { key: "Sale Ref", header: "Sale Ref" },
+      { key: "Product", header: "Product" },
+      { key: "Variant", header: "Variant" },
+      { key: "SKU", header: "SKU" },
+      { key: "Damaged Qty", header: "Damaged Qty" },
+      { key: "Unit Cost", header: "Unit Cost" },
+      { key: "Total Value", header: "Total Value" },
+      { key: "Reason", header: "Reason" },
+    ],
+    extension: "pdf",
+  },
   "/reports/zero-value-sales": {
     title: "Zero-Value Audit",
     columns: [

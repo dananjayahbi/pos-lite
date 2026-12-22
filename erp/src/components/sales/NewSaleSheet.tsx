@@ -100,6 +100,15 @@ interface PaymentMethodOption {
   accounts: PaymentMethodAccountOption[];
 }
 
+interface ExchangeCreditOption {
+  id: string;
+  ref: string;
+  refundAmount: string;
+  originalSaleId: string;
+  originalSaleRef: string;
+  createdAt: string;
+}
+
 interface DeliveryAddressForm {
   fullName: string;
   phone: string;
@@ -142,6 +151,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartDiscount, setCartDiscount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
+  const [selectedExchangeReturnId, setSelectedExchangeReturnId] = useState('');
   const [cashReceived, setCashReceived] = useState('');
   const [cardRef, setCardRef] = useState('');
   const [cardAmount, setCardAmount] = useState('');
@@ -203,6 +213,28 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     enabled: open,
     staleTime: 0,
   });
+
+  const { data: exchangeCredits = [], isFetching: exchangeCreditsFetching } = useQuery<
+    ExchangeCreditOption[]
+  >({
+    queryKey: ['exchange-credits', customer?.id ?? ''],
+    queryFn: async () => {
+      if (!customer?.id) return [];
+      const res = await fetch(
+        `/api/store/returns/exchange-credits?customerId=${encodeURIComponent(customer.id)}`,
+      );
+      if (!res.ok) return [];
+      const json = (await res.json()) as {
+        success: boolean;
+        data?: { credits?: ExchangeCreditOption[] };
+      };
+      return json.data?.credits ?? [];
+    },
+    enabled: open && Boolean(customer?.id),
+    staleTime: 0,
+  });
+  const selectedExchangeCredit =
+    exchangeCredits.find((credit) => credit.id === selectedExchangeReturnId) ?? null;
 
   const selectableMethods = useMemo(
     () =>
@@ -365,6 +397,10 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
   const total = totals.total;
   const taxLabel =
     totals.taxRatesApplied.length === 1 ? `Tax (${totals.taxRatesApplied[0]}%)` : 'Tax';
+  const exchangeCreditApplied = selectedExchangeCredit
+    ? Math.min(Math.max(Number(selectedExchangeCredit.refundAmount) || 0, 0), Math.max(total, 0))
+    : 0;
+  const amountDue = Number(Math.max(total - exchangeCreditApplied, 0).toFixed(2));
 
   const addVariant = useCallback((product: Product, variant: ProductVariant) => {
     if (variant.stockQuantity <= 0) return;
@@ -438,7 +474,13 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           body.saleDate = parsedDate.toISOString();
         }
       }
-      if (isSplitMode) {
+      if (selectedExchangeCredit) {
+        body.linkedReturnId = selectedExchangeCredit.id;
+      }
+      const fullyCoveredByExchange = selectedExchangeCredit !== null && amountDue <= 0.004;
+      if (fullyCoveredByExchange) {
+        body.paymentMethod = 'EXCHANGE_CREDIT';
+      } else if (isSplitMode) {
         body.paymentMethod = 'SPLIT';
         if (splitFirstMethod && splitSecondMethod && splitFirstAccount && splitSecondAccount) {
           body.splitLegs = [
@@ -464,9 +506,9 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           body.paymentAccountId = primaryAccount.id;
         }
         if (effectiveMethod.behavior === 'CASH') {
-          // New Sale records cash as the exact full amount; there is no
-          // separate "cash received" input on this form.
-          body.cashReceived = total;
+          // New Sale records cash as the exact amount still due after any
+          // exchange credit; there is no separate cash-received input.
+          body.cashReceived = amountDue;
         }
         if (effectiveMethod.behavior !== 'CASH' && cardRef.trim()) {
           body.cardReferenceNumber = cardRef.trim();
@@ -524,6 +566,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     setCart([]);
     setCartDiscount('');
     setPaymentMethod('');
+    setSelectedExchangeReturnId('');
     setCashReceived('');
     setCardRef('');
     setCardAmount('');
@@ -563,7 +606,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     (isSplitMode
       ? cashNum > 0 &&
         cardNum > 0 &&
-        Math.abs(cashNum + cardNum - total) < 0.01 &&
+        Math.abs(cashNum + cardNum - amountDue) < 0.01 &&
         (!referenceRequired || cardRef.trim().length > 0)
       : effectiveMethod
         ? effectiveMethod.behavior === 'CASH'
@@ -722,7 +765,10 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           <div className="grid gap-3 sm:grid-cols-2">
             <CustomerPicker
               value={customer}
-              onChange={setCustomer}
+              onChange={(next) => {
+                setCustomer(next);
+                setSelectedExchangeReturnId('');
+              }}
               disabled={isPending}
               className="sm:col-span-2"
             />
@@ -743,6 +789,43 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
               />
             </div>
           </div>
+
+          {/* Exchange credit from an unlinked EXCHANGE return for this customer */}
+          {customer && (exchangeCreditsFetching || exchangeCredits.length > 0) && (
+            <div className="border-mist rounded-lg border p-3">
+              <Label
+                htmlFor="exchange-credit-select"
+                className="text-espresso block text-xs font-semibold"
+              >
+                Exchange Credit
+              </Label>
+              <Select
+                value={selectedExchangeCredit?.id ?? 'NONE'}
+                onValueChange={(value) => setSelectedExchangeReturnId(value === 'NONE' ? '' : value)}
+              >
+                <SelectTrigger id="exchange-credit-select" className="border-mist mt-1.5 w-full">
+                  <SelectValue
+                    placeholder={
+                      exchangeCreditsFetching ? 'Loading exchange credits…' : 'Do not use exchange credit'
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NONE">Do not use exchange credit</SelectItem>
+                  {exchangeCredits.map((credit) => (
+                    <SelectItem key={credit.id} value={credit.id}>
+                      Return {credit.ref} · {formatRupee(Number(credit.refundAmount))} (Sale{' '}
+                      {credit.originalSaleRef})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-sand-ink mt-1 font-body text-[11px]">
+                Applies this customer&apos;s exchange credit to the sale total. Any remaining value
+                stays as store credit for the customer.
+              </p>
+            </div>
+          )}
 
           {/* Fulfilment: in-store counter sale or deliver to customer */}
           <div className="border-mist rounded-lg border p-3">
@@ -1220,6 +1303,20 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                   <dt className="text-espresso font-semibold">Total</dt>
                   <dd className="text-espresso text-base font-bold">{formatRupee(total)}</dd>
                 </div>
+                {exchangeCreditApplied > 0 && (
+                  <div className="text-espresso flex justify-between px-3 py-1.5">
+                    <dt>Exchange credit</dt>
+                    <dd className="font-medium">−{formatRupee(exchangeCreditApplied)}</dd>
+                  </div>
+                )}
+                {exchangeCreditApplied > 0 && (
+                  <div className="border-mist/40 flex justify-between border-t px-3 py-2">
+                    <dt className="text-espresso font-semibold">Amount due</dt>
+                    <dd className="text-espresso text-base font-bold">
+                      {formatRupee(amountDue)}
+                    </dd>
+                  </div>
+                )}
               </dl>
 
               {/* Payment method */}

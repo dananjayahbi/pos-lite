@@ -188,7 +188,9 @@ export async function GET(request: NextRequest) {
     // Prisma as an unhandled 500. page/limit go through the same helper so
     // `page=abc` is a typed 400 rather than NaN.
     const from = parseValidated(() => parseQueryDate(url.searchParams, 'from'));
-    const to = parseValidated(() => parseQueryDate(url.searchParams, 'to'));
+    const to = parseValidated(() =>
+      parseQueryDate(url.searchParams, 'to', { endOfDay: true }),
+    );
     const { page, limit } = parseValidated(() =>
       parsePagination(url.searchParams, { defaultLimit: 25, maxLimit: 100 }),
     );
