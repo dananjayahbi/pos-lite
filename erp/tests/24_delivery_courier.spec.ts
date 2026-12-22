@@ -307,7 +307,7 @@ test.describe('Module 24: Delivery, Orders & Courier API Integration', () => {
   });
 
   test('A20 waybill preview follows the Proof of Delivery layout', async ({ page }) => {
-    await page.goto(`${BASE_URL}/delivery/label`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/delivery/settings?tab=waybill-preview`, { waitUntil: 'domcontentloaded' });
     const label = page.getByTestId('waybill-label');
     await expect(label).toBeVisible({ timeout: 45_000 });
 
@@ -323,9 +323,11 @@ test.describe('Module 24: Delivery, Orders & Courier API Integration', () => {
     await expect(label.locator('svg').first()).toBeVisible();
   });
 
-  test('A21 the page is called Waybill Design and the old design controls are gone', async ({ page }) => {
-    await page.goto(`${BASE_URL}/delivery/label`, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('heading', { name: 'Waybill Design' })).toBeVisible({ timeout: 45_000 });
+  test('A21 waybill preview lives in Courier Settings and the old design controls are gone', async ({ page }) => {
+    await page.goto(`${BASE_URL}/delivery/settings?tab=waybill-preview`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: 'Courier settings' })).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByRole('tab', { name: 'Waybill Preview' })).toHaveAttribute('data-state', 'active');
+    await expect(page.getByText('Recent changes')).toHaveCount(0);
     await expect(page.getByText('Accent color')).toHaveCount(0);
     await expect(page.getByText('Border color')).toHaveCount(0);
     await expect(page.getByText('Header layout')).toHaveCount(0);
@@ -347,7 +349,7 @@ test.describe('Module 24: Delivery, Orders & Courier API Integration', () => {
         (window as unknown as { __printCalls: number }).__printCalls += 1;
       };
     });
-    await page.goto(`${BASE_URL}/delivery/label`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/delivery/settings?tab=waybill-preview`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('waybill-label')).toBeVisible({ timeout: 45_000 });
 
     await page.getByRole('button', { name: 'Print 2-up sample' }).click();

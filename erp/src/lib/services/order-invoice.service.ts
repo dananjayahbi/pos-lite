@@ -180,3 +180,113 @@ export async function getOrderInvoiceData(
     paymentDetail: delivery.payhereMethod,
   };
 }
+
+/**
+ * Assemble the printable A4 invoice payload for a POS/ERP sale directly, so
+ * the Sales page can print an invoice even when no Delivery record exists
+ * (in-store sale). If the sale has a linked delivery, its shipping address
+ * and order reference are reused so the Sales invoice matches the delivery
+ * invoice.
+ */
+export async function getSaleInvoiceData(
+  tenantId: string,
+  saleId: string,
+): Promise<OrderInvoiceData> {
+  const sale = await prisma.sale.findFirst({
+    where: { id: saleId, tenantId },
+    include: {
+      lines: { orderBy: { createdAt: 'asc' as const } },
+      customer: {
+        select: {
+          name: true,
+          phone: true,
+          email: true,
+          address: true,
+          city: true,
+        },
+      },
+      deliveries: {
+        where: { deletedAt: null },
+        orderBy: { createdAt: 'desc' as const },
+        take: 1,
+        include: { address: true },
+      },
+      paymentMethodOption: { select: { name: true } },
+      payments: { select: { method: true, amount: true } },
+    },
+  });
+
+  if (!sale) throw new Error('Sale not found');
+
+  const branding = await getTenantBranding(tenantId);
+  const tenantProfile = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { settings: true },
+  });
+
+  const delivery = sale.deliveries[0] ?? null;
+  const lines = mapInvoiceLines(sale.lines);
+  const deliveryCharge =
+    Number(sale.deliveryCharge?.toString() ?? 0) > 0 ? toNumber(sale.deliveryCharge) : null;
+  const totalAmount = toNumber(sale.totalAmount);
+  const codFromPayments = sale.payments
+    .filter((payment) => payment.method === 'COD')
+    .reduce((sum, payment) => sum + toNumber(payment.amount), 0);
+  const codAmount = sale.paymentMethod === 'COD' ? totalAmount : codFromPayments;
+  const paymentStatus: OrderInvoiceData['paymentStatus'] =
+    sale.status === 'VOIDED'
+      ? 'REFUNDED'
+      : sale.status === 'COMPLETED' && sale.paymentMethod !== 'COD'
+        ? 'PAID'
+        : 'PENDING';
+
+  const customer = sale.customer;
+  const address = delivery?.address
+    ? {
+        fullName: delivery.address.fullName,
+        phone: delivery.address.phone,
+        addressLine1: delivery.address.addressLine1,
+        addressLine2: delivery.address.addressLine2,
+        cityName: delivery.address.cityName,
+        districtName: delivery.address.districtName,
+        postalCode: delivery.address.postalCode,
+      }
+    : customer && (customer.address || customer.city)
+      ? {
+          fullName: customer.name,
+          phone: customer.phone,
+          addressLine1: customer.address ?? '',
+          addressLine2: null,
+          cityName: customer.city ?? null,
+          districtName: null,
+          postalCode: null,
+        }
+      : null;
+
+  return {
+    orderRef: delivery?.orderRef ?? sale.id.slice(0, 8).toUpperCase(),
+    createdAt: (sale.saleDate ?? sale.createdAt).toISOString(),
+    brandName: branding.name,
+    logoUrl: branding.logoUrl,
+    seller: mapInvoiceSeller({ name: branding.name, settings: tenantProfile?.settings }),
+    accentColor: INVOICE_ACCENT,
+    borderColor: INVOICE_BORDER,
+    customer: customer
+      ? { name: customer.name, phone: customer.phone, email: customer.email }
+      : null,
+    address,
+    lines,
+    subtotal: toNumber(sale.subtotal),
+    discountAmount: toNumber(sale.discountAmount),
+    taxAmount: toNumber(sale.taxAmount),
+    shippingFee: deliveryCharge,
+    deliveryFee: deliveryCharge,
+    codAmount,
+    totalAmount,
+    paymentMethod: sale.paymentMethod ?? 'NONE',
+    paymentMethodName:
+      sale.paymentMethodNameSnapshot?.trim() || sale.paymentMethodOption?.name?.trim() || null,
+    paymentStatus,
+    paymentDetail: null,
+  };
+}

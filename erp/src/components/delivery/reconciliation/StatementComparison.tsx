@@ -1,9 +1,11 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Download,
   FileSpreadsheet,
   Loader2,
@@ -90,8 +92,14 @@ interface ComparisonReport {
 }
 
 interface StatementComparisonProps {
-  onCompare: (input: { file: File; from: string; to: string }) => Promise<ComparisonReport>;
-  isComparing: boolean;
+  onCompare?: (input: { file: File; from: string; to: string }) => Promise<ComparisonReport>;
+  isComparing?: boolean;
+  /** Controlled report from the one-upload Statement Check & Settle flow. */
+  reportOverride?: ComparisonReport | null;
+  /** Hide the built-in upload/date controls (parent owns the single upload). */
+  hideForm?: boolean;
+  /** Error from the parent's single-upload flow. */
+  errorOverride?: string | null;
 }
 
 const STATUS_META: Record<ComparisonStatus, { label: string; tone: string }> = {
@@ -104,6 +112,17 @@ const STATUS_META: Record<ComparisonStatus, { label: string; tone: string }> = {
   DUPLICATE_IN_STATEMENT: { label: 'Duplicate row', tone: 'bg-amber-100 text-amber-800' },
   MISSING_WAYBILL: { label: 'No waybill', tone: 'bg-amber-100 text-amber-800' },
 };
+
+const STATUS_GROUP_ORDER: ComparisonStatus[] = [
+  'MISSING_IN_STATEMENT',
+  'MISSING_IN_SYSTEM',
+  'MISSING_WAYBILL',
+  'DUPLICATE_IN_STATEMENT',
+  'AMOUNT_MISMATCH',
+  'FEE_MISMATCH',
+  'STATUS_MISMATCH',
+  'MATCHED',
+];
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -139,21 +158,45 @@ function csvCell(value: string | number | null): string {
  * Date-ranged, two-way comparison of our deliveries against the courier's
  * statement. This is a dry run: reviewing differences never settles anything.
  */
-export function StatementComparison({ onCompare, isComparing }: StatementComparisonProps) {
+export function StatementComparison({
+  onCompare,
+  isComparing = false,
+  reportOverride,
+  hideForm = false,
+  errorOverride,
+}: StatementComparisonProps) {
   const [from, setFrom] = useState(() => defaultRange().from);
   const [to, setTo] = useState(() => defaultRange().to);
   const [file, setFile] = useState<File | null>(null);
-  const [report, setReport] = useState<ComparisonReport | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [localReport, setLocalReport] = useState<ComparisonReport | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [onlyDifferences, setOnlyDifferences] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<ComparisonStatus | 'ALL'>('ALL');
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<ComparisonStatus>>(
+    () => new Set(),
+  );
   const inputRef = useRef<HTMLInputElement>(null);
+  const report = reportOverride !== undefined ? reportOverride : localReport;
+  const error = errorOverride !== undefined ? errorOverride : localError;
+
+  const statusOptions = useMemo(() => {
+    const counts = new Map<ComparisonStatus, number>();
+    for (const row of report?.rows ?? []) {
+      counts.set(row.status, (counts.get(row.status) ?? 0) + 1);
+    }
+    return STATUS_GROUP_ORDER.filter((status) => counts.has(status)).map((status) => ({
+      status,
+      count: counts.get(status) ?? 0,
+    }));
+  }, [report]);
 
   const rows = useMemo(() => {
     if (!report) return [];
     const term = search.trim().toLowerCase();
     return report.rows.filter((row) => {
       if (onlyDifferences && row.status === 'MATCHED') return false;
+      if (statusFilter !== 'ALL' && row.status !== statusFilter) return false;
       if (!term) return true;
       return (
         (row.waybill ?? '').toLowerCase().includes(term) ||
@@ -161,14 +204,36 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
         (row.system?.deliveryId ?? '').toLowerCase().includes(term)
       );
     });
-  }, [report, onlyDifferences, search]);
+  }, [report, onlyDifferences, search, statusFilter]);
+
+  const groupedRows = useMemo(() => {
+    const groups = new Map<ComparisonStatus, ComparisonRow[]>();
+    for (const status of STATUS_GROUP_ORDER) groups.set(status, []);
+    for (const row of rows) {
+      const list = groups.get(row.status);
+      if (list) list.push(row);
+    }
+    return STATUS_GROUP_ORDER.map((status) => ({
+      status,
+      rows: groups.get(status) ?? [],
+    })).filter((group) => group.rows.length > 0);
+  }, [rows]);
+
+  const toggleGroup = (status: ComparisonStatus) => {
+    setCollapsedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(status)) next.delete(status);
+      else next.add(status);
+      return next;
+    });
+  };
 
   const handleCompare = async () => {
-    if (!file) return;
-    setError(null);
+    if (!file || !onCompare) return;
+    setLocalError(null);
     try {
       const result = await onCompare({ file, from, to });
-      setReport(result);
+      setLocalReport(result);
       // If the sheet's own dates overrode a non-overlapping selection, reflect
       // the range that was actually compared in the date fields.
       if (result.rangeAdjusted) {
@@ -176,8 +241,8 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
         setTo(result.range.to);
       }
     } catch (cause) {
-      setReport(null);
-      setError(cause instanceof Error ? cause.message : 'Could not compare the statement');
+      setLocalReport(null);
+      setLocalError(cause instanceof Error ? cause.message : 'Could not compare the statement');
     }
   };
 
@@ -188,16 +253,23 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
    * the same period with a corrected sheet.
    */
   const handleReset = useCallback(() => {
-    setReport(null);
-    setError(null);
+    setLocalReport(null);
+    setLocalError(null);
     setFile(null);
     setSearch('');
+    setStatusFilter('ALL');
+    setCollapsedGroups(new Set());
     setOnlyDifferences(true);
     if (inputRef.current) inputRef.current.value = '';
   }, []);
 
   const hasSomethingToClear =
-    report !== null || file !== null || error !== null || search.length > 0 || !onlyDifferences;
+    localReport !== null ||
+    file !== null ||
+    localError !== null ||
+    search.length > 0 ||
+    statusFilter !== 'ALL' ||
+    !onlyDifferences;
 
   const handleExport = () => {
     if (!report) return;
@@ -255,15 +327,18 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
       <CardHeader>
         <CardTitle className="flex items-center gap-2 font-display text-lg">
           <FileSpreadsheet className="h-5 w-5 text-terracotta" />
-          Check courier statement
+          {hideForm ? 'Statement check result' : 'Check courier statement'}
         </CardTitle>
         <p className="text-xs text-espresso/60">
-          Upload the courier&apos;s Invoice Details sheet and compare it with our delivered orders.
-          This is a dry run - nothing is settled or changed.
+          {hideForm
+            ? 'Checked against delivered orders by waybill (order ref fallback). This dry run does not change the ledger.'
+            : 'Upload the courier\'s Invoice Details sheet and compare it with our delivered orders. This is a dry run - nothing is settled or changed.'}
         </p>
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {!hideForm && (
+          <>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="text-xs font-body text-espresso/70">
             From
@@ -295,8 +370,8 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
               aria-label="Courier statement file"
               onChange={(event) => {
                 setFile(event.target.files?.[0] ?? null);
-                setReport(null);
-                setError(null);
+                setLocalReport(null);
+                setLocalError(null);
               }}
               className="mt-1 block h-10 w-full cursor-pointer rounded-md border border-mist bg-pearl px-2 py-1.5 font-body text-xs text-espresso file:mr-3 file:rounded file:border-0 file:bg-linen file:px-2 file:py-1 file:text-espresso"
             />
@@ -330,6 +405,15 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
             Columns read: collected COD, delivery charge, status, order date.
           </p>
         </div>
+          </>
+        )}
+
+        {hideForm && (
+          <p className="font-body text-[11px] text-espresso/50">
+            Matched by <span className="font-mono">WAYBILL ID</span> (order ref fallback).
+            Columns read: collected COD, delivery charge, status, order date.
+          </p>
+        )}
 
         {error && (
           <p role="alert" className="rounded-md bg-[#FCE9E8] px-3 py-2 font-body text-sm text-[#9B2226]">
@@ -436,6 +520,23 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
                   className="h-9 w-full min-w-0 rounded-md border border-mist bg-pearl px-2 font-body text-xs text-espresso sm:w-64"
                   aria-label="Filter comparison rows"
                 />
+                <select
+                  value={statusFilter}
+                  onChange={(event) => {
+                    const value = event.target.value as ComparisonStatus | 'ALL';
+                    setStatusFilter(value);
+                    if (value === 'MATCHED') setOnlyDifferences(false);
+                  }}
+                  aria-label="Filter comparison by status"
+                  className="h-9 w-full min-w-0 rounded-md border border-mist bg-pearl px-2 font-body text-xs text-espresso sm:w-48"
+                >
+                  <option value="ALL">All statuses</option>
+                  {statusOptions.map((option) => (
+                    <option key={option.status} value={option.status}>
+                      {STATUS_META[option.status].label} ({option.count})
+                    </option>
+                  ))}
+                </select>
                 {summary.statementDateFrom && summary.statementDateTo && (
                   <span className="font-body text-[11px] text-espresso/50">
                     Sheet covers {summary.statementDateFrom} → {summary.statementDateTo}
@@ -499,10 +600,29 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
               <>
                 {/* Narrow and 150%-DPI screens: one record card per row, so no
                     column is ever cut off behind a horizontal scroller. */}
-                <div className="space-y-2 2xl:hidden" data-testid="comparison-cards">
-                  {rows.map((row) => (
-                    <ComparisonRowCard key={row.id} row={row} meta={STATUS_META[row.status]} />
-                  ))}
+                <div className="space-y-3 2xl:hidden" data-testid="comparison-cards">
+                  {groupedRows.map((group) => {
+                    const collapsed = collapsedGroups.has(group.status);
+                    return (
+                      <div key={group.status} className="space-y-2">
+                        <RowGroupHeader
+                          status={group.status}
+                          meta={STATUS_META[group.status]}
+                          count={group.rows.length}
+                          collapsed={collapsed}
+                          onToggle={() => toggleGroup(group.status)}
+                        />
+                        {!collapsed &&
+                          group.rows.map((row) => (
+                            <ComparisonRowCard
+                              key={row.id}
+                              row={row}
+                              meta={STATUS_META[row.status]}
+                            />
+                          ))}
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {/* Wide screens can show all ten columns at once. */}
@@ -512,7 +632,7 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
                     <tr className="bg-linen/60 font-body text-[11px] uppercase tracking-wide text-espresso/60">
                       <th className="px-3 py-2">Status</th>
                       <th className="px-3 py-2">Waybill</th>
-                      <th className="px-3 py-2">Order ref</th>
+                      <th className="px-3 py-2">Order ref / code</th>
                       <th className="px-3 py-2 text-right">System COD</th>
                       <th className="px-3 py-2 text-right">Statement COD</th>
                       <th className="px-3 py-2 text-right">COD diff</th>
@@ -523,7 +643,23 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row) => {
+                    {groupedRows.map((group) => {
+                      const collapsed = collapsedGroups.has(group.status);
+                      return (
+                        <Fragment key={group.status}>
+                          <tr className="border-t border-mist/60 bg-linen/30">
+                            <td colSpan={10} className="px-3 py-1.5">
+                              <RowGroupHeader
+                                status={group.status}
+                                meta={STATUS_META[group.status]}
+                                count={group.rows.length}
+                                collapsed={collapsed}
+                                onToggle={() => toggleGroup(group.status)}
+                              />
+                            </td>
+                          </tr>
+                          {!collapsed &&
+                            group.rows.map((row) => {
                       const meta = STATUS_META[row.status];
                       return (
                         <tr
@@ -536,7 +672,18 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
                             </span>
                           </td>
                           <td className="px-3 py-2 font-mono">{row.waybill ?? '-'}</td>
-                          <td className="px-3 py-2 font-mono">{row.orderRef ?? '-'}</td>
+                          <td className="px-3 py-2 font-mono">
+                            {row.orderRef ? (
+                              <>
+                                <span className="font-body text-[10px] uppercase tracking-wide text-espresso/40">
+                                  Ref{' '}
+                                </span>
+                                {row.orderRef}
+                              </>
+                            ) : (
+                              '-'
+                            )}
+                          </td>
                           <td className="px-3 py-2 text-right font-mono">{money(row.system?.cod ?? null)}</td>
                           <td className="px-3 py-2 text-right font-mono">{money(row.statement?.cod ?? null)}</td>
                           <td
@@ -570,6 +717,9 @@ export function StatementComparison({ onCompare, isComparing }: StatementCompari
                             </span>
                           </td>
                         </tr>
+                      );
+                    })}
+                        </Fragment>
                       );
                     })}
                   </tbody>
@@ -608,6 +758,46 @@ function SummaryCard({
   );
 }
 
+function RowGroupHeader({
+  status,
+  meta,
+  count,
+  collapsed,
+  onToggle,
+}: {
+  status: ComparisonStatus;
+  meta: { label: string; tone: string };
+  count: number;
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={!collapsed}
+      data-testid={`comparison-group-${status}`}
+      className="flex w-full items-center justify-between gap-2 rounded-md border border-mist/60 bg-linen/50 px-3 py-1.5 text-left font-body text-xs text-espresso hover:bg-linen"
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <span
+          className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.tone}`}
+        >
+          {meta.label}
+        </span>
+        <span className="text-espresso/50">
+          {count} row{count === 1 ? '' : 's'}
+        </span>
+      </span>
+      {collapsed ? (
+        <ChevronRight className="h-4 w-4 shrink-0 text-espresso/50" />
+      ) : (
+        <ChevronDown className="h-4 w-4 shrink-0 text-espresso/50" />
+      )}
+    </button>
+  );
+}
+
 /**
  * One comparison record as a card.
  *
@@ -636,12 +826,19 @@ function ComparisonRowCard({
         <span className="min-w-0 break-all font-mono text-xs text-espresso">
           {row.waybill ?? '-'}
         </span>
-        <span className="text-espresso/30" aria-hidden="true">
-          ·
-        </span>
-        <span className="min-w-0 break-all font-mono text-xs text-espresso/70">
-          {row.orderRef ?? '-'}
-        </span>
+        {row.orderRef ? (
+          <>
+            <span className="text-espresso/30" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-body text-[10px] uppercase tracking-wide text-espresso/40">
+              Ref
+            </span>
+            <span className="min-w-0 break-all font-mono text-xs text-espresso/70">
+              {row.orderRef}
+            </span>
+          </>
+        ) : null}
       </div>
 
       <dl className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">

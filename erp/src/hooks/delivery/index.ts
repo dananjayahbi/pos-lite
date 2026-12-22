@@ -34,4 +34,5 @@ export {
   useLogRecoveryAction,
   useRedeliverDelivery,
   usePermanentCancelDelivery,
+  useMarkDeliveryOutcome,
 } from './useRecoveryActions';

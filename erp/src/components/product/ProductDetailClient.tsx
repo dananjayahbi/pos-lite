@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -291,25 +292,19 @@ export function ProductDetailClient({ productId, permissions }: ProductDetailCli
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-sand/30">
-        {TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            className={`px-4 py-2.5 text-sm font-body font-medium transition-colors relative ${
-              activeTab === tab.key
-                ? 'text-espresso'
-                : 'text-mist-ink hover:text-espresso'
-            }`}
-            onClick={() => setActiveTab(tab.key)}
-          >
-            {tab.label}
-            {activeTab === tab.key && (
-              <span className="absolute inset-x-0 -bottom-px h-0.5 bg-espresso rounded-full" />
-            )}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as TabKey)}
+        className="gap-0"
+      >
+        <TabsList>
+          {TABS.map((tab) => (
+            <TabsTrigger key={tab.key} value={tab.key} className="font-body px-3">
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       {/* Tab content */}
       {activeTab === 'details' && <ProductDetailsCard product={product} variants={product.variants ?? []} />}

@@ -69,6 +69,39 @@ export function useRedeliverDelivery() {
   });
 }
 
+/** Mark an active courier parcel as FAILED or RETURNED from the recovery desk. */
+export function useMarkDeliveryOutcome() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      data,
+    }: {
+      id: string;
+      data: { status: 'FAILED' | 'RETURNED'; reason?: string | undefined; notes?: string | undefined };
+    }) => {
+      const res = await fetch(`/api/store/deliveries/${id}/recovery/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error?.message ?? 'Failed to update delivery outcome');
+      return json.data;
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['deliveries'] });
+      queryClient.invalidateQueries({ queryKey: ['delivery'] });
+      toast.success(
+        variables.data.status === 'FAILED' ? 'Delivery marked as failed' : 'Delivery marked as returned',
+      );
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+    },
+  });
+}
+
 /** Permanently cancel a failed delivery (with stock + packaging reversal). */
 export function usePermanentCancelDelivery() {
   const queryClient = useQueryClient();

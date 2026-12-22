@@ -18,6 +18,7 @@ export function useCreateDelivery() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deliveries'] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
       toast.success('Delivery created');
     },
     onError: (error: Error) => {

@@ -19,12 +19,16 @@ import {
 } from '@/lib/services/reconciliation-finance.service';
 import {
   buildStatementRawRows,
+  hasComparisonReport,
+  readComparisonReport,
   readUnmatchedRows,
   summarizeStatementImport,
   unmatchedRowFromParsed,
   type UnmatchedStatementRow,
 } from '@/lib/services/reconciliation-import.core';
-import { PaymentEntrySource } from '@/generated/prisma/client';
+import { getDeliveryComparisonReport } from '@/lib/services/reconciliation-compare.service';
+import type { DeliveryComparisonReport } from '@/lib/services/reconciliation-compare.core';
+import { PaymentEntrySource, ReconciliationStatus } from '@/generated/prisma/client';
 import { postLedgerEntries } from '@/lib/services/paymentAccount.service';
 import { resolveAccountForType } from '@/lib/services/saleAccounts';
 
@@ -36,11 +40,20 @@ import { resolveAccountForType } from '@/lib/services/saleAccounts';
  */
 
 export async function getLedgerEntries(tenantId: string, filters: ReconciliationFilters) {
-  const { status, search, page, limit } = filters;
+  const { status, statuses, category, search, page, limit } = filters;
 
   const where: Record<string, unknown> = { tenantId };
-  if (status) where.status = status;
-  if (filters.category) where.discrepancyCategory = filters.category;
+  const allowedStatuses = Object.values(ReconciliationStatus) as string[];
+  const requestedStatuses = (statuses ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value): value is ReconciliationStatus => allowedStatuses.includes(value));
+  if (requestedStatuses.length > 0) {
+    where.status = { in: requestedStatuses };
+  } else if (status) {
+    where.status = status;
+  }
+  if (category) where.discrepancyCategory = category;
   if (filters.matchMethod) where.matchMethod = filters.matchMethod;
   if (search) {
     where.OR = [
@@ -215,6 +228,29 @@ export async function importRemittanceStatement(
     },
   });
 
+  // Snapshot the same comparison layout the operator reviewed before confirming,
+  // so the report can be reopened from import history without re-uploading.
+  let comparisonReport: DeliveryComparisonReport | null = null;
+  try {
+    const now = new Date();
+    const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+      .toISOString()
+      .slice(0, 10);
+    const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0))
+      .toISOString()
+      .slice(0, 10);
+    comparisonReport = await getDeliveryComparisonReport(
+      tenantId,
+      filename,
+      content,
+      from,
+      to,
+      true,
+    );
+  } catch (compareError) {
+    console.error('Failed to build statement comparison snapshot:', compareError);
+  }
+
   let matchedCount = 0;
   let discrepancyCount = 0;
   const unmatchedRows: UnmatchedStatementRow[] = [];
@@ -234,7 +270,7 @@ export async function importRemittanceStatement(
       discrepancyCount,
       // ARGUS #512: keep the unmatched detail so the UI can explain a
       // zero-match import instead of reporting a silent success.
-      rawRows: buildStatementRawRows(rows, unmatchedRows) as never,
+      rawRows: buildStatementRawRows(rows, unmatchedRows, comparisonReport) as never,
       completedAt: new Date(),
     },
   });
@@ -258,6 +294,8 @@ export async function importRemittanceStatement(
     ...finalStatement,
     unmatchedCount: unmatchedRows.length,
     unmatched: unmatchedRows,
+    comparison: comparisonReport,
+    hasComparison: comparisonReport !== null,
   };
 }
 
@@ -293,10 +331,34 @@ export async function getStatementImportHistory(tenantId: string, limit = 25) {
     discrepancyCount: row.discrepancyCount,
     unmatchedCount: summarizeStatementImport(row).unmatchedCount,
     unmatched: readUnmatchedRows(row.rawRows),
+    hasComparison: hasComparisonReport(row.rawRows),
     parseError: row.parseError,
     uploadedAt: row.uploadedAt,
     completedAt: row.completedAt,
   }));
+}
+
+/**
+ * Load one saved comparison snapshot for import history. Tenant-scoped and
+ * fetched only when the operator opens a specific import.
+ */
+export async function getStatementImportComparison(tenantId: string, importId: string) {
+  const row = await prisma.statementImport.findFirst({
+    where: { id: importId, tenantId },
+    select: {
+      id: true,
+      filename: true,
+      uploadedAt: true,
+      rawRows: true,
+    },
+  });
+  if (!row) return null;
+  return {
+    id: row.id,
+    filename: row.filename,
+    uploadedAt: row.uploadedAt,
+    comparison: readComparisonReport(row.rawRows),
+  };
 }
 
 type MatchOutcome = 'matched' | 'discrepancy' | 'unmatched';

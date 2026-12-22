@@ -84,6 +84,9 @@ export function mapDeliveryError(error: unknown): NextResponse | null {
   if (message === 'DELIVERY_NOT_EDITABLE') return badRequest('Delivery can only be edited before dispatch');
   if (message === 'DELIVERY_NOT_DISPATCHABLE') return conflict('Delivery is not in a dispatchable state');
   if (message === 'DELIVERY_NOT_RECOVERABLE') return conflict('Delivery is not in a recoverable state');
+  if (message === 'DELIVERY_NOT_MARKABLE') {
+    return conflict('Delivery must be with the courier before it can be marked failed or returned');
+  }
   if (message === 'DELIVERY_ALREADY_DISPATCHED') return conflict('Delivery already has an active shipment');
   if (message === 'DELIVERY_MISSING_ADDRESS') return badRequest('Delivery has no shipping address');
   // NEW-F (M24-01): payment-settlement block is a state conflict, not a crash.
@@ -124,6 +127,13 @@ export function mapDeliveryError(error: unknown): NextResponse | null {
     );
   }
   if (message.startsWith('COURIER_TRACKING_FAILED')) return upstreamError('COURIER_TRACKING_FAILED', 'Could not fetch tracking from Trans Express');
+  if (message.startsWith('REDELIVERY_ROLLED_BACK_WITH_WAYBILL:')) {
+    const waybillId = message.slice('REDELIVERY_ROLLED_BACK_WITH_WAYBILL:'.length).trim();
+    return upstreamError(
+      'REDELIVERY_ROLLED_BACK_WITH_WAYBILL',
+      `Trans Express issued waybill ${waybillId} but saving the redelivery failed. Do not retry blindly; contact support with this waybill.`,
+    );
+  }
   if (message.startsWith('LOCATION_SYNC_FAILED')) return upstreamError('LOCATION_SYNC_FAILED', 'Could not sync locations from Trans Express');
   return null;
 }

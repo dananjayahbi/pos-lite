@@ -29,6 +29,14 @@ export const PermanentCancelDeliverySchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 
+/** Manual recovery-desk status update for a parcel that is already with the courier. */
+export const MarkDeliveryOutcomeSchema = z.object({
+  status: z.enum(['FAILED', 'RETURNED']),
+  reason: z.string().trim().max(500).optional(),
+  notes: z.string().trim().max(2000).optional(),
+});
+
 export type LogRecoveryActionInput = z.infer<typeof LogRecoveryActionSchema>;
 export type RedeliverDeliveryInput = z.infer<typeof RedeliverDeliverySchema>;
 export type PermanentCancelDeliveryInput = z.infer<typeof PermanentCancelDeliverySchema>;
+export type MarkDeliveryOutcomeInput = z.infer<typeof MarkDeliveryOutcomeSchema>;

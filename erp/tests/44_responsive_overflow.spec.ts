@@ -54,11 +54,11 @@ async function measure(page: Page) {
 
 async function openComparison(page: Page) {
   await page.goto(`${BASE_URL}/delivery/reconciliation`, { waitUntil: 'domcontentloaded' });
-  await page
-    .locator('#statement-compare-file')
-    .setInputFiles(path.resolve('test-artifacts', 'reconciliation', 'empty-sheet.xlsx'));
-  await page.getByRole('button', { name: /compare statement/i }).click();
-  await expect(page.getByText(/System deliveries/i).first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('recon-tab-check').waitFor({ state: 'visible', timeout: 45_000 });
+  const input = page.locator('#reconciliation-statement-file');
+  await expect(input).toBeEnabled({ timeout: 45_000 });
+  await input.setInputFiles(path.resolve('test-artifacts', 'reconciliation', 'empty-sheet.xlsx'));
+  await expect(page.getByText(/System deliveries/i).first()).toBeVisible({ timeout: 45_000 });
 }
 
 test('dense tables never clip content at 125–150% DPI', async ({ page }) => {

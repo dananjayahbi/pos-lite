@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, Ban, ChevronLeft, ChevronRight, RotateCcw, Copy, Check, Pencil, AlertTriangle } from 'lucide-react';
+import { Eye, Ban, ChevronLeft, ChevronRight, RotateCcw, Copy, Check, Pencil, AlertTriangle, Printer, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatRupee, formatShortDate, formatShortTime } from '@/lib/format';
 import { copyTextToClipboard } from '@/lib/clipboard';
@@ -31,7 +32,8 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { SaleDetailModal } from '@/components/pos/SaleDetailModal';
-import { ReturnWizardSheet } from '@/components/pos/ReturnWizardSheet';
+import { printSaleInvoice } from '@/components/delivery/invoices/printOrderInvoice';
+import { waitForPrintOverlayToClose } from '@/lib/print-session';
 import { SaleEditSheet, type EditableSale } from '@/components/sales/SaleEditSheet';
 import { saleEmptyState, saleLineCount, saleUnitCount } from '@/components/sales/saleDisplay';
 import { isReturnWindowExpired } from '@/lib/sales/return-window';
@@ -160,6 +162,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export function SaleHistoryTable() {
+  const router = useRouter();
   const { hasPermission } = usePermissions();
   const queryClient = useQueryClient();
   const canVoid = hasPermission(PERMISSIONS.SALE.voidSale);
@@ -180,11 +183,27 @@ export function SaleHistoryTable() {
   // Edit sheet (customer / date / delivery charge only)
   const [editSale, setEditSale] = useState<EditableSale | null>(null);
 
-  // Return wizard
-  const [returnSaleId, setReturnSaleId] = useState<string | null>(null);
+  // Print invoice
+  const [printingSaleId, setPrintingSaleId] = useState<string | null>(null);
 
   // Copy ID feedback
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  async function handlePrintInvoice(saleId: string) {
+    setPrintingSaleId(saleId);
+    try {
+      await printSaleInvoice(saleId);
+      await waitForPrintOverlayToClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not print invoice');
+    } finally {
+      setPrintingSaleId(null);
+    }
+  }
+
+  function openReturnPage(saleId: string) {
+    router.push(`/returns?saleId=${encodeURIComponent(saleId)}`);
+  }
 
   async function copyToClipboard(id: string) {
     const ok = await copyTextToClipboard(id);
@@ -477,6 +496,21 @@ export function SaleHistoryTable() {
                   <div className="flex items-center justify-end gap-1">
                     <button
                       type="button"
+                      onClick={() => void handlePrintInvoice(sale.id)}
+                      disabled={printingSaleId !== null}
+                      className="p-1 text-espresso hover:text-terracotta transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                      aria-label="Print invoice"
+                      title="Print invoice"
+                      data-testid={`sale-print-invoice-${sale.id}`}
+                    >
+                      {printingSaleId === sale.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Printer className="h-4 w-4" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setSelectedSaleId(sale.id)}
                       className="p-1 text-mist-ink hover:text-espresso transition-colors"
                       aria-label="View sale"
@@ -541,7 +575,14 @@ export function SaleHistoryTable() {
                         );
                       }
                       return (
-                        <button type="button" onClick={() => setReturnSaleId(sale.id)} className="p-1 text-terracotta hover:text-espresso transition-colors" aria-label="Return items">
+                        <button
+                          type="button"
+                          onClick={() => openReturnPage(sale.id)}
+                          className="p-1 text-terracotta hover:text-espresso transition-colors"
+                          aria-label="Return items"
+                          title="Return and refund"
+                          data-testid={`sale-return-${sale.id}`}
+                        >
                           <RotateCcw className="h-4 w-4" />
                         </button>
                       );
@@ -645,19 +686,6 @@ export function SaleHistoryTable() {
         open={editSale !== null}
         onOpenChange={(open) => {
           if (!open) setEditSale(null);
-        }}
-      />
-
-      {/* Return wizard */}
-      <ReturnWizardSheet
-        saleId={returnSaleId}
-        open={returnSaleId !== null}
-        onOpenChange={(open) => {
-          if (!open) setReturnSaleId(null);
-        }}
-        onReturnComplete={() => {
-          setReturnSaleId(null);
-          void queryClient.invalidateQueries({ queryKey: [SALES_QUERY_KEY] });
         }}
       />
     </div>

@@ -51,17 +51,39 @@ export async function fetchOrderInvoice(deliveryId: string): Promise<OrderInvoic
   return json.data as OrderInvoiceData;
 }
 
+/** Fetch the assembled invoice payload for a POS/ERP sale. */
+export async function fetchSaleInvoice(saleId: string): Promise<OrderInvoiceData> {
+  const res = await fetch(`/api/store/sales/${saleId}/invoice`, {
+    headers: { Accept: 'application/json' },
+  });
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.error?.message ?? 'Failed to load sale invoice');
+  }
+  return json.data as OrderInvoiceData;
+}
+
+function renderInvoiceOverlay(data: OrderInvoiceData): void {
+  renderPrintOverlay(
+    <InvoicePrintFrame>
+      <OrderInvoice data={data} />
+    </InvoicePrintFrame>,
+  );
+}
+
 /**
  * Renders a single order's invoice into the print overlay and triggers the
  * print dialog. Used from order/delivery detail and row-level actions.
  */
 export async function printOrderInvoice(deliveryId: string): Promise<void> {
   const data = await fetchOrderInvoice(deliveryId);
-  renderPrintOverlay(
-    <InvoicePrintFrame>
-      <OrderInvoice data={data} />
-    </InvoicePrintFrame>,
-  );
+  renderInvoiceOverlay(data);
+}
+
+/** Print the A4 invoice for a sale row from the Sales page. */
+export async function printSaleInvoice(saleId: string): Promise<void> {
+  const data = await fetchSaleInvoice(saleId);
+  renderInvoiceOverlay(data);
 }
 
 /**

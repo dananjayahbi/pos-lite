@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { Printer, Package, Tag, FileText, Loader2 } from 'lucide-react';
+import { Printer, Package, Tag, FileText, Loader2, Send } from 'lucide-react';
 
 interface BulkActionBarProps {
   count: number;
@@ -9,10 +9,13 @@ interface BulkActionBarProps {
   canDispatch: boolean;
   onStatusChange: () => void;
   onCreateDelivery: () => void;
+  onDispatchToCourier?: () => void;
   onPrint: () => void;
   onPrintInvoices: () => void;
   /** "Prepare for delivery" mutation is running. */
   isCreatingDelivery?: boolean;
+  /** Bulk courier dispatch is running. */
+  isDispatching?: boolean;
   /** Bulk waybill printing is running (dialog open / overlay cleanup). */
   isPrintingWaybills?: boolean;
   /** Bulk invoice printing is running. */
@@ -29,15 +32,20 @@ export function BulkActionBar({
   canDispatch,
   onStatusChange,
   onCreateDelivery,
+  onDispatchToCourier,
   onPrint,
   onPrintInvoices,
   isCreatingDelivery = false,
+  isDispatching = false,
   isPrintingWaybills = false,
   isPrintingInvoices = false,
   isBusy = false,
   waybillPrintDisabled = false,
 }: BulkActionBarProps) {
   if (count === 0) return null;
+
+  const busy =
+    isBusy || isCreatingDelivery || isDispatching || isPrintingWaybills || isPrintingInvoices;
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-espresso/10 bg-pearl px-4 py-2.5">
@@ -47,7 +55,7 @@ export function BulkActionBar({
           size="sm"
           variant="outline"
           onClick={onStatusChange}
-          disabled={isBusy || isCreatingDelivery || isPrintingWaybills || isPrintingInvoices}
+          disabled={busy}
         >
           <Tag className="mr-1.5 h-4 w-4" />
           Change status
@@ -58,7 +66,7 @@ export function BulkActionBar({
           size="sm"
           variant="outline"
           onClick={onCreateDelivery}
-          disabled={isBusy || isCreatingDelivery || isPrintingWaybills || isPrintingInvoices}
+          disabled={busy}
           aria-busy={isCreatingDelivery}
         >
           {isCreatingDelivery ? (
@@ -69,11 +77,29 @@ export function BulkActionBar({
           {isCreatingDelivery ? 'Preparing…' : 'Prepare for delivery'}
         </Button>
       )}
+      {canDispatch && onDispatchToCourier && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={onDispatchToCourier}
+          disabled={busy}
+          aria-busy={isDispatching}
+          title="Send selected Pending Dispatch orders to the courier with automatic waybills"
+          data-testid="bulk-dispatch"
+        >
+          {isDispatching ? (
+            <Loader2 className="mr-1.5 h-4 w-4 animate-spin" data-testid="loading-spinner" />
+          ) : (
+            <Send className="mr-1.5 h-4 w-4" />
+          )}
+          {isDispatching ? 'Dispatching…' : 'Dispatch to Courier'}
+        </Button>
+      )}
       <Button
         size="sm"
         variant="outline"
         onClick={onPrint}
-        disabled={isBusy || isPrintingInvoices || waybillPrintDisabled}
+        disabled={busy || waybillPrintDisabled}
         aria-busy={isPrintingWaybills}
         title={waybillPrintDisabled ? 'Waybill printing is disabled' : undefined}
         data-testid="bulk-waybills"
@@ -89,7 +115,7 @@ export function BulkActionBar({
         size="sm"
         variant="outline"
         onClick={onPrintInvoices}
-        disabled={isBusy || isPrintingWaybills}
+        disabled={busy}
         aria-busy={isPrintingInvoices}
         data-testid="bulk-invoices"
       >

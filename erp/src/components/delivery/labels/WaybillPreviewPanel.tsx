@@ -1,0 +1,98 @@
+'use client';
+
+import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useLabelTemplate } from '@/hooks/delivery';
+import { usePermissions } from '@/hooks/usePermissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
+import { LabelTemplateForm } from './LabelTemplateForm';
+import { LabelPreview } from './LabelPreview';
+import {
+  labelTemplateErrorMessage,
+  resolveLabelTemplate,
+  resolveLabelTemplateViewState,
+} from './labelTemplateState';
+
+/** Waybill Preview tab inside Courier Settings. */
+export function WaybillPreviewPanel() {
+  const {
+    data,
+    branding,
+    saved,
+    meta,
+    isLoading,
+    isError,
+    error,
+    isFetching,
+    refetch,
+    reset,
+  } = useLabelTemplate();
+  const { hasPermission } = usePermissions();
+  const canManage = hasPermission(PERMISSIONS.DELIVERY.manageLabelTemplate);
+
+  const viewState = resolveLabelTemplateViewState({
+    isError,
+    isLoading,
+    hasTemplate: Boolean(data),
+  });
+  const template = resolveLabelTemplate(data, branding);
+
+  if (viewState === 'loading') {
+    return (
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Skeleton className="h-96 w-full" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  // ARGUS #298 — a failed read must never render a blank, save-enabled form
+  // (saving it would overwrite the real sender identity).
+  if (viewState !== 'ready') {
+    return (
+      <div
+        role="alert"
+        className="flex flex-col items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-6 py-16 text-center"
+      >
+        <AlertTriangle className="h-12 w-12 text-red-500" />
+        <p className="font-display text-lg font-medium text-red-800">
+          Waybill template failed to load
+        </p>
+        <p className="font-body max-w-md text-sm text-red-600">
+          {labelTemplateErrorMessage(
+            error,
+            'The waybill template could not be loaded. Printing and saving are disabled until it loads.',
+          )}
+        </p>
+        <p className="font-body text-xs text-red-600">
+          The saved sender details are safe; retry before editing them.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="border-red-200 bg-white text-red-700 hover:bg-red-100"
+          onClick={() => refetch()}
+          disabled={isFetching}
+        >
+          <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+          {isFetching ? 'Retrying…' : 'Retry'}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <LabelTemplateForm
+        template={template}
+        meta={meta}
+        canReset={canManage && saved}
+        hasSavedOverride={saved}
+        isResetting={reset.isPending}
+        onReset={() => reset.mutate()}
+      />
+      <LabelPreview template={template} />
+    </div>
+  );
+}

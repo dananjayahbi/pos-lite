@@ -57,8 +57,10 @@ export interface OrderInvoiceData {
   deliveryFee: number | null;
   codAmount: number;
   totalAmount: number;
-  /** How the customer pays: COD or CARD (order-level enum). */
-  paymentMethod: 'COD' | 'CARD';
+  /** Payment tender (COD, CARD, CASH, BANK_TRANSFER, ...). */
+  paymentMethod: string;
+  /** Tenant-facing tender label when the sale captured a custom method name. */
+  paymentMethodName?: string | null;
   paymentStatus: 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
   /** Card brand / gateway method when known (e.g. "VISA"). */
   paymentDetail?: string | null;

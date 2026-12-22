@@ -9,7 +9,12 @@ import { prisma } from '@/lib/prisma';
 import { PageContainer } from '@/components/shared/PageContainer';
 import { ReconciliationClient } from './ReconciliationClient';
 
-export default async function ReconciliationPage() {
+export default async function ReconciliationPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
   const session = await auth();
   if (!session?.user) redirect('/login');
   const tenantId = session.user.tenantId;
@@ -26,9 +31,13 @@ export default async function ReconciliationPage() {
     redirect('/dashboard');
   }
 
+  // Single-page flow: the default tab is Statement Check & Settle. Legacy
+  // links to ?tab=import or ?tab=compare land on the same combined tab.
+  const initialTab: 'check' | 'ledger' = params.tab === 'ledger' ? 'ledger' : 'check';
+
   return (
     <PageContainer>
-      <ReconciliationClient />
+      <ReconciliationClient initialTab={initialTab} />
     </PageContainer>
   );
 }

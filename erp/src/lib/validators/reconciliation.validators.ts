@@ -8,6 +8,8 @@ import {
 
 export const ReconciliationFiltersSchema = z.object({
   status: z.nativeEnum(ReconciliationStatus).optional(),
+  /** Comma-separated statuses for the default "Needs attention" ledger view. */
+  statuses: z.string().max(300).optional(),
   category: z.nativeEnum(DiscrepancyCategory).optional(),
   matchMethod: z.nativeEnum(ReconciliationMatchMethod).optional(),
   search: z.string().max(200).optional(),

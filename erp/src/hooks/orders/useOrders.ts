@@ -123,3 +123,32 @@ export function useBulkCreateDelivery() {
     },
   });
 }
+
+/** Bulk "dispatch to courier" for selected ready deliveries. */
+export function useBulkDispatchDeliveries() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (deliveryIds: string[]) => {
+      const res = await fetch('/api/store/orders/bulk-dispatch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deliveryIds }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error?.message ?? 'Bulk dispatch failed');
+      return json.data as BulkResultItem[];
+    },
+    onSuccess: (results) => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['deliveries'] });
+      queryClient.invalidateQueries({ queryKey: ['delivery'] });
+      // Courier dispatch can consume packaging stock.
+      queryClient.invalidateQueries({ queryKey: ['packaging'] });
+      queryClient.invalidateQueries({ queryKey: ['packaging-history'] });
+      toastBulkResult(results, 'Dispatched');
+    },
+    onError: (error: Error) => {
+      toast.error(error.message);
+    },
+  });
+}

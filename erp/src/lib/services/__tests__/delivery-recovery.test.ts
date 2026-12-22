@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { aggregateRecoveryStaff } from '../recovery-stats.service';
-import { LogRecoveryActionSchema, RedeliverDeliverySchema, PermanentCancelDeliverySchema } from '@/lib/validators/recovery.validators';
+import {
+  LogRecoveryActionSchema,
+  RedeliverDeliverySchema,
+  PermanentCancelDeliverySchema,
+  MarkDeliveryOutcomeSchema,
+} from '@/lib/validators/recovery.validators';
 
 const staff = { id: 'u1', email: 'staff@example.com', role: 'DISPATCH_STAFF' };
 
@@ -98,5 +103,14 @@ describe('recovery validators', () => {
     const parsed = PermanentCancelDeliverySchema.safeParse({ reason: 'recipient moved' });
     expect(parsed.success).toBe(true);
     expect(parsed.data?.reason).toBe('recipient moved');
+  });
+
+  it('accepts manual FAILED/RETURNED outcomes and rejects other statuses', () => {
+    expect(
+      MarkDeliveryOutcomeSchema.safeParse({ status: 'FAILED', reason: 'customer unreachable' })
+        .success,
+    ).toBe(true);
+    expect(MarkDeliveryOutcomeSchema.safeParse({ status: 'RETURNED' }).success).toBe(true);
+    expect(MarkDeliveryOutcomeSchema.safeParse({ status: 'DELIVERED' }).success).toBe(false);
   });
 });

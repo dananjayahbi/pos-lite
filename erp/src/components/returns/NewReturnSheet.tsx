@@ -100,17 +100,23 @@ interface NewReturnSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  initialSaleId?: string | undefined;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheetProps) {
+export function NewReturnSheet({
+  open,
+  onOpenChange,
+  onSuccess,
+  initialSaleId,
+}: NewReturnSheetProps) {
   const qc = useQueryClient();
   const { data: session } = useSession();
   const currentUserId = session?.user?.id ?? '';
 
-  const [saleIdInput, setSaleIdInput] = useState('');
-  const [queriedSaleId, setQueriedSaleId] = useState('');
+  const [saleIdInput, setSaleIdInput] = useState(initialSaleId ?? '');
+  const [queriedSaleId, setQueriedSaleId] = useState(initialSaleId ?? '');
   const [returnLines, setReturnLines] = useState<ReturnLine[]>([]);
   const [refundMode, setRefundMode] = useState<RefundOptionMode>('ACCOUNT');
   const [refundAccountId, setRefundAccountId] = useState<string | undefined>(undefined);
@@ -141,6 +147,14 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
     const trimmed = saleIdInput.trim();
     if (trimmed) setQueriedSaleId(trimmed);
   }
+
+  // Prefill and auto-lookup when the Sales page Return action opens this sheet.
+  useEffect(() => {
+    if (!open || !initialSaleId) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSaleIdInput(initialSaleId);
+    setQueriedSaleId(initialSaleId);
+  }, [open, initialSaleId]);
 
   // Initialise return lines when sale data loads
   useEffect(() => {

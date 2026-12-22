@@ -1036,7 +1036,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                     Deliver to customer
                   </span>
                   <span className="text-sand-ink block text-xs">
-                    Creates a delivery in Dispatch Orders. For COD the courier collects goods +
+                    Creates a delivery in Deliveries &amp; Dispatch. For COD the courier collects goods +
                     delivery charge on delivery; prepaid sales collect nothing and the Delivery
                     Charge is used as the shipping fee.
                   </span>

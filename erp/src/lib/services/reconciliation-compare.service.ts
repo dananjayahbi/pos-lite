@@ -30,6 +30,7 @@ export async function getDeliveryComparisonReport(
   buffer: Buffer,
   from: string,
   to: string,
+  autoRange = false,
 ): Promise<DeliveryComparisonReport> {
   const parsed = parseRemittanceFile(filename, buffer);
   const statementRows = toStatementRows(parsed);
@@ -46,11 +47,11 @@ export async function getDeliveryComparisonReport(
   if (
     span !== null &&
     statementRows.length > 0 &&
-    !hasStatementRowInRange(statementRows, from, to)
+    (autoRange || !hasStatementRowInRange(statementRows, from, to))
   ) {
     effectiveFrom = span.from;
     effectiveTo = span.to;
-    rangeAdjusted = true;
+    rangeAdjusted = !autoRange;
   }
 
   const rangeStart = new Date(`${effectiveFrom}T00:00:00.000Z`);

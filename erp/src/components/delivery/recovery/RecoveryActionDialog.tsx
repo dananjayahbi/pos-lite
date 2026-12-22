@@ -13,7 +13,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 
-export type RecoveryActionKind = 'FOLLOW_UP_CALL' | 'RESCHEDULED' | 'REDELIVERED' | 'CANCELLED';
+export type RecoveryActionKind =
+  | 'FOLLOW_UP_CALL'
+  | 'RESCHEDULED'
+  | 'REDELIVERED'
+  | 'CANCELLED'
+  | 'MARK_FAILED'
+  | 'MARK_RETURNED';
 
 interface RecoveryActionDialogProps {
   open: boolean;
@@ -35,14 +41,20 @@ const KIND_TITLE: Record<RecoveryActionKind, string> = {
   RESCHEDULED: 'Reschedule Delivery',
   REDELIVERED: 'Redeliver Delivery',
   CANCELLED: 'Permanently Cancel Delivery',
+  MARK_FAILED: 'Mark Delivery as Failed',
+  MARK_RETURNED: 'Mark Delivery as Returned',
 };
 
 const KIND_DESCRIPTION: Record<RecoveryActionKind, string> = {
   FOLLOW_UP_CALL: 'Record a follow-up call with the recipient. Use the failure reason above as context.',
-  RESCHEDULED: 'Mark this delivery as rescheduled with the courier.',
+  RESCHEDULED: 'Record a reschedule request in the recovery history.',
   REDELIVERED: 'Create a new courier shipment and re-push this failed delivery.',
   CANCELLED: 'Permanently cancel this delivery. Inventory and packaging will be reversed.',
+  MARK_FAILED: 'Move this active courier parcel into Failed Deliveries & Recovery.',
+  MARK_RETURNED: 'Mark this parcel as returned and clear its pending COD receivable.',
 };
+
+const NEEDS_REASON: readonly RecoveryActionKind[] = ['CANCELLED', 'MARK_FAILED', 'MARK_RETURNED'];
 
 export function RecoveryActionDialog({
   open,
@@ -100,13 +112,21 @@ export function RecoveryActionDialog({
             </div>
           )}
 
-          {kind === 'CANCELLED' ? (
+          {NEEDS_REASON.includes(kind) ? (
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-espresso">Cancel reason</label>
+              <label className="text-sm font-medium text-espresso">
+                {kind === 'CANCELLED' ? 'Cancel reason' : 'Reason'}
+              </label>
               <Textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="Reason for permanent cancel"
+                placeholder={
+                  kind === 'CANCELLED'
+                    ? 'Reason for permanent cancel'
+                    : kind === 'MARK_FAILED'
+                      ? 'Why is this delivery failed?'
+                      : 'Why was this parcel returned?'
+                }
                 rows={2}
               />
             </div>

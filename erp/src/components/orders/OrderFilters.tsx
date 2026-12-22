@@ -9,19 +9,18 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { DELIVERY_STATUSES } from '@/lib/validators/delivery.validators';
-import {
-  dispatchQueueLabel,
-  type DispatchStatusSelection,
-} from './dispatchQueue';
+import type { DispatchStatusSelection } from './dispatchQueue';
 
 interface OrderFiltersProps {
   search: string;
-  /** `'queue'` is the dispatch-focused default; `null` means all statuses. */
+  /** `null` means "All statuses" in the All Deliveries dropdown. */
   selection: DispatchStatusSelection;
-  /** Per-status workload counts for the current search (ARGUS #269). */
+  /** Per-status workload counts for the current search. */
   counts?: Record<string, number> | undefined;
   onSearchChange: (value: string) => void;
   onSelectionChange: (value: DispatchStatusSelection) => void;
+  /** The Dispatch Queue tab only searches; it has no status dropdown. */
+  showStatusFilter?: boolean;
 }
 
 function withCount(label: string, count: number | undefined): string {
@@ -34,9 +33,10 @@ export function OrderFilters({
   counts,
   onSearchChange,
   onSelectionChange,
+  showStatusFilter = true,
 }: OrderFiltersProps) {
-  const queueCount =
-    (counts?.PLACED ?? 0) + (counts?.PENDING_DISPATCH ?? 0);
+  const selectValue =
+    selection && selection !== 'queue' ? selection : '__all';
 
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -44,35 +44,35 @@ export function OrderFilters({
         value={search}
         onChange={(e) => onSearchChange(e.target.value)}
         placeholder="Search orders, customers, phone, waybills..."
-        className="w-72"
+        className="w-full sm:w-72"
       />
-      <Select
-        value={selection ?? '__all'}
-        onValueChange={(v) => {
-          if (v === '__all') onSelectionChange(null);
-          else if (v === 'queue') onSelectionChange('queue');
-          else onSelectionChange(v as Exclude<DispatchStatusSelection, 'queue' | null>);
-        }}
-      >
-        <SelectTrigger className="w-56">
-          <SelectValue placeholder="Dispatch queue" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="queue">
-            {counts === undefined ? 'Dispatch queue' : dispatchQueueLabel(queueCount)}
-          </SelectItem>
-          <SelectItem value="__all">All statuses</SelectItem>
-          {DELIVERY_STATUSES.map((s) => (
-            <SelectItem key={s} value={s}>
-              {withCount(s.replace(/_/g, ' ').toLowerCase(), counts?.[s])}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {counts && counts.DELIVERED !== undefined && (
-        <span className="font-body text-xs text-espresso/60">
-          {counts.DELIVERED} delivered · {counts.CANCELED ?? 0} canceled
-        </span>
+      {showStatusFilter && (
+        <>
+          <Select
+            value={selectValue}
+            onValueChange={(v) => {
+              if (v === '__all') onSelectionChange(null);
+              else onSelectionChange(v as Exclude<DispatchStatusSelection, 'queue' | null>);
+            }}
+          >
+            <SelectTrigger className="w-full sm:w-56" aria-label="Filter by status">
+              <SelectValue placeholder="All statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all">All statuses</SelectItem>
+              {DELIVERY_STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {withCount(s.replace(/_/g, ' ').toLowerCase(), counts?.[s])}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {counts && counts.DELIVERED !== undefined && (
+            <span className="font-body text-xs text-espresso/60">
+              {counts.DELIVERED} delivered · {counts.CANCELED ?? 0} canceled
+            </span>
+          )}
+        </>
       )}
     </div>
   );

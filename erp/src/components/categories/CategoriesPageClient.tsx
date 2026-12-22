@@ -10,6 +10,7 @@ import { CategoryEditDialog } from '@/components/categories/CategoryEditDialog';
 import { DeleteConfirmDialog } from '@/components/shared/DeleteConfirmDialog';
 import { PageSkeleton } from '@/components/skeletons';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Plus } from 'lucide-react';
 
 interface CategoriesPageClientProps {
@@ -127,24 +128,20 @@ export function CategoriesPageClient({ permissions }: CategoriesPageClientProps)
         </div>
 
         {/* ARGUS #172: soft-deleted categories are recoverable, not lost. */}
-        <div className="flex items-center gap-1" role="group" aria-label="Category view">
-          <Button
-            size="sm"
-            variant={view === 'active' ? 'secondary' : 'ghost'}
-            aria-pressed={view === 'active'}
-            onClick={() => switchView('active')}
-          >
-            Active
-          </Button>
-          <Button
-            size="sm"
-            variant={view === 'deleted' ? 'secondary' : 'ghost'}
-            aria-pressed={view === 'deleted'}
-            onClick={() => switchView('deleted')}
-          >
-            Deleted
-          </Button>
-        </div>
+        <Tabs
+          value={view}
+          onValueChange={(value) => switchView(value as 'active' | 'deleted')}
+          className="gap-0"
+        >
+          <TabsList aria-label="Category view">
+            <TabsTrigger value="active" className="font-body px-3">
+              Active
+            </TabsTrigger>
+            <TabsTrigger value="deleted" className="font-body px-3">
+              Deleted
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         <CategoryList
           categories={categories}

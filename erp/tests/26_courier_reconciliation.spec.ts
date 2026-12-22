@@ -449,9 +449,9 @@ test.describe('§5 Chaos, button spamming & race conditions', () => {
     await login(page, OWNER_EMAIL, OWNER_PASSWORD);
     await page.goto(`${BASE_URL}/delivery/reconciliation`);
     await page.waitForLoadState('networkidle');
-    // The upload input is sr-only; drive it directly.
-    const input = page.locator('#remittance-csv');
-    await expect(input).toHaveCount(1);
+    // The single statement upload input is sr-only; drive it directly.
+    const input = page.locator('#reconciliation-statement-file');
+    await expect(input).toBeEnabled({ timeout: 45_000 });
     // Rapid double set of the same file via setInputFiles.
     const csv = remittanceCsv([`WB-R2-${RUN_TAG},300,10,OK,2026-09-05`]);
     await input.setInputFiles({ name: `recon-r2-${RUN_TAG}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) });
@@ -486,7 +486,8 @@ test.describe('§6 Hardware & device simulation', () => {
     await login(page, OWNER_EMAIL, OWNER_PASSWORD);
     await page.goto(`${BASE_URL}/delivery/reconciliation`);
     await page.waitForLoadState('networkidle');
-    const input = page.locator('#remittance-csv');
+    const input = page.locator('#reconciliation-statement-file');
+    await expect(input).toBeEnabled({ timeout: 45_000 });
     const csv = remittanceCsv([
       `WB-H1A-${RUN_TAG},1000,50,SETTLED,2026-09-06`,
       `WB-H1B-${RUN_TAG},1500,60,SETTLED,2026-09-06`,
@@ -537,13 +538,15 @@ test.describe('§7 Network resilience & offline sync', () => {
     await page.waitForLoadState('networkidle');
     await page.route(/\/api\/store\/reconciliation\/import/, (route) =>
       route.fulfill({ status: 504, body: JSON.stringify({ success: false, error: { message: 'gateway timeout' } }) }));
-    const input = page.locator('#remittance-csv');
+    const input = page.locator('#reconciliation-statement-file');
+    await expect(input).toBeEnabled({ timeout: 45_000 });
     const csv = remittanceCsv([`WB-N2-${RUN_TAG},100,5,OK,2026-09-06`]);
     await input.setInputFiles({ name: `n2-${RUN_TAG}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) });
     await page.waitForTimeout(1500);
-    // Error toast appears (sonner/toast) and the upload control is still usable.
-    const toastVisible = await page.getByText(/gateway timeout|failed to import/i).isVisible().catch(() => false);
-    expect(toastVisible, 'expected an error toast after a 504 import').toBe(true);
+    // Error surfaces inline and as a toast; nothing was imported.
+    const toastVisible = await page.getByText(/gateway timeout|failed to import/i).first().isVisible().catch(() => false);
+    expect(toastVisible, 'expected an error message after a 504 upload').toBe(true);
+    await expect(page.getByRole('button', { name: 'Confirm import & settle' })).toHaveCount(0);
     await page.unroute(/\/api\/store\/reconciliation\/import/);
   });
 
@@ -917,64 +920,61 @@ test.describe('§X Delivery comparison', () => {
     expect(report.warnings.map((warning: any) => warning.code)).toEqual(['NO_SYSTEM_DELIVERIES']);
   });
 
-  test('X7: UI never shows the green "no differences" state for an out-of-range sheet', async ({ page }) => {
+  test('X7: one-upload check uses the statement period and never shows a false all-clear', async ({ page }) => {
     await login(page, OWNER_EMAIL, OWNER_PASSWORD);
     await page.goto(`${BASE_URL}/delivery/reconciliation`);
     await page.waitForLoadState('networkidle');
+
+    const input = page.locator('#reconciliation-statement-file');
+    await expect(input).toBeEnabled({ timeout: 45_000 });
 
     const file = xlsxStatement([
       ['2026-06-01 10:00:00', 'BA940001', 'TRA-QA-3', 'QA-4', 2000, 2000, 300, 1700, 'Delivered'],
       ['2026-06-02 10:00:00', 'BA940002', 'TRA-QA-3', 'QA-5', 2500, 2500, 300, 2200, 'Delivered'],
     ]);
-    await page.locator('#statement-compare-file').setInputFiles({
+    await input.setInputFiles({
       name: `outside-${RUN_TAG}.xlsx`,
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       buffer: file,
     });
-    await page.getByRole('button', { name: 'Compare statement' }).click();
 
-    // The page default is the current month (Nov 2026); the sheet is June.
-    await expect(page.getByText(/does not overlap this sheet/i)).toBeVisible();
+    // The check auto-uses the sheet period and warns when our system has no deliveries.
+    await expect(page.getByText(/Statement period 2026-06-01 to 2026-06-02/)).toBeVisible({
+      timeout: 45_000,
+    });
     await expect(page.getByText(/No differences in this range/i)).toHaveCount(0);
     await expect(page.getByText(/Sheet covers 2026-06-01/)).toBeVisible();
     await expect(page.getByText('Not in system', { exact: true }).first()).toBeVisible();
-
-    // The date fields now reflect the period that was actually compared.
-    const dates = page.locator('input[type="date"]');
-    await expect(dates.first()).toHaveValue('2026-06-01');
-    await expect(dates.nth(1)).toHaveValue('2026-06-02');
+    await expect(page.getByText(/does not overlap this sheet/i)).toHaveCount(0);
   });
 
-  test('X8: Reset clears the comparison, filters and chosen file but keeps the dates', async ({
+  test('X8: Check another statement clears the check, filters and chosen file', async ({
     page,
   }) => {
     await login(page, OWNER_EMAIL, OWNER_PASSWORD);
     await page.goto(`${BASE_URL}/delivery/reconciliation`);
     await page.waitForLoadState('networkidle');
 
+    const input = page.locator('#reconciliation-statement-file');
+    await expect(input).toBeEnabled({ timeout: 45_000 });
     const resetButton = page.getByRole('button', { name: 'Reset comparison' });
-    // Nothing to clear before a comparison is started.
-    await expect(resetButton).toBeDisabled();
-
-    const dates = page.locator('input[type="date"]');
-    await dates.first().fill('2026-07-01');
-    await dates.nth(1).fill('2026-07-31');
+    // Nothing to clear before a check is started.
+    await expect(resetButton).toHaveCount(0);
 
     const file = xlsxStatement([
       ['2026-07-13 10:00:00', 'BA950001', 'TRA-QA-4', 'QA-6', 3900, 3900, 475, 3425, 'Delivered'],
     ]);
-    await page.locator('#statement-compare-file').setInputFiles({
+    await input.setInputFiles({
       name: `reset-${RUN_TAG}.xlsx`,
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       buffer: file,
     });
-    await page.getByRole('button', { name: 'Compare statement' }).click();
 
-    await expect(page.getByText('System deliveries')).toBeVisible();
+    await expect(page.getByText('System deliveries')).toBeVisible({ timeout: 45_000 });
     await expect(page.getByText('Statement rows')).toBeVisible();
     await expect(resetButton).toBeEnabled();
 
-    // Add a filter so Reset has to restore the default view as well.
+    // Add a filter so reset has to restore the default view as well.
     await page.getByLabel('Filter comparison rows').fill('BA950001');
     await expect(page.getByLabel('Filter comparison rows')).toHaveValue('BA950001');
 
@@ -984,30 +984,25 @@ test.describe('§X Delivery comparison', () => {
     await expect(page.getByText('System deliveries')).toHaveCount(0);
     await expect(page.getByText('Statement rows')).toHaveCount(0);
     await expect(page.getByLabel('Filter comparison rows')).toHaveCount(0);
-    await expect(resetButton).toBeDisabled();
+    await expect(resetButton).toHaveCount(0);
     await expect
       .poll(() =>
-        page.locator('#statement-compare-file').evaluate((el) => {
+        page.locator('#reconciliation-statement-file').evaluate((el) => {
           const input = el as HTMLInputElement;
           return input.files?.length ?? 0;
         }),
       )
       .toBe(0);
 
-    // The operator usually retries the same period: dates are preserved.
-    await expect(dates.first()).toHaveValue('2026-07-01');
-    await expect(dates.nth(1)).toHaveValue('2026-07-31');
-
-    // A second sheet can be compared without reloading the page.
-    await page.locator('#statement-compare-file').setInputFiles({
+    // A second sheet can be checked without reloading the page.
+    await input.setInputFiles({
       name: `reset2-${RUN_TAG}.xlsx`,
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       buffer: xlsxStatement([
         ['2026-07-13 10:00:00', 'BA950002', 'TRA-QA-4', 'QA-7', 1000, 1000, 100, 900, 'Delivered'],
       ]),
     });
-    await page.getByRole('button', { name: 'Compare statement' }).click();
-    await expect(page.getByText('System deliveries')).toBeVisible();
+    await expect(page.getByText('System deliveries')).toBeVisible({ timeout: 45_000 });
   });
 });
 

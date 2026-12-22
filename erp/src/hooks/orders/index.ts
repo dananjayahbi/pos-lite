@@ -3,4 +3,5 @@ export {
   useOrders,
   useBulkStatusChange,
   useBulkCreateDelivery,
+  useBulkDispatchDeliveries,
 } from './useOrders';

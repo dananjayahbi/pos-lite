@@ -661,7 +661,7 @@ export async function dispatchDelivery(
     });
 
       return { dispatched: updated, deductions };
-      });
+      }, { maxWait: 10_000, timeout: 30_000 });
     } catch (error) {
       // The courier already issued a waybill; the local transaction rolled
       // back. Make the orphan explicit instead of losing it (dispatch/courier

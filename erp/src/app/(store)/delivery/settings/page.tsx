@@ -11,7 +11,12 @@ import { PageContainer } from '@/components/shared/PageContainer';
 
 export const metadata = { title: 'Courier Settings | RuhunuWedagedara' };
 
-export default async function DeliverySettingsPage() {
+export default async function DeliverySettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
   const session = await auth();
   if (!session?.user) redirect('/login');
   const tenantId = session.user.tenantId;
@@ -28,9 +33,11 @@ export default async function DeliverySettingsPage() {
     redirect('/dashboard');
   }
 
+  const initialTab = params.tab === 'waybill-preview' ? 'waybill-preview' : 'account';
+
   return (
-    <PageContainer maxWidth="md">
-      <CourierSettingsForm />
+    <PageContainer maxWidth="xl">
+      <CourierSettingsForm initialTab={initialTab} />
     </PageContainer>
   );
 }

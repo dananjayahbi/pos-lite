@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ArrowLeft, Pencil, Trash2, AlertCircle, GitMerge } from 'lucide-react';
 import { formatRupee, formatShortDate } from '@/lib/format';
 import { formatCustomerPhone } from '@/lib/services/customerDisplay.core';
@@ -429,23 +430,20 @@ export default function CustomerDetailPage({
         preferredCategories={customer.preferredCategories}
       />
 
-      {/* Manual Tabs */}
-      <div className="flex gap-1 border-b border-sand/30">
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setActiveTab(t.key)}
-            className={`px-4 py-2 text-sm font-medium transition-colors border-b-2 -mb-px ${
-              activeTab === t.key
-                ? 'border-terracotta text-terracotta'
-                : 'border-transparent text-sand-ink hover:text-espresso'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* Customer detail tabs */}
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as Tab)}
+        className="gap-0"
+      >
+        <TabsList>
+          {tabs.map((t) => (
+            <TabsTrigger key={t.key} value={t.key} className="font-body px-3">
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       {/* Tab Content */}
       {activeTab === 'purchases' && (

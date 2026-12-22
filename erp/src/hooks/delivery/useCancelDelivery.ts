@@ -18,6 +18,7 @@ export function useCancelDelivery() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deliveries'] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['delivery'] });
       toast.success('Delivery cancelled');
     },

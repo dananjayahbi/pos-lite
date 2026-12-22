@@ -10,12 +10,19 @@ import {
   useLogRecoveryAction,
   useRedeliverDelivery,
   usePermanentCancelDelivery,
+  useMarkDeliveryOutcome,
 } from '@/hooks/delivery';
 import { usePermissions } from '@/hooks/usePermissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import type { DeliveryDetail } from '@/types/delivery';
 
 const RECOVERABLE_STATUSES = ['FAILED', 'RETURNED'];
+const ACTIVE_COURIER_STATUSES = [
+  'DISPATCHED',
+  'IN_TRANSIT',
+  'OUT_FOR_DELIVERY',
+  'PENDING_PICKUP',
+];
 
 /**
  * Failed-order recovery section (docs 43/44/45). Rendered on the delivery detail
@@ -30,15 +37,21 @@ export function RecoverySection({ delivery }: { delivery: DeliveryDetail }) {
   const logAction = useLogRecoveryAction();
   const redeliver = useRedeliverDelivery();
   const cancel = usePermanentCancelDelivery();
+  const markOutcome = useMarkDeliveryOutcome();
 
   const [dialog, setDialog] = useState<RecoveryActionKind | null>(null);
 
   const recoverable = RECOVERABLE_STATUSES.includes(delivery.status);
+  const canMarkOutcome =
+    canManage && ACTIVE_COURIER_STATUSES.includes(delivery.status);
   const hasHistory = (delivery.attempts?.length ?? 0) > 0;
   const showFailure = !!delivery.failureReason;
 
   const submitting =
-    logAction.isPending || redeliver.isPending || cancel.isPending;
+    logAction.isPending ||
+    redeliver.isPending ||
+    cancel.isPending ||
+    markOutcome.isPending;
 
   if (!canManage && !showFailure && !hasHistory && !recoverable) return null;
 
@@ -62,6 +75,15 @@ export function RecoverySection({ delivery }: { delivery: DeliveryDetail }) {
       });
     } else if (dialog === 'CANCELLED') {
       cancel.mutate({ id: delivery.id, data: { reason: values.reason, notes: values.notes } });
+    } else if (dialog === 'MARK_FAILED' || dialog === 'MARK_RETURNED') {
+      markOutcome.mutate({
+        id: delivery.id,
+        data: {
+          status: dialog === 'MARK_FAILED' ? 'FAILED' : 'RETURNED',
+          reason: values.reason,
+          notes: values.notes,
+        },
+      });
     }
     setDialog(null);
   }
@@ -78,6 +100,38 @@ export function RecoverySection({ delivery }: { delivery: DeliveryDetail }) {
             <p className="mt-2 text-sm text-espresso/60">
               Use the actions below to recover this delivery.
             </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {canMarkOutcome && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-espresso">Mark Courier Outcome</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-espresso/60">
+              If the courier does not report the outcome, move this active parcel into the
+              recovery queue.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setDialog('MARK_FAILED')}
+                data-testid="mark-failed-button"
+              >
+                Mark Failed
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setDialog('MARK_RETURNED')}
+                data-testid="mark-returned-button"
+              >
+                Mark Returned
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}

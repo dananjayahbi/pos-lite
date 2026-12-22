@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
@@ -483,32 +484,29 @@ export function StockTakeReview({ sessionId, permissions, userId }: StockTakeRev
       )}
 
       {/* Tab navigation */}
-      <div className="flex gap-1 rounded-lg border border-sand bg-linen p-1">
-        {tabs.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveTab(tab.key)}
-            className={`flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-              resolvedTab === tab.key
-                ? 'bg-white text-espresso shadow-sm'
-                : 'text-mist-ink hover:text-espresso'
-            }`}
-          >
-            {tab.label}
-            <Badge
-              variant={resolvedTab === tab.key ? 'default' : 'secondary'}
-              className={
-                tab.amber && resolvedTab !== tab.key
-                  ? 'border-amber-300 bg-amber-100 text-amber-700'
-                  : ''
-              }
-            >
-              {tab.count}
-            </Badge>
-          </button>
-        ))}
-      </div>
+      <Tabs
+        value={resolvedTab}
+        onValueChange={(value) => setActiveTab(value as TabKey)}
+        className="gap-0"
+      >
+        <TabsList>
+          {tabs.map((tab) => (
+            <TabsTrigger key={tab.key} value={tab.key} className="font-body px-3">
+              {tab.label}
+              <Badge
+                variant={resolvedTab === tab.key ? 'default' : 'secondary'}
+                className={
+                  tab.amber && resolvedTab !== tab.key
+                    ? 'border-amber-300 bg-amber-100 text-amber-700'
+                    : ''
+                }
+              >
+                {tab.count}
+              </Badge>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       {/* Review Table */}
       <Card className="border-sand">

@@ -32,16 +32,21 @@ interface UploadPayload {
   note?: string;
 }
 
+interface UploadedOrder {
+  waybill_id?: string;
+  /** Numeric in the live API, string in some examples. */
+  id?: string | number;
+  order_no?: string;
+  status_id?: number;
+  [key: string]: unknown;
+}
+
 interface UploadResponse {
-  success?: boolean;
-  order?: {
-    waybill_id?: string;
-    /** Numeric in the live API, string in some examples. */
-    id?: string | number;
-    order_no?: string;
-    status_id?: number;
-    [key: string]: unknown;
-  };
+  success?: boolean | string;
+  /** Some documented examples use `order`; the live API returns `orders`. */
+  order?: UploadedOrder;
+  orders?: UploadedOrder | UploadedOrder[];
+  data?: { order?: UploadedOrder; orders?: UploadedOrder | UploadedOrder[] };
   [key: string]: unknown;
 }
 
@@ -76,6 +81,20 @@ function toEndpointPayload(payload: CourierOrderPayload): UploadPayload {
   return result;
 }
 
+function extractUploadedOrder(body: UploadResponse | null): UploadedOrder | null {
+  if (!body || typeof body !== "object") return null;
+  const candidates: unknown[] = [body.order, body.orders, body.data?.order, body.data?.orders];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) {
+      const first = candidate[0];
+      if (first && typeof first === "object") return first as UploadedOrder;
+    } else if (candidate && typeof candidate === "object") {
+      return candidate as UploadedOrder;
+    }
+  }
+  return null;
+}
+
 export async function transExpressUploadSingle(
   env: CourierEnv,
   token: string,
@@ -94,7 +113,7 @@ export async function transExpressUploadSingle(
 
   if (!result.ok) return result;
 
-  const order = result.data?.order;
+  const order = extractUploadedOrder(result.data);
   const waybillId = order?.waybill_id ?? payload.waybillId;
   if (!waybillId) {
     return {
@@ -117,4 +136,3 @@ export async function transExpressUploadSingle(
     },
   };
 }
-

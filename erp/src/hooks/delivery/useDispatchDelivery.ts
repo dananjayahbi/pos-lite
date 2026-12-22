@@ -51,6 +51,7 @@ export function useDispatchDelivery() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['deliveries'] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['delivery'] });
       // A dispatch writes packaging consumption rows too (ARGUS #281 history).
       queryClient.invalidateQueries({ queryKey: ['packaging'] });

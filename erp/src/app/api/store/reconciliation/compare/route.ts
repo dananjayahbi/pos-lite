@@ -57,6 +57,8 @@ export async function POST(request: Request) {
     return validationError(null, 'The statement file is too large (max 8 MB)');
   }
 
+  const autoRange = form.get('autoRange') === '1';
+
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
     const report = await getDeliveryComparisonReport(
@@ -65,6 +67,7 @@ export async function POST(request: Request) {
       buffer,
       range.data.from,
       range.data.to,
+      autoRange,
     );
     return NextResponse.json({ success: true, data: report });
   } catch (error) {

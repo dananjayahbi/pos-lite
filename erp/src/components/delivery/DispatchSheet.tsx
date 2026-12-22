@@ -147,7 +147,7 @@ export function DispatchSheet({ delivery, open, onClose }: DispatchSheetProps) {
     if (!canPrintWaybillNow) {
       toast.error(
         templateState === 'error'
-          ? 'Waybill template failed to load - retry from Waybill Design before printing'
+          ? 'Waybill template failed to load - retry from Courier Settings > Waybill Preview before printing'
           : 'Waybill template is still loading',
       );
       return;

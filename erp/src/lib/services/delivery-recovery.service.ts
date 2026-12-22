@@ -3,7 +3,8 @@ import 'server-only';
 import { prisma } from '@/lib/prisma';
 import type { TxClient } from '@/lib/services/inventory.service';
 import { adjustStockInTx } from '@/lib/services/inventory.service';
-import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
+import { createAuditLog, createAuditLogInTransaction, writeAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
+import { TERMINAL_SHIPMENT_STATUSES } from '@/lib/constants/courier';
 import { createShipment } from '@/lib/services/shipment.service';
 import { autoDeductPackaging, notifyLowStock } from '@/lib/services/packaging.service';
 import { resolveAdapterForAccount } from '@/lib/courier/registry';
@@ -16,6 +17,7 @@ import type {
   LogRecoveryActionInput,
   RedeliverDeliveryInput,
   PermanentCancelDeliveryInput,
+  MarkDeliveryOutcomeInput,
 } from '@/lib/validators/recovery.validators';
 
 /**
@@ -33,6 +35,20 @@ const RECOVERABLE_STATUSES = [
   'DISPATCHED',
   'IN_TRANSIT',
   'OUT_FOR_DELIVERY',
+] as const;
+
+/**
+ * Recovery writes can include inventory restock, packaging deduction and audit
+ * rows over a remote database. The Prisma interactive-transaction default is
+ * only 5s, which is too short for a redelivery after the courier has already
+ * issued the waybill; allow 30s so the local commit is not rolled back.
+ */
+const RECOVERY_TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+const MANUALLY_MARKABLE_STATUSES = [
+  'DISPATCHED',
+  'IN_TRANSIT',
+  'OUT_FOR_DELIVERY',
+  'PENDING_PICKUP',
 ] as const;
 
 async function assertRecoverableDelivery(tenantId: string, deliveryId: string) {
@@ -113,7 +129,7 @@ export async function logRecoveryAction(
     });
 
     return created;
-  });
+  }, RECOVERY_TX_OPTIONS);
 
   return getRecoveryAttempts(tenantId, deliveryId);
 }
@@ -185,7 +201,12 @@ export async function redeliverDelivery(
   });
   if (!upload.ok) throw new Error(`COURIER_UPLOAD_FAILED:${upload.error.message}`);
 
-  const { dispatched, deductions } = await prisma.$transaction(async (tx: TxClient) => {
+  let outcome: {
+    dispatched: { id: string };
+    deductions: Awaited<ReturnType<typeof autoDeductPackaging>>;
+  };
+  try {
+    outcome = await prisma.$transaction(async (tx: TxClient) => {
     const updated = await tx.delivery.update({
       where: { id: deliveryId },
       data: {
@@ -257,7 +278,33 @@ export async function redeliverDelivery(
     });
 
     return { dispatched: updated, deductions };
-  });
+    }, RECOVERY_TX_OPTIONS);
+  } catch (error) {
+    // The courier already issued a new waybill; the local commit rolled back.
+    // Record the orphan explicitly so the waybill is not lost and operators do
+    // not blindly retry and create a duplicate courier order.
+    const reason = error instanceof Error ? error.message : String(error);
+    try {
+      await writeAuditLog({
+        tenantId,
+        actorId: staffId,
+        actorRole: 'UNKNOWN',
+        entityType: 'Delivery',
+        entityId: deliveryId,
+        action: AUDIT_ACTIONS.DELIVERY_DISPATCH_ORPHANED,
+        after: {
+          waybillId: upload.data.waybillId,
+          courierOrderId: upload.data.courierOrderId ?? null,
+          reason,
+          source: 'REDELIVERY',
+        },
+      });
+    } catch (auditError) {
+      console.error('Orphaned redelivery audit failed:', auditError);
+    }
+    throw new Error(`REDELIVERY_ROLLED_BACK_WITH_WAYBILL:${upload.data.waybillId}`);
+  }
+  const { dispatched, deductions } = outcome;
 
   // Non-blocking low-stock notification for the redelivered parcel.
   if (deductions.length > 0) {
@@ -379,11 +426,115 @@ export async function permanentlyCancelDelivery(
     });
 
     return { id: deliveryId };
-  });
+  }, RECOVERY_TX_OPTIONS);
 
   void sendOrderStatusNotification(tenantId, deliveryId, 'CANCELED');
 
   return getDeliveryWithAttempts(tenantId, canceled.id);
+}
+
+/**
+ * Manual recovery-desk outcome for a parcel already with the courier. Tracking
+ * may lag or never report a failure; this lets staff move an active shipment
+ * to FAILED/RETURNED so it enters the recovery queue. It updates the active
+ * shipment too, so the tracking poller cannot later advance the delivery back
+ * out of the manual outcome. RETURNED clears the pending COD receivable, just
+ * like a carrier return.
+ */
+export async function markDeliveryOutcome(
+  tenantId: string,
+  deliveryId: string,
+  staffId: string,
+  input: MarkDeliveryOutcomeInput,
+) {
+  setSentryTenantContext({ tenantId });
+
+  const existing = await prisma.delivery.findFirst({
+    where: { id: deliveryId, tenantId, deletedAt: null },
+    select: { id: true, status: true },
+  });
+  if (!existing) throw new Error('DELIVERY_NOT_FOUND');
+  if (!(MANUALLY_MARKABLE_STATUSES as readonly string[]).includes(existing.status)) {
+    throw new Error('DELIVERY_NOT_MARKABLE');
+  }
+
+  const reason = input.reason ?? input.notes ?? null;
+
+  await prisma.$transaction(async (tx: TxClient) => {
+    const claim = await tx.delivery.updateMany({
+      where: {
+        id: deliveryId,
+        tenantId,
+        deletedAt: null,
+        status: { in: [...MANUALLY_MARKABLE_STATUSES] },
+      },
+      data: {
+        status: input.status,
+        ...(input.status === 'FAILED'
+          ? { failureReason: reason ?? 'Marked as failed by staff' }
+          : {}),
+      },
+    });
+    if (claim.count === 0) throw new Error('DELIVERY_NOT_MARKABLE');
+
+    await tx.courierShipment.updateMany({
+      where: {
+        deliveryId,
+        tenantId,
+        status: { notIn: TERMINAL_SHIPMENT_STATUSES },
+      },
+      data: {
+        status: input.status,
+        rawStatus: `MANUAL_${input.status}`,
+        carrierLastSyncedAt: new Date(),
+        latestEventAt: new Date(),
+      },
+    });
+
+    if (input.status === 'RETURNED') {
+      await tx.reconciliationLedgerEntry.updateMany({
+        where: {
+          tenantId,
+          deliveryId,
+          status: { in: ['PENDING_SETTLEMENT', 'MATCHED', 'PARTIAL_MATCH', 'DISCREPANCY'] },
+        },
+        data: {
+          status: 'CLEARED',
+          expectedCod: 0,
+          expectedNetPayout: 0,
+          settledAmount: 0,
+          settledAt: new Date(),
+          discrepancyNote: 'Delivery marked as returned by staff',
+        },
+      });
+    }
+
+    await tx.deliveryEvent.create({
+      data: {
+        tenantId,
+        deliveryId,
+        status: input.status,
+        source: 'USER',
+        createdById: staffId,
+        remarks: `Marked as ${input.status.toLowerCase()} by staff${reason ? `: ${reason}` : ''}`,
+      },
+    });
+
+    await createAuditLogInTransaction(tx, {
+      tenantId,
+      actorId: staffId,
+      actorRole: 'UNKNOWN',
+      entityType: 'Delivery',
+      entityId: deliveryId,
+      action: AUDIT_ACTIONS.DELIVERY_STATUS_CHANGED,
+      before: { status: existing.status },
+      after: { status: input.status, reason, manual: true },
+    });
+  }, RECOVERY_TX_OPTIONS);
+
+  void sendOrderStatusNotification(tenantId, deliveryId, input.status);
+
+  return getDeliveryWithAttempts(tenantId, deliveryId);
 }
 
 /** Full recovery attempt history for a delivery (doc 45 step 4). */

@@ -38,9 +38,13 @@ export interface UnmatchedStatementRow {
   payable: string | null;
 }
 
+import type { DeliveryComparisonReport } from './reconciliation-compare.core';
+
 export interface StatementRawRows {
   rows: Record<string, string>[];
   unmatched: UnmatchedStatementRow[];
+  /** Snapshot of the comparison report shown before the operator confirmed import. */
+  comparison?: DeliveryComparisonReport;
 }
 
 function text(value: unknown): string | null {
@@ -82,11 +86,36 @@ export function unmatchedRowFromParsed(row: {
 export function buildStatementRawRows(
   parsedRows: { raw: Record<string, string> }[],
   unmatchedRows: UnmatchedStatementRow[],
+  comparison?: DeliveryComparisonReport | null,
 ): StatementRawRows {
   return {
     rows: parsedRows.map((row) => row.raw),
     unmatched: unmatchedRows,
+    ...(comparison ? { comparison } : {}),
   };
+}
+
+function isComparisonReport(value: unknown): value is DeliveryComparisonReport {
+  const record = asRecord(value);
+  if (!record) return false;
+  return (
+    typeof record.filename === 'string' &&
+    Array.isArray(record.rows) &&
+    asRecord(record.range) !== null &&
+    asRecord(record.summary) !== null &&
+    Array.isArray(record.warnings)
+  );
+}
+
+/** Read a saved comparison snapshot; legacy imports return null. */
+export function readComparisonReport(rawRows: unknown): DeliveryComparisonReport | null {
+  const record = asRecord(rawRows);
+  if (!record) return null;
+  return isComparisonReport(record.comparison) ? record.comparison : null;
+}
+
+export function hasComparisonReport(rawRows: unknown): boolean {
+  return readComparisonReport(rawRows) !== null;
 }
 
 /**

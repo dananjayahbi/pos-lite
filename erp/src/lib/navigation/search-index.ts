@@ -84,14 +84,14 @@ export const NAV_SEARCH_INDEX: NavSearchEntry[] = [
   { title: 'Cash Flow', path: '/expenses/cash-flow', description: 'Cash flow statement over a period.', keywords: ['cashflow'], group: 'Growth', permission: 'report:view_cashflow' },
 
   // ── Delivery / Orders ─────────────────────────────────────────
-  { title: 'Orders', path: '/orders', description: 'List of delivery and order tickets.', keywords: ['tickets'], group: 'Delivery', permission: 'delivery:view' },
-  { title: 'Deliveries', path: '/delivery', description: 'Delivery dispatch and tracking list.', keywords: ['dispatch', 'track'], group: 'Delivery', permission: 'delivery:view' },
+  { title: 'Orders', path: '/delivery', description: 'List of delivery and order tickets.', keywords: ['tickets'], group: 'Delivery', permission: 'delivery:view' },
+  { title: 'Deliveries & Dispatch', path: '/delivery', description: 'Delivery dispatch and tracking list.', keywords: ['dispatch', 'track'], group: 'Delivery', permission: 'delivery:view' },
   { title: 'Rate Card', path: '/delivery/rate-card', description: 'Configure delivery and pricing rates.', keywords: ['pricing', 'rates'], group: 'Delivery', permission: 'delivery:ratecard:manage' },
   { title: 'Packaging', path: '/delivery/packaging', description: 'Manage packaging materials stock.', keywords: ['boxes', 'materials'], group: 'Delivery', permission: 'delivery:packaging:manage' },
   { title: 'Add Item', path: '/delivery/packaging', description: 'Add a new packaging stock item.', keywords: ['add packaging stock item', 'new packaging item', 'packaging stock'], group: 'Delivery', permission: 'delivery:packaging:manage', kind: 'action' },
   { title: 'Reconciliation', path: '/delivery/reconciliation', description: 'Reconcile cash-on-delivery collections.', keywords: ['cod', 'settlement'], group: 'Delivery', permission: 'delivery:recon:view' },
   { title: 'Courier Settings', path: '/delivery/settings', description: 'Configure courier integrations.', keywords: ['courier', 'api'], group: 'Delivery', permission: 'delivery:courier:manage' },
-  { title: 'Waybill Design', path: '/delivery/label', description: 'Fixed TransExpress waybill design, two per A4 sheet.', keywords: ['waybill', 'label', 'print'], group: 'Delivery', permission: 'delivery:label:manage' },
+  { title: 'Waybill Preview', path: '/delivery/settings', description: 'Preview and sample-print the fixed TransExpress waybill.', keywords: ['waybill', 'label', 'print', 'preview'], group: 'Delivery', permission: 'delivery:label:manage' },
 
   // ── Factory ───────────────────────────────────────────────────
   { title: 'Factory Dashboard', path: '/factory', description: 'Factory production overview.', keywords: ['production'], group: 'Factory', permission: 'factory:dashboard:view' },
@@ -133,7 +133,7 @@ export const NAV_SEARCH_INDEX: NavSearchEntry[] = [
   { title: 'Open Shift', path: '/staff/shifts', description: 'Open a new cashier shift.', keywords: ['open', 'shift', 'start'], group: 'Actions', permission: 'shift:open', kind: 'action' },
   { title: 'Create Delivery', path: '/delivery', description: 'Create a new delivery dispatch.', keywords: ['create', 'delivery', 'new'], group: 'Actions', permission: 'delivery:create', kind: 'action' },
   { title: 'Print Labels', path: '/delivery', description: 'Print shipping labels for orders.', keywords: ['print', 'labels'], group: 'Actions', permission: 'delivery:view', kind: 'action' },
-  { title: 'Print Invoices', path: '/orders', description: 'Print invoices for orders.', keywords: ['print', 'invoice'], group: 'Actions', permission: 'delivery:view', kind: 'action' },
+  { title: 'Print Invoices', path: '/delivery', description: 'Print invoices for orders.', keywords: ['print', 'invoice'], group: 'Actions', permission: 'delivery:view', kind: 'action' },
   { title: 'Print Z-Report', path: '/pos/shift-report', description: 'Print the end-of-shift Z-report.', keywords: ['print', 'z-report', 'shift'], group: 'Actions', permission: 'sale:create', kind: 'action' },
 ];
 

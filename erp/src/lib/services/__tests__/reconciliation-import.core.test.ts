@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   buildStatementRawRows,
   describeImportResult,
+  hasComparisonReport,
+  readComparisonReport,
   readUnmatchedRows,
   summarizeStatementImport,
   unmatchedRowFromParsed,
 } from '@/lib/services/reconciliation-import.core';
+import { buildDeliveryComparison } from '@/lib/services/reconciliation-compare.core';
 
 /**
  * ARGUS #512 — an import that matched nothing must be explainable from the
@@ -97,6 +100,54 @@ describe('readUnmatchedRows', () => {
     expect(readUnmatchedRows([{ waybill: 'WB-1' }])).toEqual([]);
     expect(readUnmatchedRows(null)).toEqual([]);
     expect(readUnmatchedRows({})).toEqual([]);
+  });
+});
+
+describe('saved comparison snapshot', () => {
+  const report = buildDeliveryComparison({
+    deliveries: [
+      {
+        deliveryId: 'del-1',
+        waybillId: 'BA900001',
+        orderRef: 'QA-RECON-MATCH',
+        expectedCod: 4375,
+        deliveredAt: '2026-07-13T10:00:00.000Z',
+        deliveryStatus: 'DELIVERED',
+        shippingFee: 475,
+        settlementStatus: 'PENDING_SETTLEMENT',
+      },
+    ],
+    statementRows: [
+      {
+        waybill: 'BA900001',
+        orderRef: 'QA-RECON-MATCH',
+        amount: 4375,
+        fees: 475,
+        status: 'Delivered',
+        date: '2026-07-13 14:00:00',
+        raw: {},
+      },
+    ],
+    from: '2026-07-01',
+    to: '2026-07-31',
+    filename: 'statement.xlsx',
+  });
+
+  it('stores and reads the full comparison report alongside unmatched rows', () => {
+    const rawRows = buildStatementRawRows([{ raw: { waybill: 'BA900001' } }], [], report);
+
+    expect(hasComparisonReport(rawRows)).toBe(true);
+    expect(readComparisonReport(rawRows)).toEqual(report);
+    expect(summarizeStatementImport({ rowCount: 1, matchedCount: 1, discrepancyCount: 0, rawRows }))
+      .toEqual({ rowCount: 1, matchedCount: 1, discrepancyCount: 0, unmatchedCount: 0 });
+  });
+
+  it('returns null for legacy or malformed payloads without breaking history', () => {
+    expect(readComparisonReport(undefined)).toBeNull();
+    expect(readComparisonReport([{ waybill: 'BA900001' }])).toBeNull();
+    expect(readComparisonReport({ rows: [], unmatched: [] })).toBeNull();
+    expect(readComparisonReport({ comparison: { filename: 'x', rows: [] } })).toBeNull();
+    expect(hasComparisonReport({ comparison: 'broken' })).toBe(false);
   });
 });
 

@@ -5,7 +5,7 @@ import type { StockMovementReason } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import { setSentryTenantContext } from '@/lib/sentry/context';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
-import { cancelDelivery } from '@/lib/services/delivery.service';
+import { cancelDelivery, dispatchDelivery } from '@/lib/services/delivery.service';
 import { allocateOrderRef as allocateOrderRefShared } from '@/lib/services/order-ref.service';
 import { estimateWebsiteShippingFee } from '@/lib/services/shipping-fee.service';
 import { resolveShippingChargeDecision } from '@/lib/delivery/shippingConfig.core';
@@ -15,6 +15,7 @@ import { bulkStatusRejection } from '@/lib/services/dispatchStatus.core';
 import type {
   BulkStatusChangeInput,
   BulkCreateDeliveryInput,
+  BulkDispatchDeliveriesInput,
   BulkResultItem,
 } from '@/lib/validators/order.validators';
 import type { WebsiteCheckoutInput } from '@/lib/validators/checkout.validators';
@@ -472,6 +473,56 @@ export async function bulkCreateDeliveries(
     entityId: `${input.deliveryIds.join(',')}`,
     action: AUDIT_ACTIONS.DELIVERY_STATUS_CHANGED,
     after: { preparedCount: results.filter((r) => r.ok).length } as Prisma.InputJsonValue,
+  });
+
+  return results;
+}
+
+/**
+ * Bulk courier dispatch for selected deliveries. Each ready delivery is sent
+ * through the same single-dispatch pipeline (AUTO waybill, auto packaging
+ * deduction); per-row failures are returned so one bad parcel never blocks the
+ * rest of the selection.
+ */
+export async function bulkDispatchDeliveries(
+  tenantId: string,
+  userId: string,
+  input: BulkDispatchDeliveriesInput,
+): Promise<BulkResultItem[]> {
+  setSentryTenantContext({ tenantId });
+
+  const deliveries = await prisma.delivery.findMany({
+    where: { id: { in: input.deliveryIds }, tenantId, deletedAt: null },
+    select: { id: true, orderRef: true },
+  });
+  const found = new Map(deliveries.map((delivery) => [delivery.id, delivery]));
+  const results: BulkResultItem[] = [];
+
+  for (const id of input.deliveryIds) {
+    if (!found.has(id)) {
+      results.push({ id, ok: false, message: 'Delivery not found' });
+      continue;
+    }
+    try {
+      await dispatchDelivery(tenantId, id, userId, { waybillMode: 'AUTO' });
+      results.push({ id, ok: true });
+    } catch (error) {
+      results.push({
+        id,
+        ok: false,
+        message: error instanceof Error ? error.message : 'Dispatch failed',
+      });
+    }
+  }
+
+  void createAuditLog({
+    tenantId,
+    actorId: userId,
+    actorRole: 'UNKNOWN',
+    entityType: 'Delivery',
+    entityId: `${input.deliveryIds.join(',')}`,
+    action: AUDIT_ACTIONS.DELIVERY_DISPATCHED,
+    after: { dispatchedCount: results.filter((result) => result.ok).length },
   });
 
   return results;

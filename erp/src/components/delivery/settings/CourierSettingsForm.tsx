@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Card,
   CardContent,
@@ -24,6 +25,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { CourierSettingsSaveError, useCourierSettings } from '@/hooks/delivery';
+import { WaybillPreviewPanel } from '@/components/delivery/labels/WaybillPreviewPanel';
 import type { CourierEnv } from '@/generated/prisma/client';
 import {
   buildCourierSettingsPayload,
@@ -44,7 +46,11 @@ const ENV_OPTIONS: { value: CourierEnv; label: string }[] = [
   { value: 'PRODUCTION', label: 'Production (live)' },
 ];
 
-export function CourierSettingsForm() {
+export function CourierSettingsForm({
+  initialTab = 'account',
+}: {
+  initialTab?: 'account' | 'waybill-preview';
+}) {
   const queryClient = useQueryClient();
   const { data, isLoading, isError, isFetching, refetch, save } = useCourierSettings();
   const account = data as CourierAccountData | undefined;
@@ -294,6 +300,21 @@ export function CourierSettingsForm() {
         </p>
       </div>
 
+      <Tabs defaultValue={initialTab} className="gap-4">
+        <TabsList>
+          <TabsTrigger value="account" className="font-body px-3">
+            Courier Account
+          </TabsTrigger>
+          <TabsTrigger
+            value="waybill-preview"
+            className="font-body px-3"
+            data-testid="courier-tab-waybill-preview"
+          >
+            Waybill Preview
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="account">
       <Card className="border-mist">
         <CardHeader>
           <CardTitle className="font-display text-espresso">Trans Express account</CardTitle>
@@ -621,6 +642,12 @@ export function CourierSettingsForm() {
           </div>
         </CardContent>
       </Card>
+        </TabsContent>
+
+        <TabsContent value="waybill-preview">
+          <WaybillPreviewPanel />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

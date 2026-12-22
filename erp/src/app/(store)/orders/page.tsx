@@ -1,36 +1,23 @@
 import { redirect } from 'next/navigation';
 
-import { auth } from '@/lib/auth';
-import { denialRouteFor } from '@/lib/auth/page-guards';
-import { hasPermission } from '@/lib/utils/permissions';
-import { PERMISSIONS } from '@/lib/constants/permissions';
-import { isModuleEnabled } from '@/lib/feature-guard';
-import { prisma } from '@/lib/prisma';
-import { PageContainer } from '@/components/shared/PageContainer';
-import { OrdersPageClient } from './OrdersPageClient';
-
-export const metadata = { title: 'Orders | RuhunuWedagedara' };
-
-export default async function OrdersPage() {
-  const session = await auth();
-  if (!session?.user) redirect('/login');
-  const tenantId = session.user.tenantId;
-  if (!tenantId) redirect(denialRouteFor(session.user));
-
-  const tenant = await prisma.tenant.findUnique({
-    where: { id: tenantId },
-    select: { settings: true },
-  });
-  if (!isModuleEnabled((tenant?.settings ?? {}) as Record<string, unknown>, 'delivery')) {
-    redirect('/dashboard');
+/**
+ * The Dispatch Orders page was merged into Deliveries & Dispatch. Keep old
+ * bookmarks and links working, including search/filter/page query params.
+ */
+export default async function OrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (Array.isArray(value)) {
+      for (const item of value) query.append(key, item);
+    } else if (value !== undefined) {
+      query.set(key, value);
+    }
   }
-  if (!hasPermission(session.user, PERMISSIONS.DELIVERY.viewDelivery)) {
-    redirect('/dashboard');
-  }
-
-  return (
-    <PageContainer>
-      <OrdersPageClient />
-    </PageContainer>
-  );
+  const qs = query.toString();
+  redirect(qs ? `/delivery?${qs}` : '/delivery');
 }

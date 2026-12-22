@@ -2,6 +2,7 @@
 
 import { cn } from '@/lib/utils';
 import { formatRupee } from '@/lib/format';
+import { paymentMethodLabel as formatPaymentMethodLabel } from '@/lib/sales/payment-method-label';
 import type { OrderInvoiceData } from '@/types/order-invoice';
 
 /**
@@ -54,11 +55,13 @@ export function OrderInvoice({ data }: { data: OrderInvoiceData }) {
       .join('') || 'AY';
 
   const paymentMethodLabel =
-    data.paymentMethod === 'CARD'
-      ? data.paymentDetail
-        ? `Card (${data.paymentDetail})`
-        : 'Card payment'
-      : 'Cash on Delivery (COD)';
+    data.paymentMethod === 'COD'
+      ? 'Cash on Delivery (COD)'
+      : data.paymentMethod === 'CARD'
+        ? data.paymentDetail
+          ? `Card (${data.paymentDetail})`
+          : 'Card payment'
+        : data.paymentMethodName?.trim() || formatPaymentMethodLabel(data.paymentMethod);
 
   const paymentStatusLabel = (() => {
     switch (data.paymentStatus) {
@@ -145,12 +148,24 @@ export function OrderInvoice({ data }: { data: OrderInvoiceData }) {
           <p className="text-sm">{customerPhone}</p>
           {data.customer?.email && <p className="text-sm text-espresso/60">{data.customer.email}</p>}
         </div>
-        <div className="rounded border px-3 py-2" style={{ borderColor: data.borderColor }}>
-          <p className="text-[10px] uppercase tracking-wider text-espresso/60">Ship To</p>
-          <p className="text-base font-bold">{address?.fullName ?? customerName}</p>
-          <p className="text-sm">{address?.phone ?? customerPhone}</p>
-          <p className="text-sm text-espresso/70">{fullAddress ?? '-'}</p>
-        </div>
+        {address ? (
+          <div className="rounded border px-3 py-2" style={{ borderColor: data.borderColor }}>
+            <p className="text-[10px] uppercase tracking-wider text-espresso/60">Ship To</p>
+            <p className="text-base font-bold">{address.fullName}</p>
+            <p className="text-sm">{address.phone}</p>
+            {fullAddress ? (
+              <p className="text-sm text-espresso/70">{fullAddress}</p>
+            ) : (
+              <p className="text-sm text-espresso/60">{address.cityName ?? '-'}</p>
+            )}
+          </div>
+        ) : (
+          <div className="rounded border px-3 py-2" style={{ borderColor: data.borderColor }}>
+            <p className="text-[10px] uppercase tracking-wider text-espresso/60">Delivery</p>
+            <p className="text-sm font-medium">In-store / pickup purchase</p>
+            <p className="text-xs text-espresso/55">No shipping address was recorded for this sale.</p>
+          </div>
+        )}
       </div>
 
       {/* Line items */}
