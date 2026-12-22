@@ -10,8 +10,14 @@ const ROLE_DEFAULT_ROUTES: Record<UserRole, string> = {
   FACTORY_MANAGER: '/factory',
 };
 
-export function getDefaultRouteForRole(role: UserRole | null | undefined): string {
+export function getDefaultRouteForRole(
+  role: UserRole | null | undefined,
+  customRoleId?: string | null | undefined,
+): string {
   if (!role) {
+    return '/dashboard';
+  }
+  if (customRoleId && role !== 'SUPER_ADMIN') {
     return '/dashboard';
   }
 

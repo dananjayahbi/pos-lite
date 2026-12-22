@@ -26,7 +26,9 @@ import {
 export function normalizePermissionList(permissions: unknown): string[] {
   if (!Array.isArray(permissions)) return [];
   return Array.from(
-    new Set(permissions.filter((permission): permission is string => typeof permission === 'string')),
+    new Set(
+      permissions.filter((permission): permission is string => typeof permission === 'string'),
+    ),
   ).sort();
 }
 
@@ -62,16 +64,21 @@ export function roleDefaultPermissions(role: string | undefined): string[] {
 export function extraPermissions(
   permissions: unknown,
   role: string | undefined,
+  inheritedOverride?: readonly string[],
 ): string[] {
-  const inherited = new Set(roleDefaultPermissions(role));
+  const inherited = new Set(inheritedOverride ?? roleDefaultPermissions(role));
   return splitPermissionEntries(permissions).granted.filter(
     (permission) => !inherited.has(permission),
   );
 }
 
 /** Explicit revokes: role defaults the user is denied (ARGUS #464). */
-export function deniedPermissions(permissions: unknown, role: string | undefined): string[] {
-  const inherited = new Set(roleDefaultPermissions(role));
+export function deniedPermissions(
+  permissions: unknown,
+  role: string | undefined,
+  inheritedOverride?: readonly string[],
+): string[] {
+  const inherited = new Set(inheritedOverride ?? roleDefaultPermissions(role));
   return splitPermissionEntries(permissions).denied.filter((permission) =>
     inherited.has(permission),
   );
@@ -82,6 +89,7 @@ export function effectivePermissions(
   role: string | undefined,
   explicitPermissions: unknown,
   denied: readonly string[] = [],
+  inheritedOverride?: readonly string[],
 ): string[] {
   const deniedSet = new Set(denied);
   const { denied: storedDenies } = splitPermissionEntries(explicitPermissions);
@@ -89,7 +97,7 @@ export function effectivePermissions(
 
   return Array.from(
     new Set([
-      ...roleDefaultPermissions(role),
+      ...(inheritedOverride ?? roleDefaultPermissions(role)),
       ...splitPermissionEntries(explicitPermissions).granted,
     ]),
   )
@@ -124,20 +132,22 @@ export interface StaffPermissionSnapshot {
 export function isStaffPermissionDraftUnchanged(
   existing: StaffPermissionSnapshot,
   draft: StaffPermissionDraft,
+  existingInherited?: readonly string[],
+  draftInherited?: readonly string[],
 ): boolean {
   if (existing.role !== draft.role) return false;
   if (existing.isActive !== draft.isActive) return false;
   if (
     !samePermissionSet(
-      deniedPermissions(existing.permissions, existing.role),
-      deniedPermissions(draft.permissions, draft.role),
+      deniedPermissions(existing.permissions, existing.role, existingInherited),
+      deniedPermissions(draft.permissions, draft.role, draftInherited),
     )
   ) {
     return false;
   }
   return samePermissionSet(
-    extraPermissions(existing.permissions, existing.role),
-    extraPermissions(draft.permissions, draft.role),
+    extraPermissions(existing.permissions, existing.role, existingInherited),
+    extraPermissions(draft.permissions, draft.role, draftInherited),
   );
 }
 
@@ -162,9 +172,10 @@ export function permissionPayloadToSave(
   draftPermissions: unknown,
   draftRole: string,
   denied: readonly string[] = [],
+  inheritedOverride?: readonly string[],
 ): string[] {
-  const extras = extraPermissions(draftPermissions, draftRole);
-  const inherited = new Set(roleDefaultPermissions(draftRole));
+  const extras = extraPermissions(draftPermissions, draftRole, inheritedOverride);
+  const inherited = new Set(inheritedOverride ?? roleDefaultPermissions(draftRole));
   const denies = Array.from(new Set(denied))
     .filter((permission) => inherited.has(permission))
     .sort()

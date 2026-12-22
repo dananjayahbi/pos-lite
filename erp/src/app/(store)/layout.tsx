@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import StoreLayoutClient from '@/components/shared/StoreLayoutClient';
-import { getEffectivePermissions } from '@/lib/constants/permissions';
+import { resolveSessionPermissions } from '@/lib/utils/permissions';
 import { getTenantBranding } from '@/lib/tenant-branding';
 import { getEnabledModules } from '@/lib/feature-guard';
 import { staffDisplayName } from '@/lib/utils/staff-name';
@@ -36,7 +36,7 @@ export default async function StoreLayout({
     enabledModules = getEnabledModules((tenant?.settings ?? {}) as Record<string, unknown>);
   }
 
-  const permissions = getEffectivePermissions(session.user.role, session.user.permissions);
+  const permissions = resolveSessionPermissions(session.user);
   const branding = await getTenantBranding(tenantId);
 
   return (
@@ -55,6 +55,7 @@ export default async function StoreLayout({
           enabledModules={enabledModules}
           businessName={branding.name}
           businessLogoUrl={branding.logoUrl}
+          isCustomRole={Boolean(session.user.customRoleId)}
         >
           {children}
         </StoreLayoutClient>

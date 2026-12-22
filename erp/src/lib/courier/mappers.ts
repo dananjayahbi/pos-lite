@@ -27,6 +27,8 @@ interface MapperAddress {
 interface MapperDelivery {
   orderRef: string;
   codAmount: { toString(): string };
+  /** Explicit partial-COD collectable amount (Bank Transfer + COD splits). */
+  codCollectableAmount?: { toString(): string } | number | string | null | undefined;
   /** Delivery fee collected on top of the goods value for COD orders. */
   shippingFee?: { toString(): string } | number | string | null | undefined;
   /** PAID orders are prepaid and must reach the courier with COD 0. */

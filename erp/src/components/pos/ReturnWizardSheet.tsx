@@ -14,6 +14,7 @@ import { ReturnReceiptDialog } from '@/components/pos/ReturnReceiptDialog';
 import { computeReturnRefund } from '@/lib/services/returnRefund.core';
 import {
   REFUND_METHODS,
+  customRefundOptionsForSale,
   defaultRefundMethodForSale,
   refundMethodTenderMismatchReason,
   type SaleTenderSnapshot,
@@ -39,6 +40,10 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedLines, setSelectedLines] = useState<SelectedLine[]>([]);
   const [refundMethod, setRefundMethod] = useState<ReturnRefundMethod>('CASH');
+  const [refundPaymentMethodId, setRefundPaymentMethodId] = useState<string | undefined>(
+    undefined,
+  );
+  const [refundAccountId, setRefundAccountId] = useState<string | undefined>(undefined);
   const [cardReversalReference, setCardReversalReference] = useState('');
   const [restockItems, setRestockItems] = useState(true);
   const [reason, setReason] = useState('');
@@ -75,6 +80,10 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
   const saleHasCustomer = Boolean(
     (saleData as { customer?: { id?: string } | null } | undefined)?.customer?.id,
   );
+  const customRefundOptions = useMemo(
+    () => customRefundOptionsForSale(saleData as SaleTenderSnapshot | undefined),
+    [saleData],
+  );
 
   // ARGUS #96: cash/card refunds are only offered for a tender the sale
   // actually collected. Store credit/exchange remain available.
@@ -101,10 +110,18 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
           storeCreditAvailable: saleHasCustomer,
         });
 
+  const effectiveCustomRefundOption =
+    effectiveRefundMethod === 'CARD_REVERSAL'
+      ? (customRefundOptions.find((option) => option.methodId === refundPaymentMethodId) ??
+        customRefundOptions[0])
+      : undefined;
+
   const resetWizard = useCallback(() => {
     setStep(1);
     setSelectedLines([]);
     setRefundMethod('CASH');
+    setRefundPaymentMethodId(undefined);
+    setRefundAccountId(undefined);
     setCardReversalReference('');
     setRestockItems(true);
     setReason('');
@@ -157,6 +174,14 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
           restockItems,
           reason,
           ...(authorizedById ? { authorizedById } : {}),
+          ...(effectiveRefundMethod === 'CARD_REVERSAL' && effectiveCustomRefundOption
+            ? {
+                refundPaymentMethodId: effectiveCustomRefundOption.methodId,
+                ...((effectiveCustomRefundOption.accountId ?? refundAccountId)
+                  ? { refundAccountId: effectiveCustomRefundOption.accountId ?? refundAccountId }
+                  : {}),
+              }
+            : {}),
           ...(effectiveRefundMethod === 'CARD_REVERSAL' && cardReversalReference
             ? { cardReversalReference }
             : {}),
@@ -190,7 +215,10 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
         setReceiptState({
           returnId: returnRecord.id,
           refundAmount: returnRecord.refundAmount,
-          refundMethod: effectiveRefundMethod,
+          refundMethod:
+            effectiveRefundMethod === 'CARD_REVERSAL' && effectiveCustomRefundOption
+              ? `${effectiveCustomRefundOption.methodName} Reversal`
+              : effectiveRefundMethod,
         });
         return;
       }
@@ -361,8 +389,14 @@ export function ReturnWizardSheet({ saleId, open, onOpenChange, onReturnComplete
                   reason={reason}
                   storeCreditAvailable={saleHasCustomer}
                   tenderMismatchReasons={tenderMismatchReasons}
+                  customOptions={customRefundOptions}
+                  selectedCustomMethodId={effectiveCustomRefundOption?.methodId}
                   onChange={(patch) => {
                     if (patch.refundMethod !== undefined) setRefundMethod(patch.refundMethod);
+                    if ('refundPaymentMethodId' in patch) {
+                      setRefundPaymentMethodId(patch.refundPaymentMethodId);
+                    }
+                    if ('refundAccountId' in patch) setRefundAccountId(patch.refundAccountId);
                     if (patch.cardReversalReference !== undefined) setCardReversalReference(patch.cardReversalReference);
                     if (patch.reason !== undefined) setReason(patch.reason);
                   }}

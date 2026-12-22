@@ -12,6 +12,7 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/com
 import { canAuthorizeReturn } from '@/components/returns/returnAuthorizer';
 import {
   REFUND_METHODS,
+  customRefundOptionsForSale,
   defaultRefundMethodForSale,
   refundMethodTenderMismatchReason,
   type SaleTenderSnapshot,
@@ -49,7 +50,20 @@ interface SaleDetail {
   customer?: { id: string } | null;
   /** Tender header + legs, used to constrain the refund method (ARGUS #96). */
   paymentMethod?: PaymentMethod | null;
-  payments?: Array<{ method: PaymentLegMethod; amount?: string | number }>;
+  payments?: Array<{
+    method: PaymentLegMethod;
+    amount?: string | number;
+    paymentMethodOptionId?: string | null;
+    paymentMethodNameSnapshot?: string | null;
+    accountId?: string | null;
+    paymentMethodOption?: {
+      id: string;
+      name: string;
+      isSystem: boolean;
+      behavior?: string;
+    } | null;
+    account?: { id: string; name: string } | null;
+  }>;
   lines: SaleLine[];
 }
 
@@ -83,6 +97,10 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
   const [queriedSaleId, setQueriedSaleId] = useState('');
   const [returnLines, setReturnLines] = useState<ReturnLine[]>([]);
   const [refundMethod, setRefundMethod] = useState<RefundMethod>('CASH');
+  const [refundPaymentMethodId, setRefundPaymentMethodId] = useState<string | undefined>(
+    undefined,
+  );
+  const [refundAccountId, setRefundAccountId] = useState<string | undefined>(undefined);
   const [restockItems, setRestockItems] = useState(true);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -133,6 +151,10 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
 
   const selectedLines = returnLines.filter((l) => l.enabled && l.quantity > 0);
   const storeCreditAvailable = Boolean(sale?.customer?.id);
+  const customRefundOptions = useMemo(
+    () => customRefundOptionsForSale(sale as SaleTenderSnapshot | undefined),
+    [sale],
+  );
 
   // ARGUS #99: same pure calculation as the return service, so the preview's
   // line refunds/tax match what will be persisted for the selected quantities.
@@ -180,12 +202,21 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
     !tenderMismatchReasons[refundMethod]
       ? refundMethod
       : fallbackRefundMethod;
+  const effectiveCustomRefundOption =
+    effectiveRefundMethod === 'CARD_REVERSAL'
+      ? (customRefundOptions.find((option) => option.methodId === refundPaymentMethodId) ??
+        customRefundOptions[0])
+      : undefined;
 
   const refundDestination =
     effectiveRefundMethod === 'CASH'
       ? 'Cash from the drawer'
       : effectiveRefundMethod === 'CARD_REVERSAL'
-        ? `Card reversal${cardReversalRef.trim() ? ` · ${cardReversalRef.trim()}` : ''}`
+        ? `${effectiveCustomRefundOption?.methodName ?? 'Card'} reversal${cardReversalRef.trim() ? ` · ${cardReversalRef.trim()}` : ''}${
+            effectiveCustomRefundOption?.accountName
+              ? ` → ${effectiveCustomRefundOption.accountName}`
+              : ''
+          }`
         : effectiveRefundMethod === 'EXCHANGE'
           ? 'Exchange credit toward a replacement sale'
           : 'Store credit to the linked customer';
@@ -221,6 +252,17 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
         refundMethod: effectiveRefundMethod,
         restockItems,
         reason: reason.trim(),
+        ...(effectiveRefundMethod === 'CARD_REVERSAL' && effectiveCustomRefundOption
+          ? {
+              refundPaymentMethodId: effectiveCustomRefundOption.methodId,
+              ...((effectiveCustomRefundOption.accountId ?? refundAccountId)
+                ? {
+                    refundAccountId:
+                      effectiveCustomRefundOption.accountId ?? refundAccountId,
+                  }
+                : {}),
+            }
+          : {}),
         // ARGUS #95: a manager/owner authorizes their own return. A non-manager
         // with an explicit `sale:refund` override sends nothing — recording
         // them as the authorizer would fail the manager check in the route.
@@ -281,6 +323,8 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
     setQueriedSaleId('');
     setReturnLines([]);
     setRefundMethod('CASH');
+    setRefundPaymentMethodId(undefined);
+    setRefundAccountId(undefined);
     setRestockItems(true);
     setReason('');
     setReasonError(null);
@@ -486,7 +530,9 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
               <div>
                 <Label className="mb-2 block text-xs font-semibold text-espresso">Refund Method</Label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(['CASH', 'CARD_REVERSAL', 'STORE_CREDIT', 'EXCHANGE'] as const).map((m) => {
+                  {(['CASH', 'CARD_REVERSAL', 'STORE_CREDIT', 'EXCHANGE'] as const)
+                    .filter((m) => !(m === 'CARD_REVERSAL' && customRefundOptions.length > 0))
+                    .map((m) => {
                     const unavailableReason =
                       m === 'STORE_CREDIT' && !storeCreditAvailable
                         ? 'Not available: the original sale is not linked to a customer'
@@ -506,15 +552,47 @@ export function NewReturnSheet({ open, onOpenChange, onSuccess }: NewReturnSheet
                         type="button"
                         disabled={unavailable}
                         title={unavailableReason}
-                        onClick={() => setRefundMethod(m)}
+                        onClick={() => {
+                          setRefundMethod(m);
+                          setRefundPaymentMethodId(undefined);
+                          setRefundAccountId(undefined);
+                        }}
                         className={`flex items-center justify-center gap-1.5 rounded-md border py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                          effectiveRefundMethod === m
+                          effectiveRefundMethod === m &&
+                          !(m === 'CARD_REVERSAL' && effectiveCustomRefundOption)
                             ? 'border-terracotta bg-terracotta/10 text-terracotta'
                             : 'border-mist text-sand-ink hover:border-terracotta/50 hover:text-espresso'
                         }`}
                       >
                         {m === 'EXCHANGE' && <ArrowLeftRight className="h-3.5 w-3.5" />}
                         {label}
+                      </button>
+                    );
+                  })}
+                  {customRefundOptions.map((option) => {
+                    const unavailableReason = tenderMismatchReasons.CARD_REVERSAL;
+                    const unavailable = unavailableReason !== undefined;
+                    const selected =
+                      effectiveRefundMethod === 'CARD_REVERSAL' &&
+                      effectiveCustomRefundOption?.methodId === option.methodId;
+                    return (
+                      <button
+                        key={option.methodId}
+                        type="button"
+                        disabled={unavailable}
+                        title={unavailableReason}
+                        onClick={() => {
+                          setRefundMethod('CARD_REVERSAL');
+                          setRefundPaymentMethodId(option.methodId);
+                          setRefundAccountId(option.accountId ?? undefined);
+                        }}
+                        className={`flex items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                          selected
+                            ? 'border-terracotta bg-terracotta/10 text-terracotta'
+                            : 'border-mist text-sand-ink hover:border-terracotta/50 hover:text-espresso'
+                        }`}
+                      >
+                        {option.methodName} Reversal
                       </button>
                     );
                   })}

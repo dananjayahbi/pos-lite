@@ -403,4 +403,174 @@ describe('CreateSaleSchema - zero-value reason (docs 33 & 34)', () => {
     });
     expect(parsed.success).toBe(false);
   });
+
+  it('rejects a COD sale without deliverToCustomer', () => {
+    const parsed = CreateSaleSchema.safeParse({
+      lines: baseLine,
+      cartDiscountAmount: 0,
+      paymentMethod: 'COD',
+      customerId: 'cust-1',
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues.some((i) => i.path.includes('deliverToCustomer'))).toBe(true);
+    }
+  });
+
+  it('accepts a COD sale with deliverToCustomer and a valid address', () => {
+    const parsed = CreateSaleSchema.safeParse({
+      lines: baseLine,
+      cartDiscountAmount: 0,
+      paymentMethod: 'COD',
+      customerId: 'cust-1',
+      deliverToCustomer: true,
+      deliveryAddress: {
+        fullName: 'Nimal Perera',
+        phone: '0771234567',
+        addressLine1: 'No 1, Main Street',
+        cityName: 'Colombo',
+      },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it('accepts Bank Transfer + COD split with delivery enabled', () => {
+    const parsed = CreateSaleSchema.safeParse({
+      lines: baseLine,
+      cartDiscountAmount: 0,
+      paymentMethod: 'SPLIT',
+      customerId: 'cust-1',
+      deliverToCustomer: true,
+      deliveryAddress: {
+        fullName: 'Nimal Perera',
+        phone: '0771234567',
+        addressLine1: 'No 1, Main Street',
+        cityName: 'Colombo',
+      },
+      splitLegs: [
+        { accountId: 'bank-1', method: 'BANK_TRANSFER', amount: 1500 },
+        { accountId: 'courier-1', method: 'COD', amount: 2000 },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it('rejects a COD split without deliverToCustomer', () => {
+    const parsed = CreateSaleSchema.safeParse({
+      lines: baseLine,
+      cartDiscountAmount: 0,
+      paymentMethod: 'SPLIT',
+      customerId: 'cust-1',
+      splitLegs: [
+        { accountId: 'bank-1', method: 'BANK_TRANSFER', amount: 1500 },
+        { accountId: 'courier-1', method: 'COD', amount: 2000 },
+      ],
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues.some((i) => i.path.includes('deliverToCustomer'))).toBe(true);
+    }
+  });
+
+  it('rejects more than one COD leg in a split', () => {
+    const parsed = CreateSaleSchema.safeParse({
+      lines: baseLine,
+      cartDiscountAmount: 0,
+      paymentMethod: 'SPLIT',
+      customerId: 'cust-1',
+      deliverToCustomer: true,
+      deliveryAddress: {
+        fullName: 'Nimal Perera',
+        phone: '0771234567',
+        addressLine1: 'No 1, Main Street',
+        cityName: 'Colombo',
+      },
+      splitLegs: [
+        { accountId: 'courier-1', method: 'COD', amount: 1500 },
+        { accountId: 'courier-2', method: 'COD', amount: 2000 },
+      ],
+    });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(parsed.error.issues.some((i) => i.path.includes('splitLegs'))).toBe(true);
+    }
+  });
+});
+
+describe('CreateSaleSchema - deliver to customer phone validation', () => {
+  const baseDeliverySale = {
+    lines: baseLine,
+    cartDiscountAmount: 0,
+    paymentMethod: 'CASH',
+    cashReceived: 100,
+    customerId: 'cust-1',
+    deliverToCustomer: true,
+    deliveryAddress: {
+      fullName: 'Nimal Perera',
+      phone: '0771234567',
+      addressLine1: 'No 1, Main Street',
+      cityName: 'Colombo',
+    },
+  };
+
+  it('accepts a local phone and keeps optional phone2 empty', () => {
+    const parsed = CreateSaleSchema.safeParse(baseDeliverySale);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.deliveryAddress?.phone).toBe('+94771234567');
+      expect(parsed.data.deliveryAddress?.phone2).toBeUndefined();
+    }
+  });
+
+  it('accepts +94 / separated phone formats and normalizes both numbers', () => {
+    const parsed = CreateSaleSchema.safeParse({
+      ...baseDeliverySale,
+      deliveryAddress: {
+        ...baseDeliverySale.deliveryAddress,
+        phone: '+94 77 123 4567',
+        phone2: '071-234-5678',
+      },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.deliveryAddress?.phone).toBe('+94771234567');
+      expect(parsed.data.deliveryAddress?.phone2).toBe('+94712345678');
+    }
+  });
+
+  it('accepts an empty optional phone2', () => {
+    const parsed = CreateSaleSchema.safeParse({
+      ...baseDeliverySale,
+      deliveryAddress: { ...baseDeliverySale.deliveryAddress, phone2: '' },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it.each(['07712345', 'not-a-phone', '07712345678', '+9477123456'])(
+    'rejects invalid primary phone %s',
+    (phone) => {
+      const parsed = CreateSaleSchema.safeParse({
+        ...baseDeliverySale,
+        deliveryAddress: { ...baseDeliverySale.deliveryAddress, phone },
+      });
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        expect(parsed.error.issues.some((i) => i.path.includes('phone'))).toBe(true);
+      }
+    },
+  );
+
+  it.each(['07712345', 'not-a-phone', '07712345678', '+9477123456'])(
+    'rejects invalid optional phone2 %s',
+    (phone2) => {
+      const parsed = CreateSaleSchema.safeParse({
+        ...baseDeliverySale,
+        deliveryAddress: { ...baseDeliverySale.deliveryAddress, phone2 },
+      });
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        expect(parsed.error.issues.some((i) => i.path.includes('phone2'))).toBe(true);
+      }
+    },
+  );
 });

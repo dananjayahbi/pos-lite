@@ -32,6 +32,8 @@ interface StoreLayoutClientProps {
   enabledModules?: string[];
   businessName: string;
   businessLogoUrl: string | null;
+  /** True when the signed-in user is assigned a tenant-defined custom role. */
+  isCustomRole?: boolean;
 }
 
 export default function StoreLayoutClient({
@@ -42,6 +44,7 @@ export default function StoreLayoutClient({
   enabledModules = [],
   businessName,
   businessLogoUrl,
+  isCustomRole = false,
 }: StoreLayoutClientProps) {
   const pathname = usePathname();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -70,6 +73,7 @@ export default function StoreLayoutClient({
               enabledModules={enabledModules}
               businessName={businessName}
               businessLogoUrl={businessLogoUrl}
+              isCustomRole={isCustomRole}
             />
           </aside>
 
@@ -118,6 +122,7 @@ export default function StoreLayoutClient({
                     enabledModules={enabledModules}
                     businessName={businessName}
                     businessLogoUrl={businessLogoUrl}
+                    isCustomRole={isCustomRole}
                     onNavigate={() => setMobileNavOpen(false)}
                   />
                 </SheetContent>

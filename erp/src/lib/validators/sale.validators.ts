@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PaymentMethod, ZeroValueReason } from '@/generated/prisma/client';
+import { SRI_LANKA_PHONE_ERROR, zSriLankaPhone } from '@/lib/validators/shared';
 
 const CreateSaleLineSchema = z.object({
   variantId: z.string().min(1),
@@ -21,9 +22,27 @@ const MAX_FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
  * delivered. Stored as a snapshot on the delivery (not a customer address), so
  * the operator can change it per sale without editing the customer record.
  */
+const OptionalSalePhone2Schema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((value, ctx) => {
+    if (!value) return undefined;
+    const parsed = zSriLankaPhone({ message: SRI_LANKA_PHONE_ERROR }).safeParse(value);
+    if (!parsed.success) {
+      ctx.addIssue({ code: 'custom', message: SRI_LANKA_PHONE_ERROR });
+      return z.NEVER;
+    }
+    return parsed.data;
+  });
+
 const SaleDeliveryAddressSchema = z.object({
   fullName: z.string().trim().min(1, 'Recipient name is required').max(120),
-  phone: z.string().trim().min(1, 'Phone is required').max(20),
+  // Courier-bound numbers: same Sri Lankan contract as customers (local
+  // 0XXXXXXXXX or +94XXXXXXXXX, separators allowed). Trans Express rejects
+  // malformed numbers at dispatch, so block them at sale creation.
+  phone: zSriLankaPhone({ message: SRI_LANKA_PHONE_ERROR }),
+  phone2: OptionalSalePhone2Schema,
   addressLine1: z.string().trim().min(1, 'Address is required').max(255),
   addressLine2: z.string().trim().max(255).optional(),
   cityName: z.string().trim().min(1, 'City is required').max(120),
@@ -75,11 +94,27 @@ export const CreateSaleSchema = z
     /** ARGUS #65: manual cart discount before promotions (for the clamp). */
     manualCartDiscountAmount: z.number().min(0).optional(),
     paymentMethod: z.nativeEnum(PaymentMethod, { error: 'Invalid payment method' }),
+    /** Tenant payment method option (system or custom). New clients send this. */
+    paymentMethodId: z.string().min(1).optional(),
     authorizingManagerId: z.string().min(1).optional(),
     cashReceived: z.number().positive().optional(),
     cardReferenceNumber: z.string().max(20).optional(),
     cardAmount: z.number().positive().optional(),
-    splitLegMethod: z.enum(['CARD', 'LANKAQR']).optional(),
+    splitLegMethod: z.enum(['CARD', 'BANK_TRANSFER', 'LANKAQR']).optional(),
+    // Generic two-account split: each leg names the exact payment account and
+    // its tender type. The legacy cashReceived/cardAmount fields remain for
+    // POS terminals and older clients.
+    splitLegs: z
+      .array(
+        z.object({
+          accountId: z.string().min(1),
+          method: z.enum(['CASH', 'CARD', 'BANK_TRANSFER', 'LANKAQR', 'COD']),
+          paymentMethodId: z.string().min(1).optional(),
+          amount: z.number().positive(),
+        }),
+      )
+      .length(2)
+      .optional(),
     customerId: z.string().min(1).optional(),
     // Walk-in mode: a POS sale may be completed with no customer identity at
     // all ("just put the bill"). Only meaningful when customerId is absent.
@@ -138,7 +173,21 @@ export const CreateSaleSchema = z
         });
       }
     }
-    if (data.paymentMethod === 'SPLIT') {
+    if (data.splitLegs && data.paymentMethod !== 'SPLIT') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['splitLegs'],
+        message: 'splitLegs is only valid for SPLIT payments',
+      });
+    }
+    if (data.splitLegs && data.splitLegs[0]!.accountId === data.splitLegs[1]!.accountId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['splitLegs'],
+        message: 'Pick two different accounts for a split payment',
+      });
+    }
+    if (data.paymentMethod === 'SPLIT' && !data.splitLegs) {
       if (data.cardAmount === undefined || data.cardAmount <= 0) {
         ctx.addIssue({
           code: 'custom',
@@ -223,6 +272,24 @@ export const CreateSaleSchema = z
           message: 'The defective item barcode is required for PRODUCT_REPLACEMENT sales',
         });
       }
+    }
+    const splitCodLegs =
+      data.paymentMethod === 'SPLIT'
+        ? (data.splitLegs ?? []).filter((leg) => leg.method === 'COD')
+        : [];
+    if (splitCodLegs.length > 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['splitLegs'],
+        message: 'Only one COD leg is allowed in a split payment',
+      });
+    }
+    if ((data.paymentMethod === 'COD' || splitCodLegs.length > 0) && !data.deliverToCustomer) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['deliverToCustomer'],
+        message: 'Cash on Delivery sales must be delivered to the customer',
+      });
     }
     // "Deliver to customer" is only meaningful with an address to hand the
     // courier; reject the toggle without one instead of silently creating a

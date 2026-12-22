@@ -62,6 +62,8 @@ import {
   paginateStaffRoster,
 } from '@/lib/services/staffRosterFilter.core';
 import { staffDisplayName } from '@/lib/utils/staff-name';
+import { RolesManager } from '@/components/settings/RolesManager';
+import type { CustomRoleWithUsage } from '@/lib/services/customRoles.core';
 
 /**
  * Team & Permissions editor.
@@ -81,6 +83,8 @@ interface StaffMember {
   email: string;
   fullName?: string | null;
   role: AssignableRole;
+  customRoleId?: string | null;
+  customRoleName?: string | null;
   isActive: boolean;
   permissions: string[];
 }
@@ -150,6 +154,8 @@ interface UserPermissionsSettingsClientProps {
   canAssignPermissions: boolean;
   canSave: boolean;
   actorRole: string;
+  actorIsCustomRole?: boolean;
+  actorPermissions?: string[];
   /** The signed-in user; their own row cannot change role or status. */
   currentUserId: string;
 }
@@ -159,6 +165,8 @@ export default function UserPermissionsSettingsClient({
   canAssignPermissions,
   canSave,
   actorRole,
+  actorIsCustomRole = false,
+  actorPermissions,
   currentUserId,
 }: UserPermissionsSettingsClientProps) {
   const queryClient = useQueryClient();
@@ -168,7 +176,7 @@ export default function UserPermissionsSettingsClient({
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [rosterPage, setRosterPage] = useState(1);
-  const [draftRole, setDraftRole] = useState<AssignableRole>('CASHIER');
+  const [draftRole, setDraftRole] = useState<string>('CASHIER');
   const [draftIsActive, setDraftIsActive] = useState(true);
   const [draftPermissions, setDraftPermissions] = useState<string[]>([]);
   // ARGUS #464: role defaults the operator has revoked for this user.
@@ -195,6 +203,19 @@ export default function UserPermissionsSettingsClient({
     },
   });
 
+  const { data: rolesResponse } = useQuery<{ success: boolean; data?: { roles: CustomRoleWithUsage[] } }>({
+    queryKey: ['team-roles'],
+    queryFn: async () => {
+      const res = await fetch('/api/store/roles');
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message ?? 'Failed to load roles');
+      }
+      return json as { success: boolean; data?: { roles: CustomRoleWithUsage[] } };
+    },
+  });
+  const customRoles = rolesResponse?.data?.roles ?? [];
+
   const staff = data?.data ?? [];
   const rosterState = resolveStaffRosterState({
     isLoading,
@@ -215,8 +236,25 @@ export default function UserPermissionsSettingsClient({
   const rosterPageCount = rosterPageResult.pageCount;
   const currentRosterPage = rosterPageResult.page;
 
-  const grantable = grantablePermissions(actorRole);
-  const assignableRoles = ASSIGNABLE_ROLES.filter((role) => canAssignRole(actorRole, role));
+  const grantable =
+    actorIsCustomRole && actorPermissions
+      ? new Set(actorPermissions)
+      : grantablePermissions(actorRole);
+  const assignableRoles = ASSIGNABLE_ROLES.filter((role) =>
+    canAssignRole(actorRole, role, actorIsCustomRole),
+  );
+  const canAssignCustomRoles =
+    ['OWNER', 'MANAGER', 'SUPER_ADMIN'].includes(actorRole) || actorIsCustomRole;
+  const assignableCustomRoles = canAssignCustomRoles
+    ? customRoles.filter((role) => role.permissions.every((permission) => grantable.has(permission)))
+    : [];
+  const customRoleFor = (roleKey: string) => customRoles.find((role) => role.id === roleKey);
+  const inheritedFor = (roleKey: string): readonly string[] => {
+    const customRole = customRoleFor(roleKey);
+    if (customRole) return customRole.permissions;
+    return ROLE_PERMISSIONS[roleKey as AssignableRole] ?? [];
+  };
+  const roleKeyForMember = (member: StaffMember) => member.customRoleId ?? member.role;
   // ARGUS #1281: an owner editing their own row could demote or deactivate
   // themselves with no guard. Role and status stay read-only for self-edits.
   const editingSelf = editingMember !== null && editingMember.id === currentUserId;
@@ -233,7 +271,12 @@ export default function UserPermissionsSettingsClient({
   const activeAdmins = staff.filter(
     (member) =>
       member.isActive &&
-      effectivePermissions(member.role, member.permissions).includes(adminKey),
+      effectivePermissions(
+        member.role,
+        member.permissions,
+        [],
+        inheritedFor(roleKeyForMember(member)),
+      ).includes(adminKey),
   );
   const actorIsLastPermissionAdmin =
     activeAdmins.length === 1 && activeAdmins[0]?.id === currentUserId;
@@ -248,18 +291,21 @@ export default function UserPermissionsSettingsClient({
       }
 
       // ARGUS #459/#464: persist the explicit extras and revokes relative to
-      // the new role.
+      // the selected role (built-in or tenant custom role).
+      const inherited = inheritedFor(draftRole);
       const permissionEntries = permissionPayloadToSave(
         draftPermissions,
         draftRole,
         draftDenied,
+        inherited,
       );
+      const selectedCustomRole = customRoleFor(draftRole);
 
       const res = await fetch(`/api/store/staff/${editingMember.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          role: draftRole,
+          ...(selectedCustomRole ? { customRoleId: draftRole } : { role: draftRole }),
           isActive: draftIsActive,
           permissions: permissionEntries,
         }),
@@ -276,6 +322,7 @@ export default function UserPermissionsSettingsClient({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['staff'] });
+      void queryClient.invalidateQueries({ queryKey: ['team-roles'] });
       toast.success('User permissions updated');
       setEditingMember(null);
       setPendingHighRisk([]);
@@ -286,7 +333,7 @@ export default function UserPermissionsSettingsClient({
     },
   });
 
-  const inheritedPermissions = new Set(ROLE_PERMISSIONS[draftRole]);
+  const inheritedPermissions = new Set(inheritedFor(draftRole));
 
   // ARGUS #466: grouped grid, filtered by the search box, with a single dirty
   // decision shared by the Save button, the dirty badge and the close warning.
@@ -305,16 +352,23 @@ export default function UserPermissionsSettingsClient({
     () => filterPermissionGroups(permissionGroups, permissionSearch),
     [permissionGroups, permissionSearch],
   );
-  const draftPayload = permissionPayloadToSave(draftPermissions, draftRole, draftDenied);
+  const draftPayload = permissionPayloadToSave(
+    draftPermissions,
+    draftRole,
+    draftDenied,
+    inheritedFor(draftRole),
+  );
   const draftDirty =
     editingMember !== null &&
     !isStaffPermissionDraftUnchanged(
       {
-        role: editingMember.role,
+        role: roleKeyForMember(editingMember),
         isActive: editingMember.isActive,
         permissions: editingMember.permissions,
       },
       { role: draftRole, isActive: draftIsActive, permissions: draftPayload },
+      inheritedFor(roleKeyForMember(editingMember)),
+      inheritedFor(draftRole),
     );
 
   function toggleGroup(group: string) {
@@ -358,12 +412,14 @@ export default function UserPermissionsSettingsClient({
   }
 
   function openEditor(member: StaffMember) {
+    const memberRoleKey = roleKeyForMember(member);
     setEditingMember(member);
-    setDraftRole(member.role);
+    setDraftRole(memberRoleKey);
     setDraftIsActive(member.isActive);
     // Normalize on open: legacy rows may store inherited permissions too.
-    setDraftPermissions(extraPermissions(member.permissions, member.role));
-    setDraftDenied(deniedPermissions(member.permissions, member.role));
+    const inherited = inheritedFor(memberRoleKey);
+    setDraftPermissions(extraPermissions(member.permissions, member.role, inherited));
+    setDraftDenied(deniedPermissions(member.permissions, member.role, inherited));
     setPermissionSearch('');
     setCollapsedGroups([]);
     setPendingHighRisk([]);
@@ -401,9 +457,10 @@ export default function UserPermissionsSettingsClient({
   function requestSave() {
     if (!editingMember) return;
 
+    const existingRoleKey = roleKeyForMember(editingMember);
     if (
       editingSelf &&
-      (draftRole !== editingMember.role || draftIsActive !== editingMember.isActive)
+      (draftRole !== existingRoleKey || draftIsActive !== editingMember.isActive)
     ) {
       toast.error('You cannot change your own role or account status');
       return;
@@ -414,15 +471,22 @@ export default function UserPermissionsSettingsClient({
     if (
       isStaffPermissionDraftUnchanged(
         {
-          role: editingMember.role,
+          role: existingRoleKey,
           isActive: editingMember.isActive,
           permissions: editingMember.permissions,
         },
         {
           role: draftRole,
           isActive: draftIsActive,
-          permissions: permissionPayloadToSave(draftPermissions, draftRole, draftDenied),
+          permissions: permissionPayloadToSave(
+            draftPermissions,
+            draftRole,
+            draftDenied,
+            inheritedFor(draftRole),
+          ),
         },
+        inheritedFor(existingRoleKey),
+        inheritedFor(draftRole),
       )
     ) {
       toast.info('No changes to save.');
@@ -432,12 +496,19 @@ export default function UserPermissionsSettingsClient({
 
     // Compare EFFECTIVE permissions: promoting a role can implicitly grant a
     // high-risk inherited key even when the explicit extras do not change.
+    const existingInherited = inheritedFor(existingRoleKey);
     const existingEffective = effectivePermissions(
       editingMember.role,
       editingMember.permissions,
-      deniedPermissions(editingMember.permissions, editingMember.role),
+      deniedPermissions(editingMember.permissions, editingMember.role, existingInherited),
+      existingInherited,
     );
-    const nextEffective = effectivePermissions(draftRole, draftPermissions, draftDenied);
+    const nextEffective = effectivePermissions(
+      editingMember.role,
+      draftPermissions,
+      draftDenied,
+      inheritedFor(draftRole),
+    );
     // ARGUS #1283: a bulk group action must not silently build a save that the
     // server can only reject because it removes the last permission admin.
     if (editingSelf && actorIsLastPermissionAdmin && !nextEffective.includes(adminKey)) {
@@ -479,6 +550,13 @@ export default function UserPermissionsSettingsClient({
           Adjust roles, keep accounts active, and grant extra permissions on top of each role's defaults.
         </p>
       </div>
+
+      <RolesManager
+        canSave={canSave}
+        actorRole={actorRole}
+        actorIsCustomRole={actorIsCustomRole}
+        actorPermissions={actorPermissions}
+      />
 
       <Card className="border-mist">
         <CardHeader>
@@ -601,12 +679,20 @@ export default function UserPermissionsSettingsClient({
                         <p className="font-medium text-espresso" title={member.email}>
                           {member.fullName?.trim() || staffDisplayName(member.email)}
                         </p>
-                        <p className="text-xs text-sand-ink">{ROLE_PERMISSIONS[member.role].length} inherited defaults</p>
+                        <p className="text-xs text-sand-ink">
+                          {inheritedFor(roleKeyForMember(member)).length} inherited defaults
+                        </p>
                       </div>
                     </TableCell>
                     <TableCell className="font-mono text-xs text-espresso">{member.email}</TableCell>
                     <TableCell>
-                      <RoleBadge role={member.role} />
+                      {member.customRoleId ? (
+                        <Badge className="bg-espresso text-pearl hover:opacity-90">
+                          {member.customRoleName ?? 'Custom role'}
+                        </Badge>
+                      ) : (
+                        <RoleBadge role={member.role} />
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant={member.isActive ? 'default' : 'secondary'}>
@@ -618,7 +704,7 @@ export default function UserPermissionsSettingsClient({
                       title={overrideSummary(
                         summarizePermissionOverrides(
                           member.permissions,
-                          ROLE_PERMISSIONS[member.role],
+                          inheritedFor(roleKeyForMember(member)),
                           50,
                         ),
                       )}
@@ -626,7 +712,7 @@ export default function UserPermissionsSettingsClient({
                       {(() => {
                         const summary = summarizePermissionOverrides(
                           member.permissions,
-                          ROLE_PERMISSIONS[member.role],
+                          inheritedFor(roleKeyForMember(member)),
                         );
                         return (
                           <>
@@ -648,7 +734,7 @@ export default function UserPermissionsSettingsClient({
                     </TableCell>
                     {canSave && (
                       <TableCell className="text-right">
-                        {canManageStaffRole(actorRole, member.role) ? (
+                        {canManageStaffRole(actorRole, member.role, actorIsCustomRole) ? (
                           <Button
                             variant="outline"
                             size="sm"
@@ -732,7 +818,16 @@ export default function UserPermissionsSettingsClient({
                 <Label>Role</Label>
                 <Select
                   value={draftRole}
-                  onValueChange={(value) => setDraftRole(value as AssignableRole)}
+                  onValueChange={(value) => {
+                    setDraftRole(value);
+                    const inherited = new Set(inheritedFor(value));
+                    setDraftPermissions((current) =>
+                      current.filter((permission) => !inherited.has(permission)),
+                    );
+                    setDraftDenied((current) =>
+                      current.filter((permission) => inherited.has(permission)),
+                    );
+                  }}
                   disabled={editingSelf}
                 >
                   <SelectTrigger>
@@ -742,6 +837,11 @@ export default function UserPermissionsSettingsClient({
                     {assignableRoles.map((role) => (
                       <SelectItem key={role} value={role}>
                         {roleLabel(role)}
+                      </SelectItem>
+                    ))}
+                    {assignableCustomRoles.map((role) => (
+                      <SelectItem key={role.id} value={role.id}>
+                        {role.name} (custom)
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -768,7 +868,10 @@ export default function UserPermissionsSettingsClient({
 
               <div className="rounded-md border border-mist bg-white p-3 text-xs text-sand-ink">
                 <p className="font-semibold text-espresso">Inherited permissions</p>
-                <p className="mt-1">{ROLE_PERMISSIONS[draftRole].length} permissions come from the selected role automatically.</p>
+                <p className="mt-1">
+                  {inheritedFor(draftRole).length} permissions come from the selected role
+                  automatically.
+                </p>
                 <p className="mt-2">Uncheck an inherited permission to revoke it for this user only. Extras and revokes are stored separately so the role stays clean.</p>
               </div>
             </div>

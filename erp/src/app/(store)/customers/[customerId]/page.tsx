@@ -77,6 +77,7 @@ interface CustomerReturn {
   originalSaleId: string;
   refundAmount: string | number;
   refundMethod: string;
+  refundMethodNameSnapshot?: string | null;
   status: string;
   createdAt: string;
   lines: { quantity: number }[];
@@ -560,8 +561,10 @@ export default function CustomerDetailPage({
                       {formatRupee(returnRecord.refundAmount)}
                     </TableCell>
                     <TableCell className="text-sm">
-                      {REFUND_METHOD_LABELS[returnRecord.refundMethod] ??
-                        returnRecord.refundMethod}
+                      {returnRecord.refundMethodNameSnapshot?.trim()
+                        ? `${returnRecord.refundMethodNameSnapshot.trim()} Reversal`
+                        : (REFUND_METHOD_LABELS[returnRecord.refundMethod] ??
+                          returnRecord.refundMethod)}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="text-xs">

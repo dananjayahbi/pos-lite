@@ -19,6 +19,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { formatRupee } from '@/lib/format';
 import { PaymentAccountCard } from './PaymentAccountCard';
+import { PaymentMethodsPanel } from './PaymentMethodsPanel';
 import { CreateAccountDialog } from './CreateAccountDialog';
 import { FundTransferDialog } from './FundTransferDialog';
 import { DepositDialog } from './DepositDialog';
@@ -236,6 +237,9 @@ export function PaymentAccountsPageClient() {
           <TabsTrigger value="cash-flow" className="font-body px-3">
             Ledger
           </TabsTrigger>
+          <TabsTrigger value="payment-methods" className="font-body px-3">
+            Payment Methods
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="accounts" className="space-y-3">
@@ -333,6 +337,10 @@ export function PaymentAccountsPageClient() {
 
         <TabsContent value="cash-flow">
           <CashFlowTable accounts={ledgerAccounts} />
+        </TabsContent>
+
+        <TabsContent value="payment-methods">
+          <PaymentMethodsPanel accounts={ledgerAccounts} />
         </TabsContent>
       </Tabs>
 

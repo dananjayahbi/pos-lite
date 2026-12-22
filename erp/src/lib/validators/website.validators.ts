@@ -276,7 +276,22 @@ export const FooterSectionSchema = z.object({
   sortOrder: z.number().int().nonnegative().optional(),
 }).partial().passthrough();
 
-export const WebsiteSectionsSchema = z
+export const WebsiteProductTrustItemSchema = z.object({
+  icon: z.string().trim().min(1).max(40),
+  label: z.string().trim().min(1).max(80),
+  sub: z.string().trim().max(160),
+  isActive: z.boolean().default(true),
+});
+
+const WebsiteProductPageSectionSchema = z
+  .object({
+    isActive: z.boolean().optional(),
+    sortOrder: z.number().optional(),
+    trustItems: z.array(WebsiteProductTrustItemSchema).max(12).optional(),
+  })
+  .passthrough();
+
+const WebsiteSectionsSchema = z
   .object({
     hero: HeroSectionSchema,
     imageSlider: ImageSliderSectionSchema,
@@ -287,6 +302,7 @@ export const WebsiteSectionsSchema = z
     testimonials: TestimonialsSectionSchema,
     storeReference: StoreReferenceSectionSchema,
     footer: FooterSectionSchema,
+    productPage: WebsiteProductPageSectionSchema,
   })
   .partial()
   .passthrough();

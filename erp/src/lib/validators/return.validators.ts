@@ -11,6 +11,10 @@ export const ReturnCreateSchema = z.object({
   originalSaleId: z.string().min(1),
   lines: z.array(ReturnLineSchema).min(1),
   refundMethod: z.nativeEnum(ReturnRefundMethod, { error: 'Invalid refund method' }),
+  /** Tenant custom/system method selected for the refund (optional; old clients omit). */
+  refundPaymentMethodId: z.string().min(1).optional(),
+  /** Exact original account when supplied; validated against the original sale. */
+  refundAccountId: z.string().min(1).optional(),
   restockItems: z.boolean().default(true),
   // A refund always needs a reason (ARGUS #102); a mistyped refund is reversed
   // through the controlled cancel endpoint, not by deleting the row.

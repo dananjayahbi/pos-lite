@@ -13,6 +13,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { PaymentModalProps, CompletedSale } from '@/types/pos.types';
+import { effectiveDefaultAccount, type ClientPaymentAccount } from '@/lib/payments/payment-method-client';
+import { PosPaymentAccountField } from '@/components/pos/PosPaymentAccountField';
 
 export function CardPaymentModal({
   open,
@@ -21,10 +23,25 @@ export function CardPaymentModal({
   totalAmount,
   salePayload,
   method = 'CARD',
-}: PaymentModalProps & { method?: 'CARD' | 'BANK_TRANSFER' }) {
+  paymentMethodId,
+  methodLabel,
+  referenceRequired = false,
+  accounts = [],
+}: PaymentModalProps & {
+  method?: 'CARD' | 'BANK_TRANSFER' | 'COD';
+  paymentMethodId?: string | undefined;
+  methodLabel?: string | undefined;
+  referenceRequired?: boolean;
+  accounts?: ClientPaymentAccount[];
+}) {
   const isBankTransfer = method === 'BANK_TRANSFER';
+  const isCod = method === 'COD';
+  const isCustomLabel =
+    Boolean(methodLabel) && methodLabel !== 'Card' && methodLabel !== 'Card Payment' && methodLabel !== 'Bank Transfer' && methodLabel !== 'COD';
   const [cardReferenceNumber, setCardReferenceNumber] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedAccountId, setSelectedAccountId] = useState('');
+  const effectiveAccount = effectiveDefaultAccount({ accounts }, selectedAccountId);
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -47,6 +64,10 @@ export function CardPaymentModal({
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
+    if (referenceRequired && !cardReferenceNumber.trim()) {
+      toast.error(`Enter the reference for ${methodLabel ?? 'this payment'} before confirming`);
+      return;
+    }
     setIsSubmitting(true);
     try {
       const res = await fetch('/api/store/sales', {
@@ -55,6 +76,8 @@ export function CardPaymentModal({
         body: JSON.stringify({
           ...salePayload,
           paymentMethod: method,
+          ...(paymentMethodId ? { paymentMethodId } : {}),
+          ...(effectiveAccount ? { paymentAccountId: effectiveAccount.id } : {}),
           cardReferenceNumber,
         }),
       });
@@ -93,7 +116,13 @@ export function CardPaymentModal({
       >
         <DialogHeader>
           <DialogTitle className="font-display">
-            {isBankTransfer ? 'Bank Transfer' : 'Card Payment'}
+            {isCod
+              ? 'COD Payment'
+              : isCustomLabel
+                ? `${methodLabel} Payment`
+                : isBankTransfer
+                  ? 'Bank Transfer'
+                  : 'Card Payment'}
           </DialogTitle>
         </DialogHeader>
 
@@ -111,17 +140,35 @@ export function CardPaymentModal({
           {/* Info banner */}
           <div className="rounded-lg border-l-4 border-[#1D4E89] bg-linen p-3">
             <p className="font-body text-sm text-espresso">
-              {isBankTransfer
-                ? 'Confirm the transfer has reached the bank account before recording the sale.'
-                : 'Please process the payment on your card machine before confirming here. This system does not connect to the card terminal directly.'}
+              {isCod
+                ? 'Record this sale as Cash on Delivery. The courier will collect the amount on delivery and settle it through the courier COD account.'
+                : isCustomLabel
+                  ? `Confirm the ${methodLabel} payment has been received before recording the sale.`
+                  : isBankTransfer
+                    ? 'Confirm the transfer has reached the bank account before recording the sale.'
+                    : 'Please process the payment on your card machine before confirming here. This system does not connect to the card terminal directly.'}
             </p>
           </div>
+
+          <PosPaymentAccountField
+            accounts={accounts}
+            value={effectiveAccount?.id ?? ''}
+            onChange={setSelectedAccountId}
+            disabled={isSubmitting}
+          />
 
           {/* Terminal Reference */}
           <div>
             <div className="mb-1 flex items-center gap-1">
               <label htmlFor="pos-card-reference" className="text-sm font-body text-espresso">
-                {isBankTransfer ? 'Bank transfer reference' : 'Terminal Reference / Approval Code'}
+                {referenceRequired ? '' : '(Optional) '}
+                {isCod
+                  ? 'COD Reference'
+                  : isCustomLabel
+                    ? `${methodLabel} Reference`
+                    : isBankTransfer
+                      ? 'Bank transfer reference'
+                      : 'Terminal Reference / Approval Code'}
               </label>
               <span title="Used for reconciliation with your card terminal's transaction records">
                 <Info className="h-3.5 w-3.5 text-mist-ink cursor-help" />
@@ -139,7 +186,15 @@ export function CardPaymentModal({
                   void handleSubmit();
                 }
               }}
-              placeholder="e.g. 481200"
+              placeholder={
+                referenceRequired
+                  ? 'Required before confirming'
+                  : isCod
+                    ? 'Optional COD reference'
+                    : isCustomLabel
+                      ? `e.g. ${methodLabel} transaction ID`
+                      : 'e.g. 481200'
+              }
               maxLength={20}
               className="font-mono"
               aria-keyshortcuts="Enter"

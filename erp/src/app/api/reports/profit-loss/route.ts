@@ -110,7 +110,7 @@ export async function GET(request: NextRequest) {
 
     // ── 3. Revenue by payment method ─────────────────────────────
     const revenueByMethod = await prisma.sale.groupBy({
-      by: ["paymentMethod"],
+      by: ["paymentMethod", "paymentMethodNameSnapshot"],
       where: {
         tenantId,
         status: "COMPLETED",
@@ -121,7 +121,7 @@ export async function GET(request: NextRequest) {
     });
 
     const revenueByPaymentMethod = revenueByMethod.map((r) => ({
-      method: r.paymentMethod ?? "UNKNOWN",
+      method: r.paymentMethodNameSnapshot?.trim() || r.paymentMethod || "UNKNOWN",
       total: new Decimal(r._sum.subtotal?.toString() ?? "0")
         .minus(new Decimal(r._sum.discountAmount?.toString() ?? "0"))
         .toFixed(2),

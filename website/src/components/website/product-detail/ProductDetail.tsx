@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { PublicProduct, PublicProductVariant } from '@/types/website.types';
+import type { PublicProduct, PublicProductVariant, WebsiteProductTrustItem } from '@/types/website.types';
 import { ProductGallery } from '@/components/website/product-detail/ProductGallery';
 import { ProductInfo } from '@/components/website/product-detail/ProductInfo';
 import {
@@ -15,6 +15,8 @@ interface ProductDetailProps {
   tenantSlug: string;
   /** Tenant display name, surfaced in the trust bar. */
   tenantName?: string | undefined;
+  /** Trust bar items configured in Website CMS → Product Page. */
+  trustItems?: WebsiteProductTrustItem[] | undefined;
 }
 
 /**
@@ -28,7 +30,7 @@ interface ProductDetailProps {
  * derived from it whenever the variant changes, and updated independently
  * when the visitor browses images directly.
  */
-export function ProductDetail({ product, tenantSlug, tenantName }: ProductDetailProps) {
+export function ProductDetail({ product, tenantSlug, tenantName, trustItems }: ProductDetailProps) {
   const variants = product.variants ?? [];
   const images = buildGalleryImages(variants, product.mainImageUrl);
 
@@ -71,6 +73,7 @@ export function ProductDetail({ product, tenantSlug, tenantName }: ProductDetail
         selectedVariantId={selectedVariantId}
         onVariantChange={handleVariantChange}
         tenantName={tenantName}
+        trustItems={trustItems}
       />
     </div>
   );

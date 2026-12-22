@@ -261,6 +261,8 @@ interface InitiateReturnInput {
   originalSaleId: string;
   lines: ReturnLineInput[];
   refundMethod: ReturnRefundMethod;
+  refundPaymentMethodId?: string | undefined;
+  refundAccountId?: string | undefined;
   restockItems: boolean;
   reason: string;
 }
@@ -299,6 +301,64 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
       );
     }
 
+    // Custom / exact tender refund: when the caller names a payment method
+    // used on the original sale, refund through that method and post the
+    // ledger credit to the exact account the sale settled into.
+    const selectedPayment =
+      input.refundPaymentMethodId !== undefined
+        ? sale.payments.find(
+            (payment) => payment.paymentMethodOptionId === input.refundPaymentMethodId,
+          )
+        : undefined;
+    if (input.refundPaymentMethodId !== undefined && !selectedPayment) {
+      throw new ApiError(
+        422,
+        'REFUND_METHOD_MISMATCH',
+        'The selected refund method was not used on the original sale.',
+      );
+    }
+    if (
+      selectedPayment &&
+      input.refundMethod !== ReturnRefundMethod.STORE_CREDIT &&
+      input.refundMethod !== ReturnRefundMethod.EXCHANGE
+    ) {
+      const expectedRefundMethod =
+        selectedPayment.method === 'CASH'
+          ? ReturnRefundMethod.CASH
+          : ReturnRefundMethod.CARD_REVERSAL;
+      if (input.refundMethod !== expectedRefundMethod) {
+        throw new ApiError(
+          422,
+          'REFUND_METHOD_MISMATCH',
+          'The selected refund method does not match the original payment method.',
+        );
+      }
+    }
+    const fallbackTargetPayment =
+      input.refundMethod === ReturnRefundMethod.CASH
+        ? sale.payments.find((payment) => payment.method === 'CASH')
+        : input.refundMethod === ReturnRefundMethod.CARD_REVERSAL
+          ? sale.payments.find(
+              (payment) =>
+                payment.method !== 'CASH' &&
+                payment.method !== 'COD' &&
+                payment.method !== 'STORE_CREDIT' &&
+                payment.method !== 'EXCHANGE_CREDIT',
+            )
+          : undefined;
+    const targetPayment = selectedPayment ?? fallbackTargetPayment;
+    if (
+      input.refundAccountId !== undefined &&
+      targetPayment?.accountId &&
+      targetPayment.accountId !== input.refundAccountId
+    ) {
+      throw new ApiError(
+        422,
+        'REFUND_ACCOUNT_MISMATCH',
+        'The selected refund account does not match the account the original sale used.',
+      );
+    }
+
     // 2. Compute refunds (goods + the tax actually collected)
     const priorReturns = await getPriorReturnTotals(
       tx,
@@ -326,6 +386,12 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
         initiatedById: input.initiatedById,
         authorizedById: input.authorizedById,
         refundMethod: input.refundMethod,
+        refundMethodOptionId: targetPayment?.paymentMethodOptionId ?? null,
+        refundMethodNameSnapshot:
+          input.refundPaymentMethodId !== undefined
+            ? (targetPayment?.paymentMethodNameSnapshot ?? null)
+            : null,
+        refundAccountId: targetPayment?.accountId ?? input.refundAccountId ?? null,
         refundAmount: totalRefund.toFixed(2),
         taxAmount: totalTaxRefund.toFixed(2),
         restockItems: input.restockItems,
@@ -397,11 +463,40 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
     // card/gateway account the sale landed in, and store credit/exchange move
     // no account money. Skipped when the tenant has no eligible account.
     const returnReference = returnRecord.id.slice(0, 8).toUpperCase();
-    const refundAccountLegs = buildReturnAccountLegs({
+    let refundAccountLegs = buildReturnAccountLegs({
       refundMethod: input.refundMethod,
       refundAmount: totalRefund,
       originalTenders: collectedTenderMethods(sale),
     });
+    if (
+      targetPayment &&
+      input.refundMethod !== ReturnRefundMethod.STORE_CREDIT &&
+      input.refundMethod !== ReturnRefundMethod.EXCHANGE
+    ) {
+      const legMethod =
+        targetPayment.method === 'CASH'
+          ? 'CASH'
+          : targetPayment.method === 'BANK_TRANSFER'
+            ? 'BANK_TRANSFER'
+            : targetPayment.method === 'LANKAQR'
+              ? 'LANKAQR'
+              : targetPayment.method === 'COD'
+                ? 'COD'
+                : 'CARD';
+      refundAccountLegs = [
+        {
+          method: legMethod,
+          amount: totalRefund,
+          ...(targetPayment.accountId ? { accountId: targetPayment.accountId } : {}),
+          ...(targetPayment.paymentMethodOptionId
+            ? { paymentMethodOptionId: targetPayment.paymentMethodOptionId }
+            : {}),
+          ...(targetPayment.paymentMethodNameSnapshot
+            ? { paymentMethodName: targetPayment.paymentMethodNameSnapshot }
+            : {}),
+        },
+      ];
+    }
     if (refundAccountLegs.length > 0) {
       await postReturnRefundToAccounts(
         tx,
@@ -738,6 +833,7 @@ export async function getReturns(tenantId: string, filters: GetReturnsFilters = 
         originalSale: true,
         initiatedBy: true,
         authorizedBy: true,
+        refundMethodOption: { select: { id: true, name: true, isSystem: true } },
       },
       orderBy: { createdAt: 'desc' },
       skip,

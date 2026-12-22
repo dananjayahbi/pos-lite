@@ -74,6 +74,12 @@ export function PaymentAccountCard({
                 Petty Cash
               </Badge>
             )}
+            {account.isCashDrawerAccount && (
+              <Badge className="border border-espresso/20 bg-espresso/5 font-body text-espresso">
+                <Lock className="mr-1 h-3 w-3" />
+                Cash Drawer - Fixed
+              </Badge>
+            )}
             {isClosed && (
               <Badge className="border border-mist bg-linen font-body text-sand-ink">Closed</Badge>
             )}
@@ -124,7 +130,7 @@ export function PaymentAccountCard({
           Account Book
         </Button>
 
-        {canEdit && !account.pettyCashFundId && (
+        {canEdit && !account.pettyCashFundId && !account.isCashDrawerAccount && (
           <Button
             variant="ghost"
             size="sm"
@@ -176,7 +182,7 @@ export function PaymentAccountCard({
                 Withdraw
               </Button>
             )}
-            {canClose && (
+            {canClose && !account.isCashDrawerAccount && (
               <Button
                 variant="ghost"
                 size="sm"

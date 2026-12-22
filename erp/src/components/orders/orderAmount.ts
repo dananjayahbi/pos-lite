@@ -12,6 +12,7 @@ type Decimalish = Decimal | { toString(): string } | number | string;
 
 export interface OrderAmountFields {
   codAmount?: Decimalish | null;
+  codCollectableAmount?: Decimalish | null;
   shippingFee?: Decimalish | null;
   paymentMethod?: string | null;
   paymentStatus?: string | null;

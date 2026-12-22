@@ -362,7 +362,7 @@ export default async function StoreDashboardPage() {
     redirect(denialRouteFor(session?.user));
   }
 
-  const defaultRoute = getDefaultRouteForRole(session.user.role);
+  const defaultRoute = getDefaultRouteForRole(session.user.role, session.user.customRoleId);
   if (defaultRoute !== '/dashboard') {
     redirect(defaultRoute);
   }

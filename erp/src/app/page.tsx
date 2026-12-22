@@ -9,5 +9,5 @@ export default async function Home() {
     redirect('/login');
   }
 
-  redirect(getDefaultRouteForRole(session.user.role));
+  redirect(getDefaultRouteForRole(session.user.role, session.user.customRoleId));
 }

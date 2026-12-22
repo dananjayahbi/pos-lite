@@ -1,4 +1,5 @@
-import { getEffectivePermissions, PERMISSIONS } from '@/lib/constants/permissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
+import { resolveSessionPermissions } from '@/lib/utils/permissions';
 import type { UserRole } from '@/generated/prisma/client';
 import {
   resolveShiftAccessScope,
@@ -9,6 +10,7 @@ interface ShiftAccessUser {
   id: string;
   role?: UserRole | undefined;
   permissions?: unknown;
+  customRoleId?: string | null | undefined;
 }
 
 /**
@@ -17,7 +19,7 @@ interface ShiftAccessUser {
  * applies the same scope.
  */
 export function resolveShiftAccessForUser(user: ShiftAccessUser): ShiftAccessScope {
-  const permissions = getEffectivePermissions(user.role, user.permissions);
+  const permissions = resolveSessionPermissions(user);
   const has = (permission: string) => permissions.includes(permission);
 
   return resolveShiftAccessScope({

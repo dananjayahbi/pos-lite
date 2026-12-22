@@ -15,6 +15,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { PaymentModalProps, CompletedSale } from '@/types/pos.types';
 import {
+  effectiveDefaultAccount,
+  type ClientPaymentAccount,
+} from '@/lib/payments/payment-method-client';
+import { PosPaymentAccountField } from '@/components/pos/PosPaymentAccountField';
+import {
   DEFAULT_LANKA_QR_SETTINGS,
   isRenderableQrImageUrl,
   type LankaQrSettings,
@@ -34,10 +39,18 @@ export function LankaQRPaymentModal({
   totalAmount,
   salePayload,
   settings = DEFAULT_LANKA_QR_SETTINGS,
-}: PaymentModalProps & { settings?: LankaQrSettings }) {
+  paymentMethodId,
+  accounts = [],
+}: PaymentModalProps & {
+  settings?: LankaQrSettings;
+  paymentMethodId?: string | undefined;
+  accounts?: ClientPaymentAccount[];
+}) {
   const [qrReferenceNumber, setQrReferenceNumber] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedAccountId, setSelectedAccountId] = useState('');
   const hasQrImage = isRenderableQrImageUrl(settings.qrImageUrl);
+  const effectiveAccount = effectiveDefaultAccount({ accounts }, selectedAccountId);
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -80,6 +93,8 @@ export function LankaQRPaymentModal({
         body: JSON.stringify({
           ...salePayload,
           paymentMethod: 'LANKAQR',
+          ...(paymentMethodId ? { paymentMethodId } : {}),
+          ...(effectiveAccount ? { paymentAccountId: effectiveAccount.id } : {}),
           cardReferenceNumber: qrReferenceNumber.trim() || undefined,
         }),
       });
@@ -165,6 +180,14 @@ export function LankaQRPaymentModal({
               </p>
             </div>
           )}
+
+          {/* Payment account when LankaQR has multiple accounts */}
+          <PosPaymentAccountField
+            accounts={accounts}
+            value={effectiveAccount?.id ?? ''}
+            onChange={setSelectedAccountId}
+            disabled={isSubmitting}
+          />
 
           {/* Cashier instructions */}
           <div className="rounded-lg border-l-4 border-[#1D4E89] bg-linen p-3">

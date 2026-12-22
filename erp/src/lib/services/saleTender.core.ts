@@ -27,7 +27,7 @@ export function buildSaleTenderLegs(input: {
   /** Credit from the linked EXCHANGE return applied to this sale. */
   exchangeCreditAmount?: Decimal | undefined;
   cardAmount?: Decimal | undefined;
-  splitLegMethod?: 'CARD' | 'LANKAQR' | undefined;
+  splitLegMethod?: 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | undefined;
 }): SaleTenderLeg[] {
   const legs: SaleTenderLeg[] = [];
   const payable = input.payableAmount;
@@ -46,6 +46,9 @@ export function buildSaleTenderLegs(input: {
         break;
       case 'LANKAQR':
         legs.push({ method: 'LANKAQR', amount: payable });
+        break;
+      case 'COD':
+        legs.push({ method: 'COD', amount: payable });
         break;
       case 'SPLIT': {
         const digital = input.cardAmount ?? new Decimal(0);

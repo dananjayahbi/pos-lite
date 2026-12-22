@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { denialRouteFor } from '@/lib/auth/page-guards';
-import { getEffectivePermissions } from '@/lib/constants/permissions';
+import { resolveSessionPermissions } from '@/lib/utils/permissions';
 import { resolveTeamPermissionsAccess } from '@/lib/services/teamPermissionsAccess.core';
 import UserPermissionsSettingsClient from '@/components/settings/UserPermissionsSettingsClient';
 
@@ -18,9 +18,8 @@ export default async function UsersSettingsPage() {
   const session = await auth();
   if (!session?.user?.tenantId) redirect(denialRouteFor(session?.user));
 
-  const access = resolveTeamPermissionsAccess(
-    getEffectivePermissions(session.user.role, session.user.permissions),
-  );
+  const permissions = resolveSessionPermissions(session.user);
+  const access = resolveTeamPermissionsAccess(permissions);
   if (!access.canViewRoster) redirect('/dashboard');
 
   return (
@@ -29,6 +28,8 @@ export default async function UsersSettingsPage() {
       canAssignPermissions={access.canAssignPermissions}
       canSave={access.canSave}
       actorRole={session.user.role}
+      actorIsCustomRole={Boolean(session.user.customRoleId)}
+      actorPermissions={permissions}
       currentUserId={session.user.id}
     />
   );

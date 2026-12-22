@@ -38,6 +38,9 @@ export function sumPaymentBreakdown(
       case 'LANKAQR':
         total.lankaqr = total.lankaqr.plus(amount);
         break;
+      case 'COD':
+        // Cash on Delivery is collected by the courier, not the cash drawer.
+        break;
       case 'STORE_CREDIT':
       case 'EXCHANGE_CREDIT':
         // Settled from a customer balance / linked return: no money moved.

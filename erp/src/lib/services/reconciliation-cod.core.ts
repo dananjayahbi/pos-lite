@@ -16,6 +16,7 @@ export interface CodBackfillRow {
   paymentMethod: string | null | undefined;
   paymentStatus: string | null | undefined;
   codAmount: string | number | { toString(): string } | null | undefined;
+  codCollectableAmount?: string | number | { toString(): string } | null | undefined;
   shippingFee?: string | number | { toString(): string } | null | undefined;
   hasEntry: boolean;
   waybillId?: string | null | undefined;

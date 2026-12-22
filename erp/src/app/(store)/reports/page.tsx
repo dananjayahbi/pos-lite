@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { denialRouteFor } from '@/lib/auth/page-guards';
-import { getEffectivePermissions } from '@/lib/constants/permissions';
+import { resolveSessionPermissions } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { ReportsHub } from '@/components/reports/ReportsHub';
 
@@ -11,7 +11,7 @@ export default async function ReportsIndexPage() {
   const session = await auth();
   if (!session?.user?.tenantId) redirect(denialRouteFor(session?.user));
 
-  const permissions = getEffectivePermissions(session.user.role, session.user.permissions);
+  const permissions = resolveSessionPermissions(session.user);
 
   // Reports are a management surface; any report key grants the directory.
   const canSeeReports =

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef } from 'react';
-import { Banknote, CreditCard, Landmark, Layers, QrCode } from 'lucide-react';
+import { Banknote, CreditCard, Landmark, Layers, QrCode, Truck, Wallet } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -9,56 +9,89 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import type { ClientPaymentMethod } from '@/lib/payments/payment-method-client';
 
-export type PaymentMethodMode = 'cash' | 'card' | 'bank' | 'lankaqr' | 'split';
+export type PaymentMethodMode = string;
 
 interface PaymentMethodOption {
-  mode: PaymentMethodMode;
+  mode: string;
   label: string;
+  hint?: string | undefined;
   icon: typeof Banknote;
 }
 
 interface PaymentMethodModalProps {
   open: boolean;
   onClose: () => void;
-  onSelect: (mode: PaymentMethodMode) => void;
-  /** LankaQR is only offered when the tenant enabled it. */
-  allowLankaQr: boolean;
+  onSelect: (mode: string) => void;
+  /** Active tenant payment methods with at least one assigned account. */
+  methods: ClientPaymentMethod[];
+  allowSplit: boolean;
   /** Formatted amount due, shown above the method list. */
   totalLabel: string;
 }
 
-const NUMERIC_SHORTCUTS: Record<string, number> = { '1': 0, '2': 1, '3': 2, '4': 3, '5': 4 };
+const NUMERIC_SHORTCUTS: Record<string, number> = {
+  '1': 0,
+  '2': 1,
+  '3': 2,
+  '4': 3,
+  '5': 4,
+  '6': 5,
+  '7': 6,
+  '8': 7,
+  '9': 8,
+};
+
+function iconForMethod(method: ClientPaymentMethod) {
+  switch (method.behavior) {
+    case 'CASH':
+      return Banknote;
+    case 'BANK_TRANSFER':
+      return Landmark;
+    case 'LANKAQR':
+      return QrCode;
+    case 'CARD':
+      return CreditCard;
+    case 'DIGITAL_GATEWAY':
+      return Wallet;
+    case 'COD':
+      return Truck;
+    default:
+      return Wallet;
+  }
+}
 
 /**
  * Payment-method chooser as a real modal.
  *
- * The tender list used to be a popover attached to Charge / Pay, which kept
- * focus management tied to a trigger button and made the keyboard flow awkward.
- * A dialog traps focus cleanly, so `F4` → arrows → `Enter` (or `1`–`4`) works
- * without leaving the keyboard, and `Esc` always returns to the barcode box.
+ * Options are loaded from the tenant's Payment Methods configuration, so
+ * custom gateways such as KOKO/Helapay appear alongside the defaults.
  */
 export function PaymentMethodModal({
   open,
   onClose,
   onSelect,
-  allowLankaQr,
+  methods,
+  allowSplit,
   totalLabel,
 }: PaymentMethodModalProps) {
   const buttonsRef = useRef<Array<HTMLButtonElement | null>>([]);
 
   const options = useMemo<PaymentMethodOption[]>(() => {
-    const list: PaymentMethodOption[] = [
-      { mode: 'cash', label: 'Cash', icon: Banknote },
-      { mode: 'card', label: 'Card', icon: CreditCard },
-      { mode: 'bank', label: 'Bank Transfer', icon: Landmark },
-    ];
-    if (allowLankaQr) {
-      list.push({ mode: 'lankaqr', label: 'LankaQR', icon: QrCode });
+    const list: PaymentMethodOption[] = methods.map((method) => ({
+      mode: method.id,
+      label: method.name,
+      icon: iconForMethod(method),
+      ...(method.accounts.length > 1
+        ? { hint: method.accounts.find((a) => a.isDefault)?.name ?? method.accounts[0]?.name }
+        : {}),
+    }));
+    if (allowSplit) {
+      list.push({ mode: 'split', label: 'Split', icon: Layers });
     }
-    list.push({ mode: 'split', label: 'Split', icon: Layers });
     return list;
-  }, [allowLankaQr]);
+  }, [methods, allowSplit]);
 
   const focusAt = (index: number) => {
     const count = options.length;
@@ -119,8 +152,8 @@ export function PaymentMethodModal({
           <DialogTitle className="font-display">Charge / Pay</DialogTitle>
           <DialogDescription className="font-body text-sm text-mist-ink">
             Choose a payment method. Use <kbd className="font-mono">↑</kbd>/
-            <kbd className="font-mono">↓</kbd> then <kbd className="font-mono">Enter</kbd>, or
-            press <kbd className="font-mono">1</kbd>-<kbd className="font-mono">5</kbd>.
+            <kbd className="font-mono">↓</kbd> then <kbd className="font-mono">Enter</kbd>, or press
+            the number shown.
           </DialogDescription>
         </DialogHeader>
 
@@ -129,35 +162,51 @@ export function PaymentMethodModal({
           <span className="font-mono text-lg font-bold text-terracotta">{totalLabel}</span>
         </p>
 
-        <div
-          role="group"
-          aria-label="Payment methods"
-          onKeyDown={handleKeyDown}
-          className="space-y-1.5"
-        >
-          {options.map((option, index) => {
-            const Icon = option.icon;
-            return (
-              <button
-                key={option.mode}
-                ref={(element) => {
-                  buttonsRef.current[index] = element;
-                }}
-                type="button"
-                data-payment-method={option.mode}
-                aria-label={option.label}
-                onClick={() => onSelect(option.mode)}
-                className="flex min-h-12 w-full items-center gap-3 rounded-lg border border-mist/50 bg-pearl px-3 py-2 text-left font-body text-sm text-espresso transition-colors hover:border-terracotta hover:bg-linen focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2"
-              >
-                <Icon className="h-4 w-4 shrink-0 text-terracotta" aria-hidden="true" />
-                <span className="flex-1">{option.label}</span>
-                <kbd className="rounded border border-mist bg-linen px-1.5 py-0.5 font-mono text-[11px] text-mist-ink">
-                  {index + 1}
-                </kbd>
-              </button>
-            );
-          })}
-        </div>
+        {options.length === 0 ? (
+          <p className="font-body text-sm text-terracotta">
+            No active payment methods with assigned accounts. Add or assign an account under Payment
+            Accounts → Payment Methods.
+          </p>
+        ) : (
+          <div
+            role="group"
+            aria-label="Payment methods"
+            onKeyDown={handleKeyDown}
+            className="space-y-1.5"
+          >
+            {options.map((option, index) => {
+              const Icon = option.icon;
+              return (
+                <button
+                  key={option.mode}
+                  ref={(element) => {
+                    buttonsRef.current[index] = element;
+                  }}
+                  type="button"
+                  data-payment-method={option.mode}
+                  aria-label={option.label}
+                  onClick={() => onSelect(option.mode)}
+                  className="border-mist/50 bg-pearl hover:border-terracotta hover:bg-linen focus-visible:ring-terracotta flex min-h-12 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left font-body text-sm text-espresso transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                >
+                  <Icon className="text-terracotta h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{option.label}</span>
+                    {option.hint && (
+                      <span className="text-mist-ink block truncate text-[11px]">
+                        {option.hint}
+                      </span>
+                    )}
+                  </span>
+                  {index < 9 && (
+                    <kbd className="border-mist bg-linen font-mono text-mist-ink rounded border px-1.5 py-0.5 text-[11px]">
+                      {index + 1}
+                    </kbd>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

@@ -10,7 +10,7 @@
  */
 
 import { NextResponse, type NextRequest } from 'next/server';
-import { HealthConcern, Prisma } from '@/generated/prisma/client';
+import { Prisma } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
 import {
   errorWithCors,
@@ -95,10 +95,7 @@ export async function GET(
   const priceMin = priceMinRaw !== undefined ? Number(priceMinRaw) : undefined;
   const priceMax = priceMaxRaw !== undefined ? Number(priceMaxRaw) : undefined;
 
-  // Validate the concern is a known enum value to avoid a runtime query error.
-  const concern = concernRaw && (Object.values(HealthConcern) as string[]).includes(concernRaw)
-    ? (concernRaw as HealthConcern)
-    : undefined;
+  const concern = concernRaw?.trim() || undefined;
 
   // Keyword search across name, description, tags and the structured health
   // content fields (case-insensitive substring on PostgreSQL).
@@ -141,7 +138,13 @@ export async function GET(
       deletedAt: null,
       ...(categoryId ? { categoryId } : {}),
       ...(brandId ? { brandId } : {}),
-      ...(concern ? { healthConcerns: { has: concern } } : {}),
+      ...(concern
+        ? {
+            healthConcernLinks: {
+              some: { concern: { name: { equals: concern, mode: 'insensitive' as const } } },
+            },
+          }
+        : {}),
       ...(q ? { OR: searchOr } : {}),
       variants: {
         some: { deletedAt: null, ...(form ? { form } : {}) },
@@ -152,6 +155,10 @@ export async function GET(
       variants: {
         where: { deletedAt: null },
         orderBy: { retailPrice: 'asc' },
+      },
+      healthConcernLinks: {
+        include: { concern: { select: { name: true, sortOrder: true } } },
+        orderBy: { concern: { sortOrder: 'asc' } },
       },
     },
   });
@@ -181,7 +188,7 @@ export async function GET(
       categoryId: product.categoryId,
       brandId: product.brandId,
       tags: product.tags,
-      healthConcerns: product.healthConcerns,
+      healthConcerns: product.healthConcernLinks.map((link) => link.concern.name),
       mainImageUrl: product.mainImageUrl,
       primaryVariant: primary,
       variants,

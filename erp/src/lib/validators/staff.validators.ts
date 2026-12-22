@@ -110,16 +110,28 @@ const staffProfileFields = {
   epfNumber: optionalText(50),
 } as const;
 
-export const CreateStaffSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  role: StaffRole,
-  commissionRate: OptionalCommissionRateSchema,
-  ...staffProfileFields,
-});
+export const CreateStaffSchema = z
+  .object({
+    email: z.string().email('Invalid email address'),
+    role: StaffRole.optional(),
+    customRoleId: z.string().min(1).optional(),
+    commissionRate: OptionalCommissionRateSchema,
+    ...staffProfileFields,
+  })
+  .superRefine((data, ctx) => {
+    if (!data.role && !data.customRoleId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['role'],
+        message: 'Select a role',
+      });
+    }
+  });
 
 export const UpdateStaffSchema = z.object({
   email: z.string().email('Invalid email address').optional(),
   role: StaffRole.optional(),
+  customRoleId: z.string().min(1).nullable().optional(),
   isActive: z.boolean().optional(),
   commissionRate: OptionalCommissionRateSchema,
   permissions: z.array(PermissionValueSchema).optional(),

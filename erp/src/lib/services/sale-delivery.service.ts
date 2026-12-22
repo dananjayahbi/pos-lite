@@ -15,8 +15,10 @@ import type { TxClient } from '@/lib/services/inventory.service';
  * delivery appears immediately in Dispatch Orders.
  *
  * Accounting rules encoded here:
- * - the customer paid at the counter, so the delivery is PAID and the courier
- *   collects 0;
+ * - prepaid sales (cash/card/QR at the counter) create a PAID delivery and the
+ *   courier collects 0;
+ * - COD sales create a PENDING delivery, so the courier collects goods +
+ *   shipping on delivery and reconciliation creates the receivable entry;
  * - `codAmount` is the goods value only (sale total minus delivery charge), so
  *   shipping is charged exactly once;
  * - `shippingFee` is copied from the sale's Delivery Charge — never recomputed
@@ -26,6 +28,7 @@ import type { TxClient } from '@/lib/services/inventory.service';
 export interface SaleDeliveryAddressInput {
   fullName: string;
   phone: string;
+  phone2?: string | undefined;
   addressLine1: string;
   addressLine2?: string | undefined;
   cityName: string;
@@ -56,6 +59,17 @@ export interface CreateSaleDeliveryInput {
   itemCount: number;
   lines: SaleDeliveryLineInput[];
   notes?: string | undefined;
+  /**
+   * COD sales are collected by the courier on delivery, so the delivery starts
+   * PENDING and gets a reconciliation entry once marked DELIVERED. Prepaid
+   * sales (cash/card/QR at the counter) start PAID and collect nothing.
+   */
+  paymentPending?: boolean | undefined;
+  /**
+   * Actual amount the courier must collect for a COD sale (the COD tender leg).
+   * Null/absent keeps the legacy goods + shipping calculation.
+   */
+  codCollectableAmount?: Decimal | number | string | undefined;
 }
 
 const PRE_DISPATCH_STATUSES: readonly DeliveryStatus[] = ['PLACED', 'PENDING_DISPATCH', 'HOLD'];
@@ -82,6 +96,8 @@ export async function createSaleDeliveryInTx(
   const goodsAmount = new Decimal(input.goodsAmount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
   const shippingFee = new Decimal(input.shippingFee).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
   const orderRef = await allocateOrderRef(tx, tenantId, 'DEL');
+  const paymentPending = input.paymentPending === true;
+  const paymentStatus = paymentPending ? 'PENDING' : 'PAID';
 
   const created = await tx.delivery.create({
     data: {
@@ -92,6 +108,10 @@ export async function createSaleDeliveryInTx(
       saleId: input.saleId,
       customerId: input.customerId,
       codAmount: goodsAmount.toFixed(2),
+      codCollectableAmount:
+        paymentPending && input.codCollectableAmount !== undefined
+          ? new Decimal(input.codCollectableAmount).toFixed(2)
+          : null,
       declaredValue: goodsAmount.toFixed(2),
       itemCount: input.itemCount,
       totalWeightKg:
@@ -99,10 +119,10 @@ export async function createSaleDeliveryInTx(
           ? new Decimal(input.totalWeightKg).toFixed(2)
           : null,
       shippingFee: shippingFee.toFixed(2),
-      // Paid at the counter: the courier must not collect anything. COD is
-      // kept as the method so the record reads naturally in Dispatch Orders.
+      // Keep COD as the method on both COD (courier collects goods + shipping
+      // on delivery) and prepaid-to-courier deliveries (PAID, collects 0).
       paymentMethod: 'COD',
-      paymentStatus: 'PAID',
+      paymentStatus,
       notes: input.notes ?? null,
       holdExpiresAt: null,
     },
@@ -114,6 +134,7 @@ export async function createSaleDeliveryInTx(
       customerId: input.customerId,
       fullName: input.address.fullName,
       phone: input.address.phone,
+      phone2: input.address.phone2?.trim() || null,
       addressLine1: input.address.addressLine1,
       addressLine2: input.address.addressLine2 ?? null,
       cityName: input.address.cityName,
@@ -151,7 +172,9 @@ export async function createSaleDeliveryInTx(
       status: 'PENDING_DISPATCH',
       source: 'INTERNAL',
       createdById: userId,
-      remarks: 'Delivery created with the sale (paid at counter)',
+      remarks: paymentPending
+        ? 'Delivery created with the sale (cash on delivery)'
+        : 'Delivery created with the sale (paid at counter)',
     },
   });
 
@@ -167,7 +190,7 @@ export async function createSaleDeliveryInTx(
       saleId: input.saleId,
       codAmount: goodsAmount.toFixed(2),
       shippingFee: shippingFee.toFixed(2),
-      paymentStatus: 'PAID',
+      paymentStatus,
       status: 'PENDING_DISPATCH',
     },
   });

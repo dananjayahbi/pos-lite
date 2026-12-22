@@ -498,6 +498,12 @@ async function settleEntry(
         discrepancyAmount: null,
       },
     });
+    // The courier remitted the expected COD in full, so the delivery is now
+    // paid. Partial/discrepancy rows stay PENDING for staff follow-up.
+    await prisma.delivery.update({
+      where: { id: entry.deliveryId },
+      data: { paymentStatus: 'PAID' },
+    });
     await postCodSettlementToAccount({
       entryId,
       tenantId: entry.tenantId,

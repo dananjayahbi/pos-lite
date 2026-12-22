@@ -173,13 +173,20 @@ export async function POST(request: Request) {
     // ARGUS #72: a LankaQR tender is only valid when this tenant has a
     // scannable merchant QR. Enforce it here, not only by hiding the option in
     // the POS, so a direct/stale request cannot record an unpayable tender.
-    if (parsed.data.paymentMethod === 'LANKAQR' || parsed.data.splitLegMethod === 'LANKAQR') {
+    const splitLegUsesLankaQr = parsed.data.splitLegs?.some((leg) => leg.method === 'LANKAQR');
+    if (
+      parsed.data.paymentMethod === 'LANKAQR' ||
+      parsed.data.splitLegMethod === 'LANKAQR' ||
+      splitLegUsesLankaQr
+    ) {
       const tenant = await prisma.tenant.findUnique({
         where: { id: tenantId },
         select: { settings: true },
       });
       const lankaQrRejection = lankaQrTenderRejection(
-        parsed.data,
+        splitLegUsesLankaQr
+          ? { paymentMethod: 'SPLIT', splitLegMethod: 'LANKAQR' }
+          : parsed.data,
         readLankaQrSettingsFromTenantSettings(tenant?.settings),
       );
       if (lankaQrRejection) {

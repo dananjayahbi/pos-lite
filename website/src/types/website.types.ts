@@ -308,6 +308,17 @@ export const DEFAULT_SECTION_ORDER: Record<SectionKey, number> = {
   footer: 9,
 };
 
+export interface WebsiteProductTrustItem {
+  icon: string;
+  label: string;
+  sub: string;
+  isActive: boolean;
+}
+
+export interface WebsiteProductPageConfig {
+  trustItems?: WebsiteProductTrustItem[];
+}
+
 /** Full website configuration */
 export interface WebsiteConfigData {
   id?: string;
@@ -344,7 +355,9 @@ export interface WebsiteConfigData {
   navItems: WebsiteNavItem[];
 
   // Sections
-  sections: Partial<Record<SectionKey, Record<string, unknown>>>;
+  sections: Partial<Record<SectionKey, Record<string, unknown>>> & {
+    productPage?: WebsiteProductPageConfig;
+  };
 
   // Footer
   footerAbout?: string;

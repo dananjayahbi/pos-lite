@@ -4,13 +4,14 @@ import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { Palette, Layers, Footprints, ShoppingBag, FileText, Phone, AlertTriangle, CalendarDays } from 'lucide-react';
+import { Palette, Layers, Footprints, ShoppingBag, FileText, Phone, AlertTriangle, CalendarDays, Package } from 'lucide-react';
 import { GeneralTab } from './website-tabs/GeneralTab';
 import { LandingPageTab } from './website-tabs/LandingPageTab';
 import { FooterTab } from './website-tabs/FooterTab';
 import { AboutPageTab } from './website-tabs/AboutPageTab';
 import { ContactPageTab } from './website-tabs/ContactPageTab';
 import { ShopTab } from './website-tabs/ShopTab';
+import { ProductPageTab, DEFAULT_PRODUCT_TRUST_ITEMS } from './website-tabs/ProductPageTab';
 import { AppointmentsTab } from './website-tabs/AppointmentsTab';
 import { ResetConfirmDialog } from './ResetConfirmDialog';
 import { pendingUploads, removedUrls, processPendingUploads, deleteRemovedUrls, resetUploadState } from './uploadState';
@@ -45,6 +46,9 @@ const DEFAULT_CONFIG: WebsiteConfigData = {
     testimonials: { isActive: true, sortOrder: 7, label: 'VOICES OF HEALING', title: 'Testimonials', subtitle: 'What Our Community Says', items: [] },
     storeReference: { isActive: true, sortOrder: 8, desktopImageUrl: '', title: '', subtitle: '' },
     footer: { isActive: true, sortOrder: 9 },
+    productPage: {
+      trustItems: DEFAULT_PRODUCT_TRUST_ITEMS.map((item) => ({ ...item })),
+    },
   },
   footerAbout: '',
   footerColumns: [],
@@ -85,6 +89,7 @@ const TABS = [
   { value: 'landing', label: 'Landing Page', icon: Layers },
   { value: 'footer', label: 'Footer', icon: Footprints },
   { value: 'shop', label: 'Shop Page', icon: ShoppingBag },
+  { value: 'productPage', label: 'Product Page', icon: Package },
   { value: 'about', label: 'About Page', icon: FileText },
   { value: 'contact', label: 'Contact Page', icon: Phone },
   { value: 'appointments', label: 'Appointments', icon: CalendarDays },
@@ -454,6 +459,8 @@ export default function WebsiteSettingsForm({ tenantSlug = '' }: { tenantSlug?: 
         return <FooterTab config={config} onChange={updateConfig} />;
       case 'shop':
         return <ShopTab config={config} onChange={updateConfig} />;
+      case 'productPage':
+        return <ProductPageTab config={config} onChange={updateConfig} />;
       case 'about':
         return <AboutPageTab config={config} onChange={updateConfig} />;
       case 'contact':

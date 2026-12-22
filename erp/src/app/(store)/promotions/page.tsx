@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { auth } from '@/lib/auth';
 import { denialRouteFor } from '@/lib/auth/page-guards';
-import { getEffectivePermissions } from '@/lib/constants/permissions';
+import { resolveSessionPermissions } from '@/lib/utils/permissions';
 import { resolvePromotionPageAccess } from '@/lib/services/promotionAccess.core';
 import PromotionsPageClient from './PromotionsPageClient';
 
@@ -21,7 +21,7 @@ export default async function PromotionsPage() {
   if (!session?.user?.tenantId) redirect(denialRouteFor(session?.user));
 
   const access = resolvePromotionPageAccess(
-    getEffectivePermissions(session.user.role, session.user.permissions),
+    resolveSessionPermissions(session.user),
   );
 
   if (!access.canView) {

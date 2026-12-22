@@ -41,8 +41,8 @@ import { Plus, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { CreateStaffSchema } from '@/lib/validators/staff.validators';
 import type { CreateStaffInput } from '@/lib/validators/staff.validators';
-import { ASSIGNABLE_ROLES, type AssignableRole } from '@/lib/constants/permissions';
-import { assignableRolesFor, canManageStaffRole } from '@/lib/auth/staff-authorization';
+import { ASSIGNABLE_ROLES, roleLabel, type AssignableRole } from '@/lib/constants/permissions';
+import { canAssignRole, canManageStaffRole, grantablePermissions } from '@/lib/auth/staff-authorization';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { describeApiFailure, readJsonBody } from '@/lib/api/safe-response';
@@ -50,6 +50,7 @@ import {
   STAFF_LIST_FALLBACK,
   StaffRequestError,
 } from '@/lib/staff/staffPageState.core';
+import type { CustomRoleWithUsage } from '@/lib/services/customRoles.core';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -57,6 +58,8 @@ interface StaffMember {
   id: string;
   email: string;
   role: string;
+  customRoleId?: string | null;
+  customRoleName?: string | null;
   isActive: boolean;
   fullName: string | null;
   contactNumber: string | null;
@@ -88,10 +91,10 @@ const ROLE_COLORS: Record<string, string> = {
 // validator and the settings editor use, so the two screens cannot disagree.
 // (SUPER_ADMIN stays excluded — escalation guard, tests/03 8.7/8.8.)
 
-function RoleBadge({ role }: { role: string }) {
+function RoleBadge({ role, label }: { role: string; label?: string | null | undefined }) {
   return (
     <Badge className={`${ROLE_COLORS[role] ?? 'bg-mist text-espresso'} hover:opacity-90`}>
-      {role.replace('_', ' ')}
+      {label ?? role.replace('_', ' ')}
     </Badge>
   );
 }
@@ -105,8 +108,36 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
   const { data: sessionData } = useSession();
   const sessionRole = (sessionData?.user?.role as string) ?? '';
   const sessionUserId = sessionData?.user?.id ?? '';
+  const sessionCustomRoleId = sessionData?.user?.customRoleId ?? null;
   // ARGUS #346: never offer a role the API would reject.
-  const assignableRoles = useMemo(() => assignableRolesFor(sessionRole), [sessionRole]);
+  const assignableRoles = useMemo(
+    () => ASSIGNABLE_ROLES.filter((role) => canAssignRole(sessionRole, role, Boolean(sessionCustomRoleId))),
+    [sessionRole, sessionCustomRoleId],
+  );
+  const sessionGrantable = useMemo(
+    () =>
+      sessionCustomRoleId
+        ? new Set(sessionData?.user?.permissions ?? [])
+        : grantablePermissions(sessionRole),
+    [sessionRole, sessionCustomRoleId, sessionData?.user?.permissions],
+  );
+  const { data: rolesResponse } = useQuery<{
+    success: boolean;
+    data?: { roles: CustomRoleWithUsage[] };
+  }>({
+    queryKey: ['team-roles'],
+    queryFn: async () => {
+      const res = await fetch('/api/store/roles');
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message ?? 'Failed to load roles');
+      }
+      return json as { success: boolean; data?: { roles: CustomRoleWithUsage[] } };
+    },
+  });
+  const customRoles = (rolesResponse?.data?.roles ?? []).filter((role) =>
+    role.permissions.every((permission) => sessionGrantable.has(permission)),
+  );
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -196,6 +227,7 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
     defaultValues: {
       email: '',
       role: 'CASHIER' as const,
+      customRoleId: undefined,
       commissionRate: undefined,
     },
   });
@@ -253,6 +285,10 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
     (data: CreateStaffInput) => createMutation.mutate(data),
     [createMutation],
   );
+
+  const watchedRoleKey = form.watch('customRoleId')
+    ? `custom:${form.watch('customRoleId')}`
+    : (form.watch('role') ?? 'CASHIER');
 
   return (
     <div className="space-y-6 p-6 md:p-8">
@@ -316,17 +352,42 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="role">Role *</Label>
+                    <input type="hidden" {...form.register('customRoleId')} />
                     <Select
-                      value={form.watch('role')}
-                      onValueChange={(val) => form.setValue('role', val as AssignableRole)}
+                      value={watchedRoleKey}
+                      onValueChange={(val) => {
+                        if (val.startsWith('custom:')) {
+                          form.setValue('customRoleId', val.slice('custom:'.length), {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                          form.setValue('role', undefined, { shouldValidate: true });
+                        } else {
+                          form.setValue('customRoleId', undefined, { shouldDirty: true });
+                          form.setValue('role', val as AssignableRole, {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          });
+                        }
+                      }}
                     >
-                      <SelectTrigger id="role">
+                      <SelectTrigger id="role" className="w-full">
                         <SelectValue placeholder="Select role" />
                       </SelectTrigger>
-                      <SelectContent>
+                      <SelectContent
+                        position="popper"
+                        align="start"
+                        sideOffset={4}
+                        className="w-[var(--radix-select-trigger-width)] min-w-[var(--radix-select-trigger-width)]"
+                      >
                         {assignableRoles.map((r) => (
                           <SelectItem key={r} value={r}>
-                            {r.replace('_', ' ')}
+                            {roleLabel(r)}
+                          </SelectItem>
+                        ))}
+                        {customRoles.map((role) => (
+                          <SelectItem key={role.id} value={`custom:${role.id}`}>
+                            {role.name} (custom)
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -609,7 +670,11 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
               pagedStaff.map((member) => {
                 // ARGUS #1223: a manager may not change an owner/manager account
                 // (the API returns 403), so do not offer the action at all.
-                const canToggleStatus = canManageStaffRole(sessionRole, member.role);
+                const canToggleStatus = canManageStaffRole(
+                  sessionRole,
+                  member.role,
+                  Boolean(sessionCustomRoleId),
+                );
                 return (
                 <TableRow key={member.id}>
                   <TableCell className="font-medium">
@@ -620,7 +685,7 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
                     {member.contactNumber ?? '-'}
                   </TableCell>
                   <TableCell>
-                    <RoleBadge role={member.role} />
+                    <RoleBadge role={member.role} label={member.customRoleName} />
                   </TableCell>
                   <TableCell>
                     {canManage ? (

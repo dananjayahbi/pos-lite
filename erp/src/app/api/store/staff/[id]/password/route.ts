@@ -86,6 +86,8 @@ export async function POST(
       id: session.user.id,
       role: session.user.role,
       tenantId,
+      customRoleId: session.user.customRoleId,
+      permissions: session.user.permissions,
     }, {
       ipAddress: getClientIp(request),
       userAgent: request.headers.get('user-agent') ?? undefined,

@@ -27,7 +27,7 @@ export interface CreateSalePayload {
    * to an attributed sale instead.
    */
   isGuestSale?: boolean | undefined;
-  splitLegMethod?: 'CARD' | 'LANKAQR' | undefined;
+  splitLegMethod?: 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | undefined;
   appliedStoreCredit?: string | undefined;
   /** EXCHANGE return funding this replacement sale (ARGUS #93). */
   linkedReturnId?: string | undefined;

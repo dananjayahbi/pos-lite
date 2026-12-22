@@ -33,6 +33,7 @@ export interface ReceiptSale {
     method: string;
     amount: { toString(): string } | number;
     cardReferenceNumber?: string | null;
+    paymentMethodNameSnapshot?: string | null;
   }>;
 }
 
@@ -143,11 +144,12 @@ export function buildThermalReceiptHtml(
     CARD: 'Card',
     BANK_TRANSFER: 'Bank Transfer',
     LANKAQR: 'LankaQR',
+    COD: 'COD',
     STORE_CREDIT: 'Store Credit',
     EXCHANGE_CREDIT: 'Exchange Credit',
   };
   for (const p of sale.payments) {
-    const methodLabel = paymentLabels[p.method] ?? p.method;
+    const methodLabel = p.paymentMethodNameSnapshot?.trim() || paymentLabels[p.method] || p.method;
     paymentsHtml += `
       <div class="item-row">
         <span>${esc(methodLabel)}${isVoided ? ' (reversed)' : ''}</span>

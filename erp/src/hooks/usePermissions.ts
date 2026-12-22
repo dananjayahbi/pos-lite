@@ -2,14 +2,15 @@
 
 import { useMemo } from 'react';
 import { useSession } from 'next-auth/react';
-import { getEffectivePermissions, type PermissionKey } from '@/lib/constants/permissions';
+import { type PermissionKey } from '@/lib/constants/permissions';
+import { resolveSessionPermissions } from '@/lib/utils/permissions';
 
 export function usePermissions() {
   const { data: session, status } = useSession();
 
   const permissions = useMemo(() => {
-    return getEffectivePermissions(session?.user?.role, session?.user?.permissions);
-  }, [session?.user?.permissions, session?.user?.role]);
+    return resolveSessionPermissions(session?.user);
+  }, [session?.user]);
 
   return {
     hasPermission: (permission: PermissionKey) => permissions.includes(permission),

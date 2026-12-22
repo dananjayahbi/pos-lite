@@ -15,6 +15,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { PaymentModalProps, CompletedSale } from '@/types/pos.types';
+import { effectiveDefaultAccount, type ClientPaymentAccount } from '@/lib/payments/payment-method-client';
+import { PosPaymentAccountField } from '@/components/pos/PosPaymentAccountField';
 
 const QUICK_AMOUNTS = [500, 1_000, 2_000, 5_000];
 
@@ -24,10 +26,19 @@ export function CashPaymentModal({
   onSaleComplete,
   totalAmount,
   salePayload,
-}: PaymentModalProps) {
+  paymentMethodId,
+  methodLabel,
+  accounts = [],
+}: PaymentModalProps & {
+  paymentMethodId?: string | undefined;
+  methodLabel?: string | undefined;
+  accounts?: ClientPaymentAccount[];
+}) {
   const [cashReceived, setCashReceived] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedAccountId, setSelectedAccountId] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const effectiveAccount = effectiveDefaultAccount({ accounts }, selectedAccountId);
 
   // Reset state when dialog closes
   useEffect(() => {
@@ -85,6 +96,8 @@ export function CashPaymentModal({
         body: JSON.stringify({
           ...salePayload,
           paymentMethod: 'CASH',
+          ...(paymentMethodId ? { paymentMethodId } : {}),
+          ...(effectiveAccount ? { paymentAccountId: effectiveAccount.id } : {}),
           cashReceived: parsedCash.toNumber(),
         }),
       });
@@ -123,7 +136,9 @@ export function CashPaymentModal({
         }}
       >
         <DialogHeader>
-          <DialogTitle className="font-display">Cash Payment</DialogTitle>
+          <DialogTitle className="font-display">
+            {methodLabel && methodLabel !== 'Cash' ? `${methodLabel} Payment` : 'Cash Payment'}
+          </DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -136,6 +151,14 @@ export function CashPaymentModal({
               {formatRupee(totalAmount.toNumber())}
             </p>
           </div>
+
+          {/* Payment account when this cash method has multiple accounts */}
+          <PosPaymentAccountField
+            accounts={accounts}
+            value={effectiveAccount?.id ?? ''}
+            onChange={setSelectedAccountId}
+            disabled={isSubmitting}
+          />
 
           {/* Cash Received */}
           <div>

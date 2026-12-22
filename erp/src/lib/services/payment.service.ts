@@ -16,6 +16,9 @@ export interface CreatePaymentInput {
   method: PaymentLegMethod;
   amount: Decimal;
   cardReferenceNumber?: string;
+  paymentMethodOptionId?: string;
+  paymentMethodNameSnapshot?: string;
+  accountId?: string;
 }
 
 // ── createPayment ────────────────────────────────────────────────────────────
@@ -34,6 +37,15 @@ export async function createPayment(input: CreatePaymentInput, tx?: TxClient) {
       amount: input.amount.toFixed(2),
       ...(input.cardReferenceNumber !== undefined && {
         cardReferenceNumber: input.cardReferenceNumber,
+      }),
+      ...(input.paymentMethodOptionId !== undefined && {
+        paymentMethodOptionId: input.paymentMethodOptionId,
+      }),
+      ...(input.paymentMethodNameSnapshot !== undefined && {
+        paymentMethodNameSnapshot: input.paymentMethodNameSnapshot,
+      }),
+      ...(input.accountId !== undefined && {
+        accountId: input.accountId,
       }),
     },
   });

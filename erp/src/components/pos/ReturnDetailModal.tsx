@@ -42,6 +42,7 @@ interface ReturnData {
   id: string;
   refundAmount: number | string;
   refundMethod: 'CASH' | 'CARD_REVERSAL' | 'STORE_CREDIT' | 'EXCHANGE';
+  refundMethodNameSnapshot?: string | null;
   restockItems: boolean;
   reason: string;
   createdAt: string;
@@ -53,7 +54,7 @@ interface ReturnData {
     discountAmount: number;
     taxAmount: number;
     totalAmount: number;
-    paymentMethod: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT' | 'NONE' | null;
+    paymentMethod: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT' | 'COD' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT' | 'NONE' | null;
     status: 'OPEN' | 'COMPLETED' | 'VOIDED';
     authorizingManagerId: string | null;
     createdAt: string;
@@ -183,7 +184,9 @@ export function ReturnDetailModal({
                   variant="outline"
                   className={`text-[10px] ${refundMethodBadge[returnData.refundMethod] ?? ''}`}
                 >
-                  {refundMethodLabel[returnData.refundMethod] ?? returnData.refundMethod}
+                  {returnData.refundMethodNameSnapshot?.trim()
+                    ? `${returnData.refundMethodNameSnapshot.trim()} Reversal`
+                    : (refundMethodLabel[returnData.refundMethod] ?? returnData.refundMethod)}
                 </Badge>
               </div>
             </div>

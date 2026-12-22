@@ -38,7 +38,7 @@ export default async function SuspendedPage() {
     if (!blocked) {
       // Not actually suspended (or the tenant row is gone) — send the user
       // back to their workspace rather than lying to them.
-      redirect(getDefaultRouteForRole(session.user.role));
+      redirect(getDefaultRouteForRole(session.user.role, session.user.customRoleId));
     }
 
     return <SuspendedScreen businessName={tenant.name} />;
@@ -46,7 +46,7 @@ export default async function SuspendedPage() {
 
   // Tenantless session (e.g. SUPER_ADMIN) has nothing to suspend — bounce to
   // their default route.
-  redirect(getDefaultRouteForRole(session.user.role));
+  redirect(getDefaultRouteForRole(session.user.role, session.user.customRoleId));
 }
 
 const supportEmail = process.env.SUPPORT_EMAIL ?? 'support@ruhunuwedagedara.lk';

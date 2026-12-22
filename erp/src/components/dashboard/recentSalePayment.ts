@@ -40,6 +40,8 @@ const METHOD_LABELS: Record<string, RecentSalePaymentSummary> = {
   CASH: { label: 'Cash', tone: 'cash' },
   CARD: { label: 'Card', tone: 'card' },
   LANKAQR: { label: 'LankaQR', tone: 'qr' },
+  BANK_TRANSFER: { label: 'Bank Transfer', tone: 'bank' },
+  COD: { label: 'COD', tone: 'neutral' },
   STORE_CREDIT: { label: 'Store Credit', tone: 'credit' },
   EXCHANGE_CREDIT: { label: 'Exchange Credit', tone: 'credit' },
 };

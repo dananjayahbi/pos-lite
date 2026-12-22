@@ -48,6 +48,8 @@ export const authConfig: NextAuthConfig = {
         token.permissions = user.permissions;
         token.tenantId = user.tenantId;
         token.sessionVersion = user.sessionVersion;
+        token.customRoleId = user.customRoleId ?? null;
+        token.customRoleName = user.customRoleName ?? null;
       }
       return token;
     },
@@ -58,6 +60,8 @@ export const authConfig: NextAuthConfig = {
         session.user.permissions = token.permissions as string[];
         session.user.tenantId = token.tenantId as string | null;
         session.user.sessionVersion = token.sessionVersion as number;
+        session.user.customRoleId = (token.customRoleId as string | null) ?? null;
+        session.user.customRoleName = (token.customRoleName as string | null) ?? null;
       }
       return session;
     },

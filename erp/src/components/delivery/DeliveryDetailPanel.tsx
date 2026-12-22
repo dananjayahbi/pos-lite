@@ -37,7 +37,7 @@ function OrderInfoCard({ delivery }: { delivery: DeliveryDetail }) {
     { label: 'Order Ref', value: delivery.orderRef },
     // ARGUS #1187: reuse the Dispatch Orders wording instead of the raw enum.
     { label: 'Source', value: deliverySourceLabel(delivery.source) },
-    { label: 'COD (goods + shipping)', value: formatRupee(collectableCodAmount(delivery).toNumber()) },
+    { label: 'COD to collect', value: formatRupee(collectableCodAmount(delivery).toNumber()) },
     { label: 'Payment', value: describePayment(delivery.paymentMethod, delivery.paymentStatus) },
     { label: 'Goods Value', value: formatRupee(delivery.codAmount ?? 0) },
     { label: 'Declared Value', value: delivery.declaredValue != null ? formatRupee(delivery.declaredValue) : '-' },

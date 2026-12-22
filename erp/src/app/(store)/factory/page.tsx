@@ -2,7 +2,8 @@ import { auth } from '@/lib/auth';
 import { denialRouteFor } from '@/lib/auth/page-guards';
 import { redirect } from 'next/navigation';
 import { hasPermission } from '@/lib/utils/permissions';
-import { PERMISSIONS, getEffectivePermissions } from '@/lib/constants/permissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
+import { resolveSessionPermissions } from '@/lib/utils/permissions';
 import { FactoryDashboardClient } from '@/components/raw-materials/FactoryDashboardClient';
 
 export const metadata = {
@@ -17,7 +18,7 @@ export default async function FactoryDashboardPage() {
     redirect('/dashboard');
   }
 
-  const permissions = getEffectivePermissions(session.user.role, session.user.permissions);
+  const permissions = resolveSessionPermissions(session.user);
 
   return <FactoryDashboardClient permissions={permissions} />;
 }

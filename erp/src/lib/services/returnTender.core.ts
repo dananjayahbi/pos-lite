@@ -15,9 +15,64 @@ import type {
  * they stay available regardless of the original tender.
  */
 
+export interface SaleTenderPaymentSnapshot {
+  method: PaymentLegMethod;
+  paymentMethodOptionId?: string | null | undefined;
+  paymentMethodNameSnapshot?: string | null | undefined;
+  accountId?: string | null | undefined;
+  paymentMethodOption?: {
+    id: string;
+    name?: string | null | undefined;
+    isSystem?: boolean | null | undefined;
+    behavior?: string | null | undefined;
+  } | null | undefined;
+  account?: { id: string; name: string } | null | undefined;
+}
+
 export interface SaleTenderSnapshot {
   paymentMethod?: PaymentMethod | null | undefined;
-  payments?: ReadonlyArray<{ method: PaymentLegMethod }> | null | undefined;
+  payments?: ReadonlyArray<SaleTenderPaymentSnapshot> | null | undefined;
+}
+
+export interface CustomRefundOption {
+  methodId: string;
+  methodName: string;
+  accountId?: string | null | undefined;
+  accountName?: string | null | undefined;
+}
+
+/**
+ * Custom digital methods used on the original sale, with the exact account
+ * that took the money. The return UI shows these as named reversal options.
+ */
+export function customRefundOptionsForSale(
+  sale: SaleTenderSnapshot | null | undefined,
+): CustomRefundOption[] {
+  const options = new Map<string, CustomRefundOption>();
+  for (const payment of sale?.payments ?? []) {
+    if (!payment.paymentMethodOptionId) continue;
+    if (
+      payment.method === 'CASH' ||
+      payment.method === 'COD' ||
+      payment.method === 'STORE_CREDIT' ||
+      payment.method === 'EXCHANGE_CREDIT'
+    ) {
+      continue;
+    }
+    if (payment.paymentMethodOption?.behavior === 'COD') continue;
+    if (payment.paymentMethodOption?.isSystem !== false) continue;
+    if (options.has(payment.paymentMethodOptionId)) continue;
+    options.set(payment.paymentMethodOptionId, {
+      methodId: payment.paymentMethodOptionId,
+      methodName:
+        payment.paymentMethodNameSnapshot?.trim() ||
+        payment.paymentMethodOption?.name?.trim() ||
+        'Custom Gateway',
+      accountId: payment.accountId ?? payment.account?.id ?? null,
+      accountName: payment.account?.name ?? null,
+    });
+  }
+  return [...options.values()];
 }
 
 export const REFUND_METHODS: readonly ReturnRefundMethod[] = [
@@ -49,6 +104,8 @@ export function collectedTenderMethods(
       return new Set(['BANK_TRANSFER']);
     case 'LANKAQR':
       return new Set(['LANKAQR']);
+    case 'COD':
+      return new Set(['COD']);
     // The split's digital leg method was not persisted on the sale header, so
     // a legacy split sale is treated as cash-or-card to avoid blocking a valid
     // refund. New split sales always carry Payment legs.

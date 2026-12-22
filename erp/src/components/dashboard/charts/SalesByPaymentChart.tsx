@@ -12,6 +12,7 @@ const COLORS: Record<string, string> = {
   EXCHANGE_CREDIT: '#c084fc',
   BANK_TRANSFER: '#f59e0b',
   LANKAQR: '#0ea5e9',
+  COD: '#64748b',
   OTHER: '#D1C7BD',
 };
 

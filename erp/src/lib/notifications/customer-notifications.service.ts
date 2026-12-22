@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { prisma } from '@/lib/prisma';
+import { collectableCodAmount } from '@/lib/delivery/cod';
 import { escapeHtml } from '@/lib/utils/escape-html';
 import { getWebsiteBaseUrl } from '@/lib/utils/url';
 import { sendEmail, type EmailProviderConfig } from '@/lib/services/email.service';
@@ -118,7 +119,10 @@ async function loadDeliveryRecipient(tenantId: string, deliveryId: string) {
       source: true,
       itemCount: true,
       codAmount: true,
+      codCollectableAmount: true,
       shippingFee: true,
+      paymentMethod: true,
+      paymentStatus: true,
       customer: { select: { name: true, email: true, phone: true } },
       address: {
         select: {
@@ -202,9 +206,7 @@ export async function sendOrderStatusNotification(
     const recipient = deliveryRecipient(delivery);
     if (!recipient.email && !recipient.phone) return;
 
-    const total = formatMoney(
-      Number(delivery.codAmount ?? 0) + Number(delivery.shippingFee ?? 0),
-    );
+    const total = formatMoney(collectableCodAmount(delivery).toNumber());
     const composed = composeOrderNotification({
       tenantName: tenant.name,
       event,

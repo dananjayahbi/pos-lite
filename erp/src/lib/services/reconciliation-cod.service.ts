@@ -12,6 +12,7 @@ interface DeliveredCodDelivery {
   paymentMethod: string | null | undefined;
   paymentStatus: string | null | undefined;
   codAmount: { toString(): string } | number | null | undefined;
+  codCollectableAmount?: { toString(): string } | number | null | undefined;
   shippingFee?: { toString(): string } | number | null | undefined;
 }
 
@@ -31,6 +32,7 @@ export async function ensureDeliveredCodEntry(
 
   const expectedCod = collectableCodAmount({
     codAmount: delivery.codAmount,
+    codCollectableAmount: delivery.codCollectableAmount,
     shippingFee: delivery.shippingFee,
     paymentMethod: delivery.paymentMethod,
     paymentStatus: delivery.paymentStatus,

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import type { TenantStatus } from '@/generated/prisma/client';
 import { Prisma } from '@/generated/prisma/client';
 import { provisionTrialSubscriptionSafely } from '@/lib/billing/provisioning';
+import { ensureDefaultPaymentSetup } from '@/lib/services/defaultPaymentSetup.service';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -111,6 +112,17 @@ export async function createTenant(input: CreateTenantInput) {
     // belongs wherever a tenant row is inserted so the wiring is not lost
     // when this becomes the create path.
     await provisionTrialSubscriptionSafely(tenant.id);
+
+    const owner = await prisma.user.findFirst({
+      where: { tenantId: tenant.id, role: 'OWNER', isActive: true },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    try {
+      await ensureDefaultPaymentSetup(tenant.id, owner?.id);
+    } catch (seedError) {
+      console.error('[createTenant] default payment seed skipped:', seedError);
+    }
 
     return tenant;
   } catch (error) {

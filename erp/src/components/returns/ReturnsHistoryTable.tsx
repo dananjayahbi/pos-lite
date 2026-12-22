@@ -43,7 +43,7 @@ interface SaleData {
   discountAmount: number;
   taxAmount: number;
   totalAmount: number;
-  paymentMethod: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT' | 'NONE' | null;
+  paymentMethod: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT' | 'COD' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT' | 'NONE' | null;
   status: 'OPEN' | 'COMPLETED' | 'VOIDED';
   authorizingManagerId: string | null;
   createdAt: string;
@@ -65,6 +65,7 @@ interface ReturnRecord {
   id: string;
   refundAmount: number | string;
   refundMethod: 'CASH' | 'CARD_REVERSAL' | 'STORE_CREDIT' | 'EXCHANGE';
+  refundMethodNameSnapshot?: string | null;
   restockItems: boolean;
   reason: string;
   status: string;
@@ -330,7 +331,9 @@ export function ReturnsHistoryTable() {
                         variant="outline"
                         className={`text-[10px] ${refundMethodBadgeClass[returnRecord.refundMethod] ?? ''}`}
                       >
-                        {refundMethodLabel[returnRecord.refundMethod] ?? returnRecord.refundMethod}
+                        {returnRecord.refundMethodNameSnapshot?.trim()
+                          ? `${returnRecord.refundMethodNameSnapshot.trim()} Reversal`
+                          : (refundMethodLabel[returnRecord.refundMethod] ?? returnRecord.refundMethod)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-center">

@@ -161,6 +161,8 @@ enum PaymentMethod {
   BANK_TRANSFER
   SPLIT
   LANKAQR
+  // Cash on Delivery: courier collects later; settles to the courier COD account.
+  COD
   NONE
   // Fully settled by the customer's store-credit balance (no cash collected).
   STORE_CREDIT
@@ -173,10 +175,25 @@ enum PaymentLegMethod {
   CARD
   BANK_TRANSFER
   LANKAQR
+  COD
   // Credit redeemed from the customer's balance; moves no money into an account.
   STORE_CREDIT
   // Credit from an EXCHANGE return applied to its replacement sale.
   EXCHANGE_CREDIT
+}
+
+/**
+ * How a tenant-configurable payment method settles in the money workflow.
+ * System methods use CASH/CARD/BANK_TRANSFER/LANKAQR; custom gateway methods
+ * use DIGITAL_GATEWAY and behave like a digital/card tender for legacy books.
+ */
+enum PaymentMethodBehavior {
+  CASH
+  CARD
+  BANK_TRANSFER
+  LANKAQR
+  DIGITAL_GATEWAY
+  COD
 }
 
 // Why a POS sale was completed with a zero (or negative) total. Drives the
@@ -455,6 +472,8 @@ model User {
   id             String    @id @default(cuid())
   tenantId       String?
   tenant         Tenant?   @relation(fields: [tenantId], references: [id])
+  customRoleId   String?
+  customRole     CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
   email          String    @unique
   passwordHash   String
   role           UserRole
@@ -525,7 +544,58 @@ model User {
 
   @@index([email])
   @@index([tenantId])
+  @@index([customRoleId])
   @@map("users")
+}
+
+/// Tenant-scoped health concern that products can be tagged with and the
+/// storefront shows as pills/filter options. The legacy HealthConcern enum
+/// column on Product stays untouched for rollback compatibility.
+model HealthConcernOption {
+  id        String                 @id @default(cuid())
+  tenantId  String
+  tenant    Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  slug      String
+  sortOrder Int                    @default(0)
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+  products  ProductHealthConcern[]
+
+  @@unique([tenantId, name])
+  @@unique([tenantId, slug])
+  @@index([tenantId])
+  @@map("health_concerns")
+}
+
+model ProductHealthConcern {
+  productId String
+  product   Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+  concernId String
+  concern   HealthConcernOption @relation(fields: [concernId], references: [id], onDelete: Cascade)
+  assignedAt DateTime          @default(now())
+
+  @@id([productId, concernId])
+  @@index([concernId])
+  @@map("product_health_concerns")
+}
+
+/// Tenant-defined role template. Assignment is `User.customRoleId`; effective
+/// permissions are the role's permissions plus the user's explicit extras and
+/// `!`-prefixed revokes. Built-in roles remain the UserRole enum.
+model CustomRole {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  permissions String[] @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       User[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("custom_roles")
 }
 
 model Session {
@@ -618,6 +688,8 @@ model Tenant {
   subscriptionStatus SubscriptionStatus @default(TRIAL)
 
   users                       User[]
+  customRoles                 CustomRole[]
+  healthConcerns              HealthConcernOption[]
   subscriptions               Subscription[]
   invoices                    Invoice[]
   paymentReminders            PaymentReminder[]
@@ -683,6 +755,8 @@ model Tenant {
   batchTrackings              BatchTracking[]
   paymentAccounts             PaymentAccount[]
   paymentAccountEntries       PaymentAccountEntry[]
+  paymentMethodOptions        PaymentMethodOption[]
+  paymentMethodAccounts       PaymentMethodAccount[]
 
   @@map("tenants")
 }
@@ -834,8 +908,10 @@ model Product {
   usageInstructions String?
   healthBenefits    String?
   safetyPrecautions String?
-  // Curated wellness concerns for storefront need-based discovery.
+  // Legacy enum list kept for rollback/backward compatibility; the product
+  // forms and storefront now use the tenant-scoped healthConcernLinks relation.
   healthConcerns HealthConcern[] @default([])
+  healthConcernLinks ProductHealthConcern[]
   // Whether the good is produced in-house (BOM eligible) or resold (traded).
   productSource ProductSource @default(MANUFACTURED)
   isArchived  Boolean   @default(false)
@@ -1164,6 +1240,10 @@ model Sale {
   authorizingManagerId  String?
   authorizingManager    User?          @relation("SaleAuthorizingManager", fields: [authorizingManagerId], references: [id])
   paymentMethod         PaymentMethod?
+  // Tenant-configurable tender selected for this sale (system or custom).
+  paymentMethodOptionId String?
+  paymentMethodOption   PaymentMethodOption? @relation("SalePaymentMethodOption", fields: [paymentMethodOptionId], references: [id], onDelete: SetNull)
+  paymentMethodNameSnapshot String?
   status                SaleStatus     @default(OPEN)
   voidedById            String?
   voidedBy              User?          @relation("SaleVoidActor", fields: [voidedById], references: [id])
@@ -1238,11 +1318,17 @@ model Payment {
   saleId              String
   sale                Sale             @relation("SalePayments", fields: [saleId], references: [id], onDelete: Cascade)
   method              PaymentLegMethod
+  paymentMethodOptionId String?
+  paymentMethodOption   PaymentMethodOption? @relation("PaymentPaymentMethodOption", fields: [paymentMethodOptionId], references: [id], onDelete: SetNull)
+  paymentMethodNameSnapshot String?
+  accountId           String?
+  account             PaymentAccount?  @relation("PaymentAccountPayments", fields: [accountId], references: [id], onDelete: SetNull)
   amount              Decimal          @db.Decimal(12, 2)
   cardReferenceNumber String?
   createdAt           DateTime         @default(now())
 
   @@index([saleId])
+  @@index([paymentMethodOptionId])
   @@map("payments")
 }
 
@@ -1302,6 +1388,11 @@ model Return {
   authorizedById String?
   authorizedBy   User?              @relation("ReturnAuthorizer", fields: [authorizedById], references: [id])
   refundMethod   ReturnRefundMethod
+  refundMethodOptionId String?
+  refundMethodOption   PaymentMethodOption? @relation("ReturnRefundMethodOption", fields: [refundMethodOptionId], references: [id], onDelete: SetNull)
+  refundMethodNameSnapshot String?
+  refundAccountId String?
+  refundAccount   PaymentAccount? @relation("ReturnRefundAccount", fields: [refundAccountId], references: [id], onDelete: SetNull)
   refundAmount   Decimal            @db.Decimal(12, 2)
   // Tax component included in refundAmount, so receipts and reports can show
   // what part of the refund was tax rather than goods.
@@ -2330,6 +2421,11 @@ model Delivery {
   orderRef        String
   courierOrderRef String?
   codAmount       Decimal          @default(0) @db.Decimal(12, 2)
+  // Actual amount the courier must collect for a COD sale. Set when the COD
+  // leg differs from goods + shipping (for example Bank Transfer + COD split,
+  // where part of the order was already paid). Null keeps the legacy
+  // goods + shipping calculation.
+  codCollectableAmount Decimal?    @db.Decimal(12, 2)
   // Payment method/status for customer (website) orders. COD is unpaid-by-
   // design (settles on delivery); CARD orders remain PENDING until the
   // PayHere gateway confirms payment.
@@ -2798,6 +2894,9 @@ model PaymentAccount {
   // Back-relation for the petty-cash float this account backs (if any).
   pettyCashFund PettyCashFund?
   commissionPayouts CommissionPayout[]
+  methodMappings PaymentMethodAccount[]
+  payments       Payment[]          @relation("PaymentAccountPayments")
+  refundReturns  Return[]           @relation("ReturnRefundAccount")
 
   @@unique([tenantId, name])
   @@index([tenantId, status])
@@ -2811,6 +2910,55 @@ model PaymentAccount {
 // Debit increases an account, credit decreases it — the convention the account
 // book shows as `Debit | Credit | Balance`. A transfer writes TWO rows sharing
 // a `transferGroupId`.
+// ── Tenant-configurable payment methods / gateways ──────────────────────────
+//
+// The legacy PaymentMethod / PaymentLegMethod enums stay for historical rows
+// and shared accounting buckets. New sales also reference the tenant's chosen
+// method (a system default or a custom gateway such as KOKO) and the exact
+// PaymentAccount that received the money, so custom gateways work end-to-end
+// without altering existing rows.
+model PaymentMethodOption {
+  id                String                @id @default(cuid())
+  tenantId          String
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code              String
+  name              String
+  behavior          PaymentMethodBehavior
+  isSystem          Boolean               @default(false)
+  isActive          Boolean               @default(true)
+  requiresReference Boolean               @default(false)
+  allowSplit        Boolean               @default(true)
+  sortOrder         Int                   @default(0)
+  accounts          PaymentMethodAccount[]
+  sales             Sale[]                @relation("SalePaymentMethodOption")
+  payments          Payment[]             @relation("PaymentPaymentMethodOption")
+  refunds           Return[]              @relation("ReturnRefundMethodOption")
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, name])
+  @@index([tenantId, isActive, sortOrder])
+  @@map("payment_method_options")
+}
+
+model PaymentMethodAccount {
+  id        String              @id @default(cuid())
+  tenantId  String
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  methodId  String
+  method    PaymentMethodOption @relation(fields: [methodId], references: [id], onDelete: Cascade)
+  accountId String
+  account   PaymentAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  isDefault Boolean             @default(false)
+  createdAt DateTime            @default(now())
+
+  @@unique([methodId, accountId])
+  @@index([tenantId])
+  @@index([methodId, isDefault])
+  @@map("payment_method_accounts")
+}
+
 model PaymentAccountEntry {
   id              String             @id @default(cuid())
   tenantId        String

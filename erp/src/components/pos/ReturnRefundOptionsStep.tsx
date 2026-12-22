@@ -1,11 +1,12 @@
 'use client';
 
-import { Banknote, CreditCard, Tag, ArrowLeftRight } from 'lucide-react';
+import { Banknote, CreditCard, Tag, ArrowLeftRight, Wallet } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { formatRupee } from '@/lib/format';
 import type { ReturnRefundMethod } from '@/generated/prisma/client';
+import type { CustomRefundOption } from '@/lib/services/returnTender.core';
 import type Decimal from 'decimal.js';
 
 interface ReturnRefundOptionsStepProps {
@@ -20,7 +21,16 @@ interface ReturnRefundOptionsStepProps {
    * Methods without an entry are selectable.
    */
   tenderMismatchReasons?: Partial<Record<ReturnRefundMethod, string>> | undefined;
-  onChange: (patch: Partial<{ refundMethod: ReturnRefundMethod; cardReversalReference: string; reason: string }>) => void;
+  /** Custom gateway methods used on the original sale (exact account refund). */
+  customOptions?: CustomRefundOption[] | undefined;
+  selectedCustomMethodId?: string | undefined;
+  onChange: (patch: Partial<{
+    refundMethod: ReturnRefundMethod;
+    cardReversalReference: string;
+    reason: string;
+    refundPaymentMethodId: string | undefined;
+    refundAccountId: string | undefined;
+  }>) => void;
 }
 
 const METHODS: {
@@ -42,8 +52,16 @@ export function ReturnRefundOptionsStep({
   reason,
   storeCreditAvailable,
   tenderMismatchReasons,
+  customOptions = [],
+  selectedCustomMethodId,
   onChange,
 }: ReturnRefundOptionsStepProps) {
+  const hasCustomDigital = customOptions.length > 0;
+  const visibleMethods = hasCustomDigital
+    ? METHODS.filter((method) => method.value !== 'CARD_REVERSAL')
+    : METHODS;
+  const showReferenceInput = refundMethod === 'CARD_REVERSAL';
+
   return (
     <div className="space-y-5">
       {/* Refund total header - hidden during exchange */}
@@ -66,7 +84,7 @@ export function ReturnRefundOptionsStep({
 
       {/* Refund method selection */}
       <div className="space-y-2">
-        {METHODS.map((method) => {
+        {visibleMethods.map((method) => {
           const Icon = method.icon;
           const isSelected = refundMethod === method.value;
           const unavailableReason =
@@ -81,7 +99,13 @@ export function ReturnRefundOptionsStep({
                 type="button"
                 disabled={unavailable}
                 onClick={() => {
-                  if (!unavailable) onChange({ refundMethod: method.value });
+                  if (!unavailable) {
+                    onChange({
+                      refundMethod: method.value,
+                      refundPaymentMethodId: undefined,
+                      refundAccountId: undefined,
+                    });
+                  }
                 }}
                 className={`w-full flex items-start gap-3 p-3 rounded-lg border transition-colors text-left disabled:cursor-not-allowed disabled:opacity-50 ${
                   isSelected
@@ -113,23 +137,6 @@ export function ReturnRefundOptionsStep({
                 </div>
               </button>
 
-              {/* Card reversal reference input */}
-              {method.value === 'CARD_REVERSAL' && isSelected && (
-                <div className="ml-11 mt-2 mb-1">
-                  <Label htmlFor="card-ref" className="font-body text-xs text-espresso">
-                    Reversal Reference Number
-                  </Label>
-                  <Input
-                    id="card-ref"
-                    value={cardReversalReference}
-                    onChange={(e) => onChange({ cardReversalReference: e.target.value })}
-                    maxLength={50}
-                    placeholder="Enter card terminal reference"
-                    className="mt-1 font-mono text-sm"
-                  />
-                </div>
-              )}
-
               {/* Store credit note */}
               {method.value === 'STORE_CREDIT' && isSelected && (
                 <p className="ml-11 mt-2 mb-1 font-body text-xs text-mist-ink">
@@ -140,6 +147,77 @@ export function ReturnRefundOptionsStep({
             </div>
           );
         })}
+
+        {/* Custom gateway refund options (refund to the exact original account) */}
+        {customOptions.map((option) => {
+          const isSelected =
+            refundMethod === 'CARD_REVERSAL' && selectedCustomMethodId === option.methodId;
+          const unavailableReason = tenderMismatchReasons?.CARD_REVERSAL;
+          const unavailable = unavailableReason !== undefined;
+          return (
+            <div key={option.methodId}>
+              <button
+                type="button"
+                disabled={unavailable}
+                onClick={() => {
+                  if (!unavailable) {
+                    onChange({
+                      refundMethod: 'CARD_REVERSAL',
+                      refundPaymentMethodId: option.methodId,
+                      refundAccountId: option.accountId ?? undefined,
+                    });
+                  }
+                }}
+                className={`w-full flex items-start gap-3 p-3 rounded-lg border transition-colors text-left disabled:cursor-not-allowed disabled:opacity-50 ${
+                  isSelected
+                    ? 'border-terracotta bg-terracotta/5'
+                    : 'border-mist/30 bg-white hover:bg-linen/50'
+                }`}
+              >
+                <div
+                  className={`flex items-center justify-center w-8 h-8 rounded-full mt-0.5 ${
+                    isSelected ? 'bg-terracotta text-white' : 'bg-mist/20 text-mist-ink'
+                  }`}
+                >
+                  <Wallet className="h-4 w-4" />
+                </div>
+                <div className="flex-1">
+                  <p className={`font-body text-sm font-medium ${isSelected ? 'text-espresso' : 'text-espresso/80'}`}>
+                    {option.methodName} Reversal
+                  </p>
+                  <p className="font-body text-xs text-mist-ink mt-0.5">
+                    {unavailableReason ??
+                      `Refund to ${option.accountName ?? `${option.methodName} account`} (original payment account).`}
+                  </p>
+                </div>
+                <div
+                  className={`w-4 h-4 rounded-full border-2 mt-1 flex items-center justify-center ${
+                    isSelected ? 'border-terracotta' : 'border-mist'
+                  }`}
+                >
+                  {isSelected && <div className="w-2 h-2 rounded-full bg-terracotta" />}
+                </div>
+              </button>
+            </div>
+          );
+        })}
+
+        {/* Card / gateway reversal reference */}
+        {showReferenceInput && (
+          <div className="ml-11 mt-2 mb-1">
+            <Label htmlFor="card-ref" className="font-body text-xs text-espresso">
+              Reversal Reference Number
+            </Label>
+            <Input
+              id="card-ref"
+              value={cardReversalReference}
+              onChange={(e) => onChange({ cardReversalReference: e.target.value })}
+              maxLength={50}
+              placeholder="Enter payment reversal / transaction reference"
+              className="mt-1 font-mono text-sm"
+            />
+          </div>
+        )}
       </div>
 
       {/* Return reason */}

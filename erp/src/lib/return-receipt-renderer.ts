@@ -12,6 +12,8 @@ export interface ReceiptReturn {
   id: string;
   originalSaleId: string;
   refundMethod: string;
+  /** Custom method name when the refund reversed a tenant gateway. */
+  refundMethodNameSnapshot?: string | null;
   refundAmount: { toString(): string } | number;
   /** Tax component included in refundAmount (0 on legacy returns). */
   taxAmount?: { toString(): string } | number | null;
@@ -201,10 +203,14 @@ export function buildReturnReceiptHtml(
 
   // ── Refund method details ──
   const refundMethod = returnData.refundMethod;
+  const customRefundName = returnData.refundMethodNameSnapshot?.trim();
   let refundMethodLabel = refundMethod;
   let refundNote = '';
 
-  if (refundMethod === 'CASH') {
+  if (customRefundName) {
+    refundMethodLabel = `${customRefundName} Reversal`;
+    refundNote = `The refund is reversed to the original ${customRefundName} payment account.`;
+  } else if (refundMethod === 'CASH') {
     refundMethodLabel = 'Cash Refund';
     refundNote = 'Cash was handed back to the customer at the counter.';
   } else if (refundMethod === 'CARD_REVERSAL') {

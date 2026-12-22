@@ -67,6 +67,8 @@ interface StaffDetail {
   id: string;
   email: string;
   role: string;
+  customRoleId?: string | null;
+  customRoleName?: string | null;
   isActive: boolean;
   permissions: string[];
   commissionRate: string | null;
@@ -131,10 +133,10 @@ const ROLE_COLORS: Record<string, string> = {
 const OWNER_ASSIGNABLE_ROLES = ['OWNER', 'MANAGER', 'CASHIER', 'STOCK_CLERK', 'FACTORY_MANAGER'] as const;
 type AssignableRole = (typeof OWNER_ASSIGNABLE_ROLES)[number];
 
-function RoleBadge({ role }: { role: string }) {
+function RoleBadge({ role, label }: { role: string; label?: string | null | undefined }) {
   return (
     <Badge className={`${ROLE_COLORS[role] ?? 'bg-mist text-espresso'} hover:opacity-90`}>
-      {role.replace('_', ' ')}
+      {label ?? role.replace('_', ' ')}
     </Badge>
   );
 }
@@ -267,7 +269,11 @@ export default function StaffDetailPage({
   // a manager must not reset an OWNER/manager above them.
   const canSetPassword =
     hasPermission(PERMISSIONS.STAFF.manageStaff) &&
-    canResetStaffPassword(sessionRole, staffMember.role);
+    canResetStaffPassword(
+      sessionRole,
+      staffMember.role,
+      Boolean(sessionData?.user?.customRoleId),
+    );
 
   return (
     <div className="space-y-6 p-6 md:p-8">
@@ -286,7 +292,7 @@ export default function StaffDetailPage({
             <h1 className="text-2xl font-display font-bold text-espresso truncate">
               {displayName(staffMember)}
             </h1>
-            <RoleBadge role={staffMember.role} />
+            <RoleBadge role={staffMember.role} label={staffMember.customRoleName} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -602,7 +608,7 @@ function ProfileTab({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <RoleBadge role={staffMember.role} />
+            <RoleBadge role={staffMember.role} label={staffMember.customRoleName} />
           </CardContent>
         </Card>
 
@@ -806,6 +812,7 @@ function EditStaffForm({
     defaultValues: {
       email: staffMember.email,
       role: staffMember.role as AssignableRole,
+      ...(staffMember.customRoleId ? { customRoleId: staffMember.customRoleId } : {}),
       isActive: staffMember.isActive,
       commissionRate: staffMember.commissionRate ?? undefined,
       fullName: staffMember.fullName ?? undefined,
@@ -827,7 +834,10 @@ function EditStaffForm({
       const res = await fetch(`/api/store/staff/${staffMember.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          ...(staffMember.customRoleId ? { customRoleId: staffMember.customRoleId } : {}),
+        }),
       });
       if (!res.ok) {
         const err = await res.json();

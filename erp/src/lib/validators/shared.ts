@@ -121,6 +121,25 @@ export function zFreeText(maxLen = 5000) {
 const PHONE_SEPARATORS_RE = /[\s\-().]/g;
 const SL_PHONE_LOCAL_RE = /^(\+94\d{9}|0\d{9})$/;
 
+/**
+ * Error shown for both the ERP form and API validation so the two stay aligned.
+ * Trans Express receives local 10-digit numbers (`0XXXXXXXXX`); the shared
+ * courier mapper converts +94 input back to that local form at dispatch.
+ */
+export const SRI_LANKA_PHONE_ERROR =
+  'Enter a valid Sri Lankan phone number (07XXXXXXXX or +94XXXXXXXXX)';
+
+/**
+ * Client-safe mirror of the server phone contract: separators are ignored and
+ * the remaining value must be either local 0XXXXXXXXX or +94XXXXXXXXX.
+ */
+export function isValidSriLankaPhone(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (trimmed.length > 20) return false;
+  const digits = trimmed.replace(PHONE_SEPARATORS_RE, '');
+  return SL_PHONE_LOCAL_RE.test(digits);
+}
+
 export function zSriLankaPhone(
   opts: { message?: string; normalize?: boolean; pattern?: RegExp } = {},
 ) {

@@ -14,7 +14,7 @@ import { CartDiscountControl } from '@/components/pos/CartDiscountControl';
 import { HoldSaleButton } from '@/components/pos/HoldSaleButton';
 import { RetrieveHeldSalesSheet } from '@/components/pos/RetrieveHeldSalesSheet';
 import { PaymentMethodModal } from '@/components/pos/PaymentMethodModal';
-import type { PaymentMethodMode } from '@/components/pos/PaymentMethodModal';
+import type { ClientPaymentMethod } from '@/lib/payments/payment-method-client';
 import { CashPaymentModal } from '@/components/pos/CashPaymentModal';
 import { CardPaymentModal } from '@/components/pos/CardPaymentModal';
 import { SplitPaymentModal } from '@/components/pos/SplitPaymentModal';
@@ -121,7 +121,7 @@ export function CartPanel({
   });
 
   const [retrieveOpen, setRetrieveOpen] = useState(false);
-  const [paymentMode, setPaymentMode] = useState<'cash' | 'card' | 'bank' | 'split' | 'lankaqr' | null>(null);
+  const [paymentMode, setPaymentMode] = useState<string | null>(null);
   const [paymentMethodOpen, setPaymentMethodOpen] = useState(false);
   const [addCustomerOpen, setAddCustomerOpen] = useState(false);
   const [zeroValueOpen, setZeroValueOpen] = useState(false);
@@ -158,6 +158,40 @@ export function CartPanel({
     refetchInterval: 30_000,
   });
   const heldCount = heldSalesData?.total ?? 0;
+
+  const { data: availablePaymentMethods } = useQuery<{ methods: ClientPaymentMethod[] }>({
+    queryKey: ['payment-methods', 'available'],
+    queryFn: async () => {
+      const res = await fetch('/api/store/payment-methods/available');
+      if (!res.ok) return { methods: [] };
+      const json = (await res.json()) as {
+        success: boolean;
+        data?: { methods?: ClientPaymentMethod[] };
+      };
+      return { methods: json.data?.methods ?? [] };
+    },
+    staleTime: 0,
+  });
+  const posMethods = (availablePaymentMethods?.methods ?? []).filter(
+    (method) =>
+      // COD is recorded from New Sale (which captures the delivery address);
+      // the POS counter flow does not collect delivery details, so hide it.
+      method.behavior !== 'COD' &&
+      method.accounts.length > 0 &&
+      (method.behavior !== 'LANKAQR' || lankaQr.enabled),
+  );
+  const splitEligibleMethods = posMethods.filter(
+    (method) =>
+      method.behavior !== 'COD' &&
+      method.allowSplit &&
+      (method.behavior !== 'LANKAQR' || lankaQr.allowSplit),
+  );
+  const splitPossible =
+    splitEligibleMethods.some((method) => method.behavior === 'CASH') &&
+    splitEligibleMethods.some((method) => method.behavior !== 'CASH') &&
+    splitEligibleMethods.reduce((sum, method) => sum + method.accounts.length, 0) >= 2;
+  const selectedPaymentMethod =
+    posMethods.find((method) => method.id === paymentMode) ?? null;
 
   // Tenant VAT/SSCL rates. The cart computes tax per line with the product's
   // tax rule, exactly like the sales API, so the Tax row and Total here match
@@ -359,7 +393,7 @@ export function CartPanel({
     setPaymentMethodOpen(true);
   };
 
-  const handlePaymentMethodSelect = (mode: PaymentMethodMode) => {
+  const handlePaymentMethodSelect = (mode: string) => {
     setPaymentMethodOpen(false);
     setPaymentMode(mode);
   };
@@ -784,30 +818,43 @@ export function CartPanel({
           focusPOSBarcodeInput();
         }}
         onSelect={handlePaymentMethodSelect}
-        allowLankaQr={lankaQr.enabled}
+        methods={posMethods}
+        allowSplit={splitPossible}
         totalLabel={formatRupee(amountDue.toNumber())}
       />
       <CashPaymentModal
-        open={paymentMode === 'cash'}
+        open={selectedPaymentMethod?.behavior === 'CASH'}
         onClose={handlePaymentClose}
         onSaleComplete={handleSaleComplete}
         totalAmount={amountDue}
         salePayload={salePayload}
+        paymentMethodId={selectedPaymentMethod?.id}
+        methodLabel={selectedPaymentMethod?.name}
+        accounts={selectedPaymentMethod?.accounts ?? []}
       />
       <CardPaymentModal
-        open={paymentMode === 'card'}
+        open={
+          selectedPaymentMethod !== null &&
+          (selectedPaymentMethod.behavior === 'CARD' ||
+            selectedPaymentMethod.behavior === 'BANK_TRANSFER' ||
+            selectedPaymentMethod.behavior === 'DIGITAL_GATEWAY' ||
+            selectedPaymentMethod.behavior === 'COD')
+        }
         onClose={handlePaymentClose}
         onSaleComplete={handleSaleComplete}
         totalAmount={amountDue}
         salePayload={salePayload}
-      />
-      <CardPaymentModal
-        open={paymentMode === 'bank'}
-        onClose={handlePaymentClose}
-        onSaleComplete={handleSaleComplete}
-        totalAmount={amountDue}
-        salePayload={salePayload}
-        method="BANK_TRANSFER"
+        method={
+          selectedPaymentMethod?.legacyMethod === 'BANK_TRANSFER'
+            ? 'BANK_TRANSFER'
+            : selectedPaymentMethod?.legacyMethod === 'COD'
+              ? 'COD'
+              : 'CARD'
+        }
+        paymentMethodId={selectedPaymentMethod?.id}
+        methodLabel={selectedPaymentMethod?.name}
+        referenceRequired={Boolean(selectedPaymentMethod?.requiresReference)}
+        accounts={selectedPaymentMethod?.accounts ?? []}
       />
       <SplitPaymentModal
         open={paymentMode === 'split'}
@@ -815,15 +862,18 @@ export function CartPanel({
         onSaleComplete={handleSaleComplete}
         totalAmount={amountDue}
         salePayload={salePayload}
-        allowLankaQr={lankaQr.enabled && lankaQr.allowSplit}
+        methods={splitEligibleMethods}
+        lankaQrReferenceRequired={lankaQr.referenceRequired}
       />
       <LankaQRPaymentModal
-        open={paymentMode === 'lankaqr'}
+        open={selectedPaymentMethod?.behavior === 'LANKAQR'}
         onClose={handlePaymentClose}
         onSaleComplete={handleSaleComplete}
         totalAmount={amountDue}
         salePayload={salePayload}
         settings={lankaQr}
+        paymentMethodId={selectedPaymentMethod?.id}
+        accounts={selectedPaymentMethod?.accounts ?? []}
       />
       <ZeroValuePaymentModal
         open={zeroValueOpen}

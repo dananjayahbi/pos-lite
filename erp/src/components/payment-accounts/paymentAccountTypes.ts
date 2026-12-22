@@ -68,6 +68,8 @@ export interface PaymentAccount {
   /** Set when this account is the default account of a petty-cash fund. */
   pettyCashFundId?: string | null;
   pettyCashFundName?: string | null;
+  /** System Cash Drawer account — fixed to the Cash method, cannot be edited/closed. */
+  isCashDrawerAccount?: boolean;
 }
 
 export interface PaymentAccountEntryAccountRef {

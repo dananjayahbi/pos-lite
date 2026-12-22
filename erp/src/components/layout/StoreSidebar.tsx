@@ -13,6 +13,8 @@ interface StoreSidebarProps {
   enabledModules?: string[];
   businessName: string;
   businessLogoUrl: string | null;
+  /** Tenant custom roles authorize by permission instead of built-in role list. */
+  isCustomRole?: boolean;
   onNavigate?: () => void;
 }
 
@@ -21,8 +23,9 @@ function canAccessItem(
   userRole: UserRole,
   permissions: string[],
   enabledModules: string[],
+  isCustomRole: boolean,
 ): boolean {
-  if (item.roles && !item.roles.includes(userRole)) {
+  if (item.roles && !isCustomRole && !item.roles.includes(userRole)) {
     return false;
   }
 
@@ -43,6 +46,7 @@ export default function StoreSidebar({
   enabledModules = [],
   businessName,
   businessLogoUrl,
+  isCustomRole = false,
   onNavigate,
 }: StoreSidebarProps) {
   const pathname = usePathname();
@@ -51,7 +55,7 @@ export default function StoreSidebar({
   // item too, and only the most specific href may be highlighted.
   const accessibleItems = storeNavGroups
     .flatMap((group) => group.items)
-    .filter((item) => canAccessItem(item, userRole, permissions, enabledModules));
+    .filter((item) => canAccessItem(item, userRole, permissions, enabledModules, isCustomRole));
   const activeHref = resolveActiveNavHref(pathname, accessibleItems);
 
   return (
@@ -87,7 +91,7 @@ export default function StoreSidebar({
       <nav className="min-h-0 flex-1 overflow-y-auto scrollbar-none px-3 py-4">
         {storeNavGroups.map((group) => {
           const visibleItems = group.items.filter((item) =>
-            canAccessItem(item, userRole, permissions, enabledModules),
+            canAccessItem(item, userRole, permissions, enabledModules, isCustomRole),
           );
 
           if (visibleItems.length === 0) {

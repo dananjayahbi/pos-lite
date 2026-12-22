@@ -414,6 +414,7 @@ export const ROLE_PERMISSIONS: Record<AssignableRole, PermissionKey[]> = {
 export function getEffectivePermissions(
   role: UserRole | undefined,
   assignedPermissions: unknown,
+  basePermissionsOverride?: readonly string[],
 ): string[] {
   // SUPER_ADMIN acting within a store (tenant) context receives full store
   // access — equivalent to the OWNER permission set. Platform-level controls
@@ -423,7 +424,9 @@ export function getEffectivePermissions(
   }
 
   const normalized = Array.isArray(assignedPermissions)
-    ? assignedPermissions.filter((permission): permission is string => typeof permission === 'string')
+    ? assignedPermissions.filter(
+        (permission): permission is string => typeof permission === 'string',
+      )
     : [];
 
   // ARGUS #464: `!key` entries revoke a role default for this user. Denies are
@@ -440,7 +443,9 @@ export function getEffectivePermissions(
     return granted.filter((permission) => !denied.has(permission));
   }
 
-  const roleDefaults = ROLE_PERMISSIONS[role] ?? [];
+  const roleDefaults = basePermissionsOverride
+    ? [...basePermissionsOverride]
+    : (ROLE_PERMISSIONS[role] ?? []);
 
   const effective =
     granted.length === 0 ? [...roleDefaults] : Array.from(new Set([...roleDefaults, ...granted]));

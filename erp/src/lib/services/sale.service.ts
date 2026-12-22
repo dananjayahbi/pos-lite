@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { prisma } from '@/lib/prisma';
 import { ApiError } from '@/lib/api/errors';
-import type { Prisma, SaleStatus, TaxRule, PaymentMethod } from '@/generated/prisma/client';
+import type { PaymentLegMethod, Prisma, SaleStatus, TaxRule, PaymentMethod } from '@/generated/prisma/client';
 import { adjustStockInTx, type TxClient } from '@/lib/services/inventory.service';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
 import { createPayment } from '@/lib/services/payment.service';
@@ -39,6 +39,12 @@ import {
 } from '@/lib/notifications/low-stock-alert';
 import { reconcileCommissionForSale } from '@/lib/services/commission.service';
 import { resolveTaxRate } from '@/lib/pricing/taxRules.core';
+import {
+  resolveSaleMethodAccount,
+  resolveSalePaymentMethod,
+  type ResolvedSaleMethodAccount,
+  type ResolvedSalePaymentMethod,
+} from '@/lib/services/paymentMethod.service';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -578,30 +584,191 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
           ? 'STORE_CREDIT'
           : input.paymentMethod;
 
+    // COD is collected by the courier on delivery. Without a linked delivery
+    // there is nothing to dispatch and no way to settle the money later. This
+    // also applies when COD is one leg of a split sale (for example Bank
+    // Transfer + COD).
+    const splitLegs = input.splitLegs;
+    const splitUsesCod = Boolean(
+      input.paymentMethod === 'SPLIT' && splitLegs?.some((leg) => leg.method === 'COD'),
+    );
+    const hasCodTender = effectivePaymentMethod === 'COD' || splitUsesCod;
+    if (hasCodTender && (!input.deliverToCustomer || !input.deliveryAddress)) {
+      throw new ApiError(
+        422,
+        'COD_DELIVERY_REQUIRED',
+        'Cash on Delivery sales must be delivered to the customer. Tick Deliver to customer and enter a valid delivery address.',
+        { path: ['deliverToCustomer'] },
+      );
+    }
+
     // ── Completed-shape invariant (ARGUS #76) ────────────────────────────
     // Build the tender legs before writing the row so a COMPLETED sale can
     // never be persisted with a total but no line item or no payment. This is
     // the same guard the validator applies, repeated at the only service that
     // creates completed sales (internal callers bypass the HTTP validator).
-    if (input.paymentMethod === 'SPLIT' && payableAmount.greaterThan(0)) {
-      const digitalAmt = new Decimal(input.cardAmount ?? 0);
-      if (digitalAmt.greaterThan(payableAmount)) {
+    const splitLegTotal = splitLegs
+      ? splitLegs.reduce((sum, leg) => sum.plus(new Decimal(leg.amount)), new Decimal(0))
+      : null;
+
+    // Resolve tenant-configurable payment methods/accounts (system defaults
+    // and custom gateways) before building tender legs. Legacy callers that
+    // omit paymentMethodId keep the original enum-only resolution path.
+    type DynamicMethodPair = {
+      method: ResolvedSalePaymentMethod;
+      account: ResolvedSaleMethodAccount;
+    };
+    let dynamicSingle: DynamicMethodPair | null = null;
+    const dynamicSplit: Array<DynamicMethodPair | null> = splitLegs
+      ? splitLegs.map(() => null)
+      : [];
+
+    if (
+      input.paymentMethodId &&
+      payableAmount.greaterThan(0) &&
+      input.paymentMethod !== 'SPLIT' &&
+      input.paymentMethod !== 'NONE' &&
+      input.paymentMethod !== 'STORE_CREDIT' &&
+      input.paymentMethod !== 'EXCHANGE_CREDIT'
+    ) {
+      const method = await resolveSalePaymentMethod(
+        tx,
+        tenantId,
+        input.paymentMethodId,
+        input.paymentMethod as 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'COD',
+      );
+      if (method.requiresReference && !input.cardReferenceNumber?.trim()) {
         throw new ApiError(
-          400,
-          'CARD_AMOUNT_EXCEEDS_PAYABLE',
-          'The card portion cannot exceed the amount still payable after store credit',
-          { path: ['cardAmount'] },
+          422,
+          'PAYMENT_REFERENCE_REQUIRED',
+          `Enter a payment reference for ${method.name}`,
+          { path: ['cardReferenceNumber'] },
         );
       }
+      const account = await resolveSaleMethodAccount(
+        tx,
+        tenantId,
+        method,
+        input.paymentAccountId,
+      );
+      dynamicSingle = { method, account };
     }
-    const tenderLegs = buildSaleTenderLegs({
-      paymentMethod: input.paymentMethod,
-      payableAmount,
-      creditAmount,
-      exchangeCreditAmount,
-      ...(input.cardAmount !== undefined ? { cardAmount: new Decimal(input.cardAmount) } : {}),
-      ...(input.splitLegMethod !== undefined ? { splitLegMethod: input.splitLegMethod } : {}),
-    });
+
+    if (splitLegs) {
+      for (let index = 0; index < splitLegs.length; index += 1) {
+        const leg = splitLegs[index]!;
+        if (!leg.paymentMethodId) continue;
+        const method = await resolveSalePaymentMethod(
+          tx,
+          tenantId,
+          leg.paymentMethodId,
+          leg.method,
+        );
+        if (!method.allowSplit) {
+          throw new ApiError(
+            422,
+            'PAYMENT_METHOD_NOT_SPLITTABLE',
+            `"${method.name}" cannot be used in a split payment.`,
+            { path: ['splitLegs', index, 'paymentMethodId'] },
+          );
+        }
+        if (method.requiresReference && !input.cardReferenceNumber?.trim()) {
+          throw new ApiError(
+            422,
+            'PAYMENT_REFERENCE_REQUIRED',
+            `Enter a payment reference for ${method.name}`,
+            { path: ['cardReferenceNumber'] },
+          );
+        }
+        const account = await resolveSaleMethodAccount(
+          tx,
+          tenantId,
+          method,
+          leg.accountId,
+        );
+        dynamicSplit[index] = { method, account };
+      }
+    }
+    if (input.paymentMethod === 'SPLIT' && payableAmount.greaterThan(0)) {
+      if (splitLegs && splitLegTotal) {
+        if (splitLegTotal.minus(payableAmount).abs().greaterThan(new Decimal('0.01'))) {
+          throw new ApiError(
+            400,
+            'SPLIT_AMOUNTS_MISMATCH',
+            'The two split amounts must add up to the total payable',
+            { path: ['splitLegs'] },
+          );
+        }
+      } else {
+        const digitalAmt = new Decimal(input.cardAmount ?? 0);
+        if (digitalAmt.greaterThan(payableAmount)) {
+          throw new ApiError(
+            400,
+            'CARD_AMOUNT_EXCEEDS_PAYABLE',
+            'The card portion cannot exceed the amount still payable after store credit',
+            { path: ['cardAmount'] },
+          );
+        }
+      }
+    }
+    const creditTenderLegs =
+      splitLegs !== undefined
+        ? [
+            ...(creditAmount.greaterThan(0)
+              ? [{ method: 'STORE_CREDIT' as const, amount: creditAmount }]
+              : []),
+            ...(exchangeCreditAmount.greaterThan(0)
+              ? [{ method: 'EXCHANGE_CREDIT' as const, amount: exchangeCreditAmount }]
+              : []),
+          ]
+        : [];
+    type EnrichedTenderLeg = {
+      method: PaymentLegMethod;
+      amount: Decimal;
+      paymentMethodOptionId?: string;
+      paymentMethodNameSnapshot?: string;
+      accountId?: string;
+    };
+    const tenderLegs: EnrichedTenderLeg[] = splitLegs
+      ? [
+          ...splitLegs.map((leg, index): EnrichedTenderLeg => {
+            const resolved = dynamicSplit[index] ?? null;
+            return {
+              method: leg.method,
+              amount: new Decimal(leg.amount),
+              ...(resolved
+                ? {
+                    paymentMethodOptionId: resolved.method.id,
+                    paymentMethodNameSnapshot: resolved.method.name,
+                    accountId: resolved.account.id,
+                  }
+                : {}),
+            };
+          }),
+          ...creditTenderLegs,
+        ]
+      : buildSaleTenderLegs({
+          paymentMethod: input.paymentMethod,
+          payableAmount,
+          creditAmount,
+          exchangeCreditAmount,
+          ...(input.cardAmount !== undefined ? { cardAmount: new Decimal(input.cardAmount) } : {}),
+          ...(input.splitLegMethod !== undefined ? { splitLegMethod: input.splitLegMethod } : {}),
+        }).map((leg): EnrichedTenderLeg => {
+          if (
+            !dynamicSingle ||
+            leg.method === 'STORE_CREDIT' ||
+            leg.method === 'EXCHANGE_CREDIT'
+          ) {
+            return leg;
+          }
+          return {
+            ...leg,
+            paymentMethodOptionId: dynamicSingle.method.id,
+            paymentMethodNameSnapshot: dynamicSingle.method.name,
+            accountId: dynamicSingle.account.id,
+          };
+        });
     assertCompletedSaleShape({
       status: 'COMPLETED',
       lineCount: lineData.length,
@@ -634,6 +801,12 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         // "now" exactly as createdAt would, so the Date column is always real.
         saleDate: input.saleDate ?? new Date(),
         paymentMethod: effectivePaymentMethod,
+        ...(dynamicSingle
+          ? {
+              paymentMethodOption: { connect: { id: dynamicSingle.method.id } },
+              paymentMethodNameSnapshot: dynamicSingle.method.name,
+            }
+          : {}),
         zeroValueReason: input.zeroValueReason ?? null,
         zeroValueLinkedOrderRef: resolvedLinkedOrderRef,
         defectiveBarcode: resolvedDefectiveBarcode,
@@ -688,6 +861,13 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
           saleId: sale.id,
           method: leg.method,
           amount: leg.amount,
+          ...(leg.paymentMethodOptionId !== undefined
+            ? { paymentMethodOptionId: leg.paymentMethodOptionId }
+            : {}),
+          ...(leg.paymentMethodNameSnapshot !== undefined
+            ? { paymentMethodNameSnapshot: leg.paymentMethodNameSnapshot }
+            : {}),
+          ...(leg.accountId !== undefined ? { accountId: leg.accountId } : {}),
           ...(input.cardReferenceNumber !== undefined &&
             leg.method !== 'CASH' &&
             leg.method !== 'STORE_CREDIT' && { cardReferenceNumber: input.cardReferenceNumber }),
@@ -704,11 +884,27 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
     // is recorded as change; an exact tender stores no change. A missing or
     // malformed `cashReceived` counts as zero tendered rather than crashing.
     // See docs/pos-cash-tender.md.
+    const effectiveCardAmount = splitLegs
+      ? splitLegs
+          .filter((leg) => leg.method !== 'CASH')
+          .reduce((sum, leg) => sum.plus(new Decimal(leg.amount)), new Decimal(0))
+      : input.cardAmount;
+    const splitCashAmount = splitLegs
+      ? splitLegs
+          .filter((leg) => leg.method === 'CASH')
+          .reduce((sum, leg) => sum.plus(new Decimal(leg.amount)), new Decimal(0))
+      : null;
+    const effectiveCashReceived =
+      splitLegs !== undefined
+        ? splitCashAmount !== null && splitCashAmount.greaterThan(0)
+          ? splitCashAmount
+          : undefined
+        : input.cashReceived;
     const cashTender = resolveCashTender({
       paymentMethod: input.paymentMethod,
       payableAmount,
-      cardAmount: input.cardAmount,
-      cashReceived: input.cashReceived,
+      cardAmount: effectiveCardAmount,
+      cashReceived: effectiveCashReceived,
     });
     if (cashTender.status === 'SHORT') {
       throw new ApiError(
@@ -752,7 +948,7 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
     // the money commit together. A missing/mismatched account is a hard error
     // so the sale can never complete with untracked money.
     const preferredAccounts: Partial<
-      Record<'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR', string>
+      Record<'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'COD', string>
     > = {};
     if (input.paymentMethod === 'SPLIT') {
       if (input.paymentAccountId) preferredAccounts.CASH = input.paymentAccountId;
@@ -763,38 +959,81 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
       const methodKey =
         effectivePaymentMethod === 'CARD' ||
         effectivePaymentMethod === 'BANK_TRANSFER' ||
-        effectivePaymentMethod === 'LANKAQR'
+        effectivePaymentMethod === 'LANKAQR' ||
+        effectivePaymentMethod === 'COD'
           ? effectivePaymentMethod
           : 'CASH';
       preferredAccounts[methodKey] = input.paymentAccountId;
     }
 
-    await postSaleToAccounts(
-      tx,
-      tenantId,
-      input.cashierId,
-      sale.id,
-      sale.id.slice(0, 8).toUpperCase(),
-      buildSaleAccountLegs({
-        paymentMethod: effectivePaymentMethod,
-        totalAmount: payableAmount,
-        ...(input.cardAmount !== undefined && { cardAmount: input.cardAmount }),
-        ...(input.splitLegMethod !== undefined && { splitLegMethod: input.splitLegMethod }),
-      }),
-      preferredAccounts,
-    );
+    // COD is collected by the courier on delivery and only reaches the courier
+    // clearing account when the remittance statement is matched. Posting it at
+    // sale time too would count the same money twice, so skip COD legs here
+    // while keeping the COD Payment record for history/returns/reports.
+    const saleAccountLegs = (
+      splitLegs
+        ? splitLegs.map((leg, index) => {
+            const resolved = dynamicSplit[index] ?? null;
+            return {
+              method: leg.method,
+              amount: leg.amount,
+              accountId: resolved?.account.id ?? leg.accountId,
+              ...(resolved
+                ? {
+                    paymentMethodOptionId: resolved.method.id,
+                    paymentMethodName: resolved.method.name,
+                  }
+                : {}),
+            };
+          })
+        : buildSaleAccountLegs({
+            paymentMethod: effectivePaymentMethod,
+            totalAmount: payableAmount,
+            ...(input.cardAmount !== undefined && { cardAmount: input.cardAmount }),
+            ...(input.splitLegMethod !== undefined && { splitLegMethod: input.splitLegMethod }),
+          }).map((leg) =>
+            dynamicSingle
+              ? {
+                  ...leg,
+                  accountId: dynamicSingle.account.id,
+                  paymentMethodOptionId: dynamicSingle.method.id,
+                  paymentMethodName: dynamicSingle.method.name,
+                }
+              : leg,
+          )
+    ).filter((leg) => leg.method !== 'COD');
+
+    if (saleAccountLegs.length > 0) {
+      await postSaleToAccounts(
+        tx,
+        tenantId,
+        input.cashierId,
+        sale.id,
+        sale.id.slice(0, 8).toUpperCase(),
+        saleAccountLegs,
+        preferredAccounts,
+      );
+    }
 
     // Deliver to customer: create the dispatch record in the same transaction.
-    // The customer paid at the counter, so the delivery is PAID and the courier
-    // collects nothing; the goods value excludes the delivery charge so
-    // shipping is not charged twice.
+    // COD deliveries start PENDING so the courier collects the COD portion on
+    // delivery; prepaid deliveries start PAID and the courier collects nothing.
     if (input.deliverToCustomer && input.deliveryAddress) {
+      const codCollectableAmount = !hasCodTender
+        ? undefined
+        : splitUsesCod && splitLegs
+          ? splitLegs
+              .filter((leg) => leg.method === 'COD')
+              .reduce((sum, leg) => sum.plus(new Decimal(leg.amount)), new Decimal(0))
+          : payableAmount;
       await createSaleDeliveryInTx(tx, tenantId, input.cashierId, {
         saleId: sale.id,
         customerId: input.customerId ?? null,
         address: input.deliveryAddress,
         goodsAmount: totalAmount.minus(deliveryCharge),
         shippingFee: deliveryCharge,
+        paymentPending: hasCodTender,
+        ...(codCollectableAmount !== undefined ? { codCollectableAmount } : {}),
         ...(input.deliveryWeightKg !== undefined
           ? { totalWeightKg: input.deliveryWeightKg }
           : {}),
@@ -958,7 +1197,13 @@ export async function getSaleById(tenantId: string, saleId: string) {
       // detail must name the actor and the time it happened.
       voidedBy: { select: { id: true, email: true } },
       shift: { select: { id: true, openedAt: true, status: true } },
-      payments: true,
+      paymentMethodOption: { select: { id: true, name: true, behavior: true, isSystem: true } },
+      payments: {
+        include: {
+          paymentMethodOption: { select: { id: true, name: true, behavior: true, isSystem: true } },
+          account: { select: { id: true, name: true } },
+        },
+      },
     },
   });
 
@@ -1027,6 +1272,7 @@ export async function getSales(tenantId: string, filters: GetSalesFilters) {
         // TASK B: the management table shows the customer name, so the list
         // response carries the minimum identity fields (never the full record).
         customer: { select: { id: true, name: true, phone: true } },
+        paymentMethodOption: { select: { id: true, name: true, behavior: true } },
       },
       orderBy: [
         // ARGUS #82: the ledger is ordered by the same accounting date the row

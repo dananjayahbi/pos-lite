@@ -77,6 +77,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             tenantId: true,
             isActive: true,
             sessionVersion: true,
+            customRole: {
+              select: { id: true, name: true, permissions: true },
+            },
           },
         });
 
@@ -171,13 +174,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           userAgent,
         });
 
+        const customRole = user.customRole ?? undefined;
+
         return {
           id: user.id,
           email: user.email,
           role: user.role,
-          permissions: getEffectivePermissions(user.role, user.permissions),
+          permissions: getEffectivePermissions(
+            user.role,
+            user.permissions,
+            customRole?.permissions,
+          ),
           tenantId: user.tenantId,
           sessionVersion: user.sessionVersion,
+          customRoleId: customRole?.id ?? null,
+          customRoleName: customRole?.name ?? null,
         };
       },
     }),

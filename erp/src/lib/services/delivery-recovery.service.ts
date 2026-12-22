@@ -170,6 +170,7 @@ export async function redeliverDelivery(
     {
       orderRef: existing.orderRef,
       codAmount: existing.codAmount,
+      codCollectableAmount: existing.codCollectableAmount,
       shippingFee: existing.shippingFee,
       paymentStatus: existing.paymentStatus,
       notes: existing.notes,

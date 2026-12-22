@@ -256,6 +256,7 @@ export async function getCustomerById(tenantId: string, customerId: string) {
       originalSaleId: true,
       refundAmount: true,
       refundMethod: true,
+      refundMethodNameSnapshot: true,
       status: true,
       createdAt: true,
       lines: { select: { quantity: true } },

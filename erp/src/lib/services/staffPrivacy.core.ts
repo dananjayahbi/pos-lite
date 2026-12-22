@@ -21,6 +21,8 @@ export const STAFF_LIST_FIELDS = [
   'commissionRate',
   'clockedInAt',
   'createdAt',
+  'customRoleId',
+  'customRoleName',
 ] as const;
 
 /** HR and payroll fields that require `staff:manage` on the detail endpoint. */
@@ -49,6 +51,8 @@ export const STAFF_DETAIL_BASE_FIELDS = [
   'createdAt',
   'fullName',
   'contactNumber',
+  'customRoleId',
+  'customRoleName',
 ] as const;
 
 export type StaffDtoValue =

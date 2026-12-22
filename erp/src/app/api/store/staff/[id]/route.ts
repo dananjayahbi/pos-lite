@@ -123,6 +123,8 @@ export async function PATCH(
       id: session.user.id,
       role: session.user.role,
       tenantId,
+      customRoleId: session.user.customRoleId,
+      permissions: session.user.permissions,
     });
 
     return NextResponse.json({ success: true, data: staff });

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   collectedTenderMethods,
+  customRefundOptionsForSale,
   defaultRefundMethodForSale,
   isTenderCompatibleRefundMethod,
   refundMethodTenderMismatchReason,
@@ -93,5 +94,63 @@ describe('defaultRefundMethodForSale', () => {
     expect(
       defaultRefundMethodForSale({ paymentMethod: 'STORE_CREDIT' }, { storeCreditAvailable: true }),
     ).toBe('STORE_CREDIT');
+  });
+});
+
+describe('customRefundOptionsForSale', () => {
+  it('lists custom gateway methods with their exact account', () => {
+    const options = customRefundOptionsForSale({
+      paymentMethod: 'CARD',
+      payments: [
+        {
+          method: 'CARD',
+          paymentMethodOptionId: 'method-koko',
+          paymentMethodNameSnapshot: 'KOKO',
+          accountId: 'acct-koko',
+          paymentMethodOption: { id: 'method-koko', name: 'KOKO', isSystem: false },
+          account: { id: 'acct-koko', name: 'KOKO Gateway' },
+        },
+      ],
+    });
+    expect(options).toEqual([
+      {
+        methodId: 'method-koko',
+        methodName: 'KOKO',
+        accountId: 'acct-koko',
+        accountName: 'KOKO Gateway',
+      },
+    ]);
+  });
+
+  it('ignores default system methods, cash, credits and duplicate legs', () => {
+    const options = customRefundOptionsForSale({
+      payments: [
+        { method: 'CASH', paymentMethodOptionId: 'system-cash', paymentMethodOption: { id: 'system-cash', isSystem: true } },
+        { method: 'CARD', paymentMethodOptionId: 'system-card', paymentMethodOption: { id: 'system-card', isSystem: true } },
+        { method: 'STORE_CREDIT', paymentMethodOptionId: 'credit', paymentMethodOption: { id: 'credit', isSystem: false } },
+        {
+          method: 'CARD',
+          paymentMethodOptionId: 'custom-1',
+          paymentMethodNameSnapshot: 'Helapay',
+          accountId: 'acct-1',
+          paymentMethodOption: { id: 'custom-1', name: 'Helapay', isSystem: false },
+          account: { id: 'acct-1', name: 'Helapay Wallet' },
+        },
+        {
+          method: 'CARD',
+          paymentMethodOptionId: 'custom-1',
+          paymentMethodNameSnapshot: 'Helapay',
+          accountId: 'acct-1',
+          paymentMethodOption: { id: 'custom-1', name: 'Helapay', isSystem: false },
+        },
+      ],
+    });
+    expect(options).toHaveLength(1);
+    expect(options[0]?.methodId).toBe('custom-1');
+  });
+
+  it('returns an empty list for legacy sales without custom methods', () => {
+    expect(customRefundOptionsForSale({ paymentMethod: 'CARD', payments: [{ method: 'CARD' }] })).toEqual([]);
+    expect(customRefundOptionsForSale(null)).toEqual([]);
   });
 });

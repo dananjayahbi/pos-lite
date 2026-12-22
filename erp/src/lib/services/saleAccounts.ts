@@ -39,6 +39,7 @@ const METHOD_ACCOUNT_TYPE = {
   CARD: 'CREDIT_CARD',
   BANK_TRANSFER: 'BANK',
   LANKAQR: 'PAYMENT_GATEWAY',
+  COD: 'COURIER',
 } as const;
 
 const METHOD_ACCOUNT_LABEL: Record<keyof typeof METHOD_ACCOUNT_TYPE, string> = {
@@ -46,6 +47,7 @@ const METHOD_ACCOUNT_LABEL: Record<keyof typeof METHOD_ACCOUNT_TYPE, string> = {
   CARD: 'card',
   BANK_TRANSFER: 'bank transfer',
   LANKAQR: 'LankaQR',
+  COD: 'COD',
 };
 
 type TenderMethod = keyof typeof METHOD_ACCOUNT_TYPE;
@@ -54,6 +56,11 @@ type AccountLookup = Pick<TxClient, 'paymentAccount'>;
 export interface SaleAccountLeg {
   method: TenderMethod;
   amount: Decimal | number | string;
+  /** Exact account chosen/assigned for this leg (tenant payment method). */
+  accountId?: string | undefined;
+  /** Set when the leg came from a tenant payment method option. */
+  paymentMethodOptionId?: string | undefined;
+  paymentMethodName?: string | undefined;
 }
 
 interface ResolveOptions {
@@ -201,22 +208,39 @@ export async function postSaleToAccounts(
     const amount = new Decimal(leg.amount);
     if (amount.lessThanOrEqualTo(0)) continue;
 
-    let accountId = resolved.get(leg.method);
-    if (!accountId) {
+    let accountId: string;
+    const methodLabel = leg.paymentMethodName?.trim() || leg.method;
+    if (leg.paymentMethodOptionId && leg.accountId) {
+      // Already resolved/validated against the payment method mapping inside
+      // the same sale transaction by the caller.
+      accountId = leg.accountId;
+    } else if (leg.accountId) {
       accountId = await resolveSaleAccountId({
         tenantId,
         method: leg.method,
-        preferredAccountId: preferredAccountIds[leg.method],
+        preferredAccountId: leg.accountId,
         client: tx,
       });
-      resolved.set(leg.method, accountId);
+    } else {
+      const cached = resolved.get(leg.method);
+      if (cached) {
+        accountId = cached;
+      } else {
+        accountId = await resolveSaleAccountId({
+          tenantId,
+          method: leg.method,
+          preferredAccountId: preferredAccountIds[leg.method],
+          client: tx,
+        });
+        resolved.set(leg.method, accountId);
+      }
     }
 
     lines.push({
       accountId,
       source: PaymentEntrySource.SALE,
       sourceId: saleId,
-      description: `Sale ${saleReference} (${leg.method})`,
+      description: `Sale ${saleReference} (${methodLabel})`,
       debit: amount.toDecimalPlaces(2).toNumber(),
     });
   }
@@ -285,12 +309,13 @@ export function buildSaleAccountLegs(input: {
     | 'BANK_TRANSFER'
     | 'LANKAQR'
     | 'SPLIT'
+    | 'COD'
     | 'NONE'
     | 'STORE_CREDIT'
     | 'EXCHANGE_CREDIT';
   totalAmount: Decimal | number | string;
   cardAmount?: Decimal | number | string | undefined;
-  splitLegMethod?: 'CARD' | 'LANKAQR' | undefined;
+  splitLegMethod?: 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | undefined;
 }): SaleAccountLeg[] {
   const total = new Decimal(input.totalAmount);
   // NONE (zero-value), STORE_CREDIT and EXCHANGE_CREDIT collect no money into
@@ -313,6 +338,8 @@ export function buildSaleAccountLegs(input: {
       return [{ method: 'BANK_TRANSFER', amount: total }];
     case 'LANKAQR':
       return [{ method: 'LANKAQR', amount: total }];
+    case 'COD':
+      return [{ method: 'COD', amount: total }];
     case 'SPLIT': {
       const digital = new Decimal(input.cardAmount ?? 0);
       const cash = total.minus(digital);
@@ -401,17 +428,23 @@ export async function postReturnRefundToAccounts(
     const amount = new Decimal(leg.amount);
     if (amount.lessThanOrEqualTo(0)) continue;
 
-    let accountId = resolved.get(leg.method);
-    if (!accountId) {
-      accountId = await resolveSaleAccountId({ tenantId, method: leg.method, client: tx });
-      resolved.set(leg.method, accountId);
+    let accountId: string;
+    if (leg.accountId) {
+      // Exact original sale account resolved by the return service.
+      accountId = leg.accountId;
+    } else {
+      accountId = resolved.get(leg.method) ?? '';
+      if (!accountId) {
+        accountId = await resolveSaleAccountId({ tenantId, method: leg.method, client: tx });
+        resolved.set(leg.method, accountId);
+      }
     }
 
     lines.push({
       accountId,
       source: PaymentEntrySource.SALE_REFUND,
       sourceId: returnId,
-      description: `Refund ${returnReference} (${leg.method})`,
+      description: `Refund ${returnReference} (${leg.paymentMethodName?.trim() || leg.method})`,
       credit: amount.toDecimalPlaces(2).toNumber(),
     });
   }

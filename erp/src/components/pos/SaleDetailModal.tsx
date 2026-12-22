@@ -42,7 +42,9 @@ interface Sale {
   taxAmount: number;
   deliveryCharge?: number;
   totalAmount: number;
-  paymentMethod: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT' | 'NONE' | null;
+  paymentMethod: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT' | 'COD' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT' | 'NONE' | null;
+  paymentMethodNameSnapshot?: string | null;
+  paymentMethodOption?: { id?: string; name?: string } | null;
   status: 'OPEN' | 'COMPLETED' | 'VOIDED';
   authorizingManagerId: string | null;
   /** Accounting date; pre-migration rows fall back to createdAt (ARGUS #82). */
@@ -113,7 +115,9 @@ export function SaleDetailModal({
           )}
           {sale.paymentMethod && (
             <Badge variant="secondary" className="text-[10px]">
-              {paymentMethodLabel(sale.paymentMethod)}
+              {sale.paymentMethodNameSnapshot?.trim() ||
+                sale.paymentMethodOption?.name?.trim() ||
+                paymentMethodLabel(sale.paymentMethod)}
             </Badge>
           )}
         </div>

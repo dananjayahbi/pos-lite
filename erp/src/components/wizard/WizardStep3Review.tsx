@@ -8,7 +8,6 @@ import { AlertTriangle, ArrowLeft, Loader2, Package } from 'lucide-react';
 import { useProductWizardStore } from '@/stores/productWizardStore';
 import { useCategories } from '@/hooks/useCategories';
 import { useBrands } from '@/hooks/useBrands';
-import type { HealthConcern } from '@/generated/prisma/client';
 import { Button } from '@/components/ui/button';
 import { formatRupee } from '@/lib/format';
 import { getPendingImages, clearPendingFiles } from '@/lib/wizardPendingFiles';
@@ -102,7 +101,7 @@ export function WizardStep3Review() {
         healthBenefits: step1Data.healthBenefits || undefined,
         safetyPrecautions: step1Data.safetyPrecautions || undefined,
         healthConcerns:
-          (step1Data.healthConcerns as HealthConcern[] | undefined) ??
+          (step1Data.healthConcerns as string[] | undefined) ??
           undefined,
         productSource: step1Data.productSource,
         variantDefinitions: step2Data.variants.map((v) => {

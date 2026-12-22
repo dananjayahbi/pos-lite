@@ -5,7 +5,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Loader2, Minus, Plus, Search, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -20,6 +19,10 @@ import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useLocations } from '@/hooks/delivery';
 import { formatRupee } from '@/lib/format';
 import { toYMD } from '@/lib/date-range';
+import {
+  isValidSriLankaPhone,
+  SRI_LANKA_PHONE_ERROR,
+} from '@/lib/validators/shared';
 import { CustomerPicker, type PickedCustomer } from '@/components/sales/CustomerPicker';
 import { ProductThumbnail, resolveProductThumbnail } from '@/components/sales/ProductThumbnail';
 import { saleQueryKey } from '@/components/sales/saleQueryKey';
@@ -60,24 +63,47 @@ interface CartItem {
   sku: string;
   unitPrice: number;
   quantity: number;
+  /** Stock snapshot from the product search result; caps the cart quantity. */
+  stockQuantity: number;
   discountPercent: number;
   taxRule: TaxRuleValue;
   imageUrl: string | null;
 }
 
-type PaymentMethod = 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT';
+type PaymentBehavior =
+  | 'CASH'
+  | 'CARD'
+  | 'BANK_TRANSFER'
+  | 'LANKAQR'
+  | 'DIGITAL_GATEWAY'
+  | 'COD';
+type SplitLegMethod = 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'COD';
 
-interface PaymentAccountOption {
+interface PaymentMethodAccountOption {
   id: string;
   name: string;
   type: 'CASH' | 'BANK' | 'PAYMENT_GATEWAY' | 'COURIER' | 'WALLET' | 'CREDIT_CARD';
-  status: 'ACTIVE' | 'CLOSED';
+  accountNumber: string | null;
   isDefault: boolean;
+}
+
+interface PaymentMethodOption {
+  id: string;
+  code: string;
+  name: string;
+  behavior: PaymentBehavior;
+  isSystem: boolean;
+  requiresReference: boolean;
+  allowSplit: boolean;
+  sortOrder: number;
+  legacyMethod: SplitLegMethod;
+  accounts: PaymentMethodAccountOption[];
 }
 
 interface DeliveryAddressForm {
   fullName: string;
   phone: string;
+  phone2: string;
   addressLine1: string;
   addressLine2: string;
   cityName: string;
@@ -90,26 +116,14 @@ interface DeliveryAddressForm {
 const EMPTY_DELIVERY_ADDRESS: DeliveryAddressForm = {
   fullName: '',
   phone: '',
+  phone2: '',
   addressLine1: '',
   addressLine2: '',
   cityName: '',
   districtName: '',
 };
 
-const PAYMENT_ACCOUNT_TYPE: Record<Exclude<PaymentMethod, 'SPLIT'>, PaymentAccountOption['type']> = {
-  CASH: 'CASH',
-  CARD: 'CREDIT_CARD',
-  BANK_TRANSFER: 'BANK',
-  LANKAQR: 'PAYMENT_GATEWAY',
-};
-
-const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
-  CASH: 'Cash',
-  CARD: 'Card',
-  BANK_TRANSFER: 'Bank Transfer',
-  LANKAQR: 'LankaQR',
-  SPLIT: 'Split',
-};
+const SPLIT_MODE = 'SPLIT';
 
 interface NewSaleSheetProps {
   open: boolean;
@@ -127,7 +141,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
   const [showDropdown, setShowDropdown] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartDiscount, setCartDiscount] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
+  const [paymentMethod, setPaymentMethod] = useState('');
   const [cashReceived, setCashReceived] = useState('');
   const [cardRef, setCardRef] = useState('');
   const [cardAmount, setCardAmount] = useState('');
@@ -135,7 +149,10 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
   const [saleDate, setSaleDate] = useState(() => toYMD(new Date()));
   const [deliveryCharge, setDeliveryCharge] = useState('');
   const [paymentAccountId, setPaymentAccountId] = useState('');
-  const [splitAccountId, setSplitAccountId] = useState('');
+  const [splitMethod1, setSplitMethod1] = useState('');
+  const [splitMethod2, setSplitMethod2] = useState('');
+  const [splitFirstAccountId, setSplitFirstAccountId] = useState('');
+  const [splitSecondAccountId, setSplitSecondAccountId] = useState('');
   const [deliverToCustomer, setDeliverToCustomer] = useState(false);
   const [deliveryAddress, setDeliveryAddress] = useState<DeliveryAddressForm>(
     EMPTY_DELIVERY_ADDRESS,
@@ -172,30 +189,59 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     if (open) void refetchLocations();
   }, [open, refetchLocations]);
 
-  const { data: paymentAccounts = [] } = useQuery<PaymentAccountOption[]>({
-    queryKey: ['payment-account-destinations'],
+  const { data: paymentMethods = [] } = useQuery<PaymentMethodOption[]>({
+    queryKey: ['payment-methods', 'available'],
     queryFn: async () => {
-      const res = await fetch('/api/store/payment-accounts/destinations');
+      const res = await fetch('/api/store/payment-methods/available');
       if (!res.ok) return [];
       const json = (await res.json()) as {
         success: boolean;
-        data?: { accounts?: PaymentAccountOption[] };
+        data?: { methods?: PaymentMethodOption[] };
       };
-      return json.data?.accounts ?? [];
+      return json.data?.methods ?? [];
     },
     enabled: open,
-    staleTime: 60_000,
+    staleTime: 0,
   });
 
-  const accountsOfType = useCallback(
-    (type: PaymentAccountOption['type']) =>
-      paymentAccounts.filter((account) => account.status === 'ACTIVE' && account.type === type),
-    [paymentAccounts],
+  const selectableMethods = useMemo(
+    () =>
+      paymentMethods.filter(
+        (method) =>
+          method.accounts.length > 0 &&
+          (method.behavior !== 'LANKAQR' || (lankaQrEnabled && lankaQr.enabled)),
+      ),
+    [paymentMethods, lankaQrEnabled, lankaQr.enabled],
   );
 
+  const splitMethodOptions = useMemo(
+    () =>
+      selectableMethods.filter(
+        (method) =>
+          method.allowSplit &&
+          (method.behavior !== 'COD' || deliverToCustomer) &&
+          (method.behavior !== 'LANKAQR' || lankaQr.allowSplit),
+      ),
+    [selectableMethods, deliverToCustomer, lankaQr.allowSplit],
+  );
+
+  const isSplitMode = paymentMethod === SPLIT_MODE;
+  const allowedSingleMethods = useMemo(
+    () =>
+      selectableMethods.filter(
+        (method) => method.behavior !== 'COD' || deliverToCustomer,
+      ),
+    [selectableMethods, deliverToCustomer],
+  );
+  const effectiveMethod =
+    allowedSingleMethods.find((method) => method.id === paymentMethod) ??
+    allowedSingleMethods.find((method) => method.behavior === 'CASH') ??
+    allowedSingleMethods[0] ??
+    null;
+
   /** The account a method will settle into: explicit choice, else its default. */
-  const accountFor = (type: PaymentAccountOption['type'], selectedId: string) => {
-    const options = accountsOfType(type);
+  const accountFor = (method: PaymentMethodOption | null, selectedId: string) => {
+    const options = method?.accounts ?? [];
     if (selectedId && options.some((account) => account.id === selectedId)) {
       return { options, id: selectedId };
     }
@@ -203,12 +249,41 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     return { options, id: fallback?.id ?? '' };
   };
 
-  const primaryAccountType =
-    paymentMethod === 'SPLIT' ? 'CASH' : PAYMENT_ACCOUNT_TYPE[paymentMethod];
-  const primaryAccount = accountFor(primaryAccountType, paymentAccountId);
-  const splitAccount = accountFor('CREDIT_CARD', splitAccountId);
-  const accountsReady =
-    primaryAccount.id !== '' && (paymentMethod !== 'SPLIT' || splitAccount.id !== '');
+  const primaryAccount = accountFor(effectiveMethod, paymentAccountId);
+
+  // Each split leg has its own payment method + account dropdowns; changing a
+  // method clears that leg's account so the new method picks its default/first.
+  const splitFirstMethod =
+    splitMethodOptions.find((method) => method.id === splitMethod1) ??
+    splitMethodOptions.find((method) => method.behavior === 'CASH') ??
+    splitMethodOptions[0] ??
+    null;
+  const splitSecondMethod =
+    splitMethodOptions.find((method) => method.id === splitMethod2) ??
+    splitMethodOptions.find((method) => method.id !== splitFirstMethod?.id) ??
+    splitMethodOptions.find(
+      (method) => method.id === splitFirstMethod?.id && method.accounts.length > 1,
+    ) ??
+    null;
+  const splitUsesCod =
+    isSplitMode &&
+    (splitFirstMethod?.behavior === 'COD' || splitSecondMethod?.behavior === 'COD');
+
+  const splitFirstAccountOptions = splitFirstMethod?.accounts ?? [];
+  const splitFirstAccount =
+    splitFirstAccountOptions.find((account) => account.id === splitFirstAccountId) ??
+    splitFirstAccountOptions.find((account) => account.isDefault) ??
+    splitFirstAccountOptions[0];
+  const splitSecondAccountOptions = (splitSecondMethod?.accounts ?? []).filter(
+    (account) => account.id !== splitFirstAccount?.id,
+  );
+  const splitSecondAccount =
+    splitSecondAccountOptions.find((account) => account.id === splitSecondAccountId) ??
+    splitSecondAccountOptions.find((account) => account.isDefault) ??
+    splitSecondAccountOptions[0];
+  const accountsReady = isSplitMode
+    ? Boolean(splitFirstMethod && splitSecondMethod && splitFirstAccount && splitSecondAccount)
+    : Boolean(effectiveMethod && primaryAccount.id);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 350);
@@ -292,12 +367,24 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     totals.taxRatesApplied.length === 1 ? `Tax (${totals.taxRatesApplied[0]}%)` : 'Tax';
 
   const addVariant = useCallback((product: Product, variant: ProductVariant) => {
+    if (variant.stockQuantity <= 0) return;
     const desc = [variant.form, variant.packSize].filter(Boolean).join(' / ') || 'Default';
     setCart((prev) => {
       const existing = prev.find((i) => i.variantId === variant.id);
       if (existing) {
+        if (existing.quantity >= variant.stockQuantity) {
+          return prev.map((i) =>
+            i.variantId === variant.id ? { ...i, stockQuantity: variant.stockQuantity } : i,
+          );
+        }
         return prev.map((i) =>
-          i.variantId === variant.id ? { ...i, quantity: i.quantity + 1 } : i,
+          i.variantId === variant.id
+            ? {
+                ...i,
+                stockQuantity: variant.stockQuantity,
+                quantity: Math.min(i.quantity + 1, variant.stockQuantity),
+              }
+            : i,
         );
       }
       return [
@@ -309,6 +396,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           sku: variant.sku,
           unitPrice: parseFloat(variant.retailPrice),
           quantity: 1,
+          stockQuantity: variant.stockQuantity,
           discountPercent: 0,
           taxRule: product.taxRule ?? 'STANDARD_VAT',
           imageUrl: resolveProductThumbnail(
@@ -333,7 +421,6 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           discountPercent: i.discountPercent,
         })),
         cartDiscountAmount: discountAmt,
-        paymentMethod,
         deliveryCharge: deliveryAmt,
       };
       // Guest / walk-in sales send no customerId and flag themselves explicitly
@@ -351,23 +438,39 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           body.saleDate = parsedDate.toISOString();
         }
       }
-      if (paymentMethod === 'CASH') {
-        body.cashReceived = parseFloat(cashReceived);
-      }
-      if (paymentMethod === 'CARD' && cardRef.trim()) {
-        body.cardReferenceNumber = cardRef.trim();
-      }
-      if (paymentMethod === 'LANKAQR' && cardRef.trim()) {
-        body.cardReferenceNumber = cardRef.trim();
-      }
-      if (paymentMethod === 'SPLIT') {
-        body.cashReceived = parseFloat(cashReceived);
-        body.cardAmount = parseFloat(cardAmount);
+      if (isSplitMode) {
+        body.paymentMethod = 'SPLIT';
+        if (splitFirstMethod && splitSecondMethod && splitFirstAccount && splitSecondAccount) {
+          body.splitLegs = [
+            {
+              accountId: splitFirstAccount.id,
+              method: splitFirstMethod.legacyMethod,
+              paymentMethodId: splitFirstMethod.id,
+              amount: parseFloat(cashReceived),
+            },
+            {
+              accountId: splitSecondAccount.id,
+              method: splitSecondMethod.legacyMethod,
+              paymentMethodId: splitSecondMethod.id,
+              amount: parseFloat(cardAmount),
+            },
+          ];
+        }
         if (cardRef.trim()) body.cardReferenceNumber = cardRef.trim();
-        if (primaryAccount.id) body.paymentAccountId = primaryAccount.id;
-        if (splitAccount.id) body.splitAccountId = splitAccount.id;
-      } else if (primaryAccount.id) {
-        body.paymentAccountId = primaryAccount.id;
+      } else if (effectiveMethod) {
+        body.paymentMethod = effectiveMethod.legacyMethod;
+        body.paymentMethodId = effectiveMethod.id;
+        if (primaryAccount.id) {
+          body.paymentAccountId = primaryAccount.id;
+        }
+        if (effectiveMethod.behavior === 'CASH') {
+          // New Sale records cash as the exact full amount; there is no
+          // separate "cash received" input on this form.
+          body.cashReceived = total;
+        }
+        if (effectiveMethod.behavior !== 'CASH' && cardRef.trim()) {
+          body.cardReferenceNumber = cardRef.trim();
+        }
       }
 
       if (deliverToCustomer) {
@@ -375,6 +478,9 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
         body.deliveryAddress = {
           fullName: deliveryAddress.fullName.trim(),
           phone: deliveryAddress.phone.trim(),
+          ...(deliveryAddress.phone2.trim()
+            ? { phone2: deliveryAddress.phone2.trim() }
+            : {}),
           addressLine1: deliveryAddress.addressLine1.trim(),
           ...(deliveryAddress.addressLine2.trim()
             ? { addressLine2: deliveryAddress.addressLine2.trim() }
@@ -417,7 +523,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     setSearch('');
     setCart([]);
     setCartDiscount('');
-    setPaymentMethod('CASH');
+    setPaymentMethod('');
     setCashReceived('');
     setCardRef('');
     setCardAmount('');
@@ -425,34 +531,101 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     setSaleDate(toYMD(new Date()));
     setDeliveryCharge('');
     setPaymentAccountId('');
-    setSplitAccountId('');
+    setSplitMethod1('');
+    setSplitMethod2('');
+    setSplitFirstAccountId('');
+    setSplitSecondAccountId('');
     setDeliverToCustomer(false);
     setDeliveryAddress(EMPTY_DELIVERY_ADDRESS);
   }
 
   const cashNum = parseFloat(cashReceived) || 0;
   const cardNum = parseFloat(cardAmount) || 0;
+  // COD sales are collected by the courier on delivery, so they always need
+  // "Deliver to customer" + a valid address to create the dispatch record.
+  // The same rule applies when COD is one leg of a split payment.
+  const isCodMethod = !isSplitMode && effectiveMethod?.behavior === 'COD';
+  const codDeliveryRequired = isCodMethod || splitUsesCod;
+
+  const methodNeedsReference = (method: PaymentMethodOption | null) =>
+    Boolean(
+      method &&
+        (method.requiresReference ||
+          (method.behavior === 'LANKAQR' && lankaQr.referenceRequired)),
+    );
+  const referenceRequired = isSplitMode
+    ? [splitFirstMethod, splitSecondMethod].some((method) => methodNeedsReference(method))
+    : methodNeedsReference(effectiveMethod);
 
   const isPaymentValid =
     cart.length > 0 &&
-    (paymentMethod === 'CASH'
-      ? cashNum >= total
-      : paymentMethod === 'CARD' || paymentMethod === 'BANK_TRANSFER'
-        ? true
-        : paymentMethod === 'LANKAQR'
-          ? !lankaQr.referenceRequired || cardRef.trim().length > 0
-          : cashNum > 0 && cardNum > 0 && cashNum + cardNum >= total);
+    accountsReady &&
+    (isSplitMode
+      ? cashNum > 0 &&
+        cardNum > 0 &&
+        Math.abs(cashNum + cardNum - total) < 0.01 &&
+        (!referenceRequired || cardRef.trim().length > 0)
+      : effectiveMethod
+        ? effectiveMethod.behavior === 'CASH'
+          ? true
+          : !referenceRequired || cardRef.trim().length > 0
+        : false);
 
+  const deliveryPhoneValid = isValidSriLankaPhone(deliveryAddress.phone);
+  const deliveryPhone2Valid =
+    deliveryAddress.phone2.trim().length === 0 ||
+    isValidSriLankaPhone(deliveryAddress.phone2);
+  const deliveryPhoneError =
+    deliverToCustomer &&
+    deliveryAddress.phone.trim().length > 0 &&
+    !deliveryPhoneValid;
+  const deliveryPhone2Error =
+    deliverToCustomer &&
+    deliveryAddress.phone2.trim().length > 0 &&
+    !deliveryPhone2Valid;
   const deliveryAddressValid =
-    !deliverToCustomer ||
-    (deliveryAddress.fullName.trim().length > 0 &&
-      deliveryAddress.phone.trim().length > 0 &&
-      deliveryAddress.addressLine1.trim().length > 0 &&
-      deliveryAddress.cityName.trim().length > 0);
+    !(codDeliveryRequired && !deliverToCustomer) &&
+    (!deliverToCustomer ||
+      (deliveryAddress.fullName.trim().length > 0 &&
+        deliveryPhoneValid &&
+        deliveryPhone2Valid &&
+        deliveryAddress.addressLine1.trim().length > 0 &&
+        deliveryAddress.cityName.trim().length > 0));
 
-  const paymentMethods: PaymentMethod[] = lankaQrEnabled
-    ? ['CASH', 'CARD', 'BANK_TRANSFER', 'LANKAQR', 'SPLIT']
-    : ['CASH', 'CARD', 'BANK_TRANSFER', 'SPLIT'];
+  const accountTypeLabel = (type: PaymentMethodAccountOption['type']) =>
+    type === 'CASH'
+      ? 'Cash'
+      : type === 'CREDIT_CARD'
+        ? 'Card'
+        : type === 'BANK'
+          ? 'Bank'
+          : type === 'PAYMENT_GATEWAY'
+            ? 'Payment Gateway'
+            : type === 'WALLET'
+              ? 'Wallet'
+              : type === 'COURIER'
+                ? 'Courier'
+                : type;
+  const formatAccountOption = (account: PaymentMethodAccountOption) => {
+    const typeLabel = accountTypeLabel(account.type);
+    const base =
+      account.name.trim().toLowerCase() === typeLabel.toLowerCase()
+        ? account.name
+        : `${account.name} · ${typeLabel}`;
+    return account.isDefault ? `${base} · Default` : base;
+  };
+  const splitHasQr =
+    isSplitMode &&
+    [splitFirstMethod, splitSecondMethod].some((method) => method?.behavior === 'LANKAQR');
+  const isQrReference = effectiveMethod?.behavior === 'LANKAQR' || splitHasQr;
+  const splitReferenceLabel = splitHasQr ? 'QR Reference' : 'Payment Reference';
+  const referenceFieldVisible =
+    isSplitMode ||
+    Boolean(
+      effectiveMethod &&
+        (effectiveMethod.requiresReference ||
+          (effectiveMethod.behavior !== 'CASH' && effectiveMethod.behavior !== 'COD')),
+    );
 
   const cityOptions = cities.map((city) => ({
     value: city.id !== null ? `id:${city.id}` : `name:${city.name}`,
@@ -494,6 +667,30 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
       districtName: mappedDistrict?.text ?? city.districtName ?? '',
       districtId: mappedDistrict?.id ?? city.districtId ?? undefined,
     }));
+  }
+
+  function handleFulfilmentChange(nextDeliver: boolean) {
+    if (nextDeliver === deliverToCustomer) return;
+    setDeliverToCustomer(nextDeliver);
+    if (nextDeliver) {
+      setDeliveryAddress((prev) => ({
+        ...prev,
+        fullName: prev.fullName || customer?.name || '',
+        phone: prev.phone || customer?.phone || '',
+      }));
+      return;
+    }
+    setDeliveryCharge('');
+    // COD is only selectable while Deliver to customer is on.
+    if (selectableMethods.find((method) => method.id === paymentMethod)?.behavior === 'COD') {
+      setPaymentMethod('');
+    }
+    if (selectableMethods.find((method) => method.id === splitMethod1)?.behavior === 'COD') {
+      setSplitMethod1('');
+    }
+    if (selectableMethods.find((method) => method.id === splitMethod2)?.behavior === 'COD') {
+      setSplitMethod2('');
+    }
   }
 
   const canSubmit = isPaymentValid && deliveryAddressValid && accountsReady && !isPending;
@@ -547,45 +744,65 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
             </div>
           </div>
 
-          {/* Deliver to customer: sale + delivery created together */}
+          {/* Fulfilment: in-store counter sale or deliver to customer */}
           <div className="border-mist rounded-lg border p-3">
-            <label
-              htmlFor="deliver-to-customer"
-              className="flex cursor-pointer items-start gap-2.5"
-            >
-              <Checkbox
-                id="deliver-to-customer"
-                checked={deliverToCustomer}
-                onCheckedChange={(checked) => {
-                  const next = checked === true;
-                  setDeliverToCustomer(next);
-                  if (next) {
-                    setDeliveryAddress((prev) => ({
-                      ...prev,
-                      fullName: prev.fullName || customer?.name || '',
-                      phone: prev.phone || customer?.phone || '',
-                    }));
-                  } else {
-                    setDeliveryCharge('');
-                  }
-                }}
-                disabled={isPending}
-                className="mt-0.5"
-              />
-              <span>
-                <span className="text-espresso block text-sm font-semibold">
-                  Deliver to customer
+            <div role="radiogroup" aria-label="Sale fulfilment" className="grid gap-2">
+              <label
+                className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${
+                  !deliverToCustomer
+                    ? 'border-espresso bg-linen/40'
+                    : 'border-mist hover:border-espresso/40 bg-linen/40'
+                }`}
+              >
+                <input
+                  type="radio"
+                  id="sale-in-store"
+                  name="sale-fulfilment"
+                  checked={!deliverToCustomer}
+                  onChange={() => handleFulfilmentChange(false)}
+                  disabled={isPending}
+                  className="mt-0.5 h-4 w-4 accent-[#3D2C1E]"
+                />
+                <span>
+                  <span className="text-espresso block text-sm font-semibold">In-store</span>
+                  <span className="text-sand-ink block text-xs">
+                    Sell at the counter. No delivery is created and the courier collects nothing.
+                  </span>
                 </span>
-                <span className="text-sand-ink block text-xs">
-                  Creates a paid delivery in Dispatch Orders. The courier collects nothing; the
-                  sale&apos;s Delivery Charge is used as the shipping fee.
+              </label>
+
+              <label
+                className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${
+                  deliverToCustomer
+                    ? 'border-espresso bg-linen/40'
+                    : 'border-mist hover:border-espresso/40 bg-linen/40'
+                }`}
+              >
+                <input
+                  type="radio"
+                  id="deliver-to-customer"
+                  name="sale-fulfilment"
+                  checked={deliverToCustomer}
+                  onChange={() => handleFulfilmentChange(true)}
+                  disabled={isPending}
+                  className="mt-0.5 h-4 w-4 accent-[#3D2C1E]"
+                />
+                <span>
+                  <span className="text-espresso block text-sm font-semibold">
+                    Deliver to customer
+                  </span>
+                  <span className="text-sand-ink block text-xs">
+                    Creates a delivery in Dispatch Orders. For COD the courier collects goods +
+                    delivery charge on delivery; prepaid sales collect nothing and the Delivery
+                    Charge is used as the shipping fee.
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+            </div>
 
             {deliverToCustomer && (
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <div>
+                <div className="sm:col-span-2">
                   <Label htmlFor="delivery-full-name" className="mb-1.5 block text-xs font-semibold">
                     Recipient name *
                   </Label>
@@ -600,17 +817,52 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                 </div>
                 <div>
                   <Label htmlFor="delivery-phone" className="mb-1.5 block text-xs font-semibold">
-                    Phone *
+                    Phone 1 *
                   </Label>
                   <Input
                     id="delivery-phone"
+                    type="tel"
+                    inputMode="tel"
                     value={deliveryAddress.phone}
                     onChange={(e) =>
                       setDeliveryAddress((prev) => ({ ...prev, phone: e.target.value }))
                     }
                     placeholder="07XXXXXXXX"
+                    maxLength={20}
                     disabled={isPending}
+                    aria-invalid={deliveryPhoneError}
+                    aria-describedby={deliveryPhoneError ? 'delivery-phone-error' : undefined}
                   />
+                  {deliveryPhoneError && (
+                    <p id="delivery-phone-error" className="text-terracotta mt-1 text-xs">
+                      {SRI_LANKA_PHONE_ERROR}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <Label htmlFor="delivery-phone-2" className="mb-1.5 block text-xs font-semibold">
+                    Phone 2{' '}
+                    <span className="text-sand-ink font-normal">(optional)</span>
+                  </Label>
+                  <Input
+                    id="delivery-phone-2"
+                    type="tel"
+                    inputMode="tel"
+                    value={deliveryAddress.phone2}
+                    onChange={(e) =>
+                      setDeliveryAddress((prev) => ({ ...prev, phone2: e.target.value }))
+                    }
+                    placeholder="07XXXXXXXX"
+                    maxLength={20}
+                    disabled={isPending}
+                    aria-invalid={deliveryPhone2Error}
+                    aria-describedby={deliveryPhone2Error ? 'delivery-phone-2-error' : undefined}
+                  />
+                  {deliveryPhone2Error && (
+                    <p id="delivery-phone-2-error" className="text-terracotta mt-1 text-xs">
+                      {SRI_LANKA_PHONE_ERROR}
+                    </p>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <Label htmlFor="delivery-address-1" className="mb-1.5 block text-xs font-semibold">
@@ -727,7 +979,8 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                 </div>
                 {!deliveryAddressValid && (
                   <p className="text-terracotta sm:col-span-2 text-xs">
-                    Recipient name, phone, address and city are required when delivering.
+                    Recipient name, valid phone number, address and city are required when
+                    delivering.
                   </p>
                 )}
               </div>
@@ -764,37 +1017,67 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
             {showDropdown && debouncedSearch.length >= 2 && products && products.length > 0 && (
               <div className="border-mist absolute top-full left-0 z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border bg-white shadow-lg">
                 {products.flatMap((product) =>
-                  product.variants.map((variant) => (
-                    <button
-                      key={variant.id}
-                      type="button"
-                      onClick={() => addVariant(product, variant)}
-                      className="hover:bg-linen flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors"
-                    >
-                      <ProductThumbnail
-                        src={resolveProductThumbnail(
-                          product.mainImageThumbnailUrl,
-                          product.mainImageUrl,
-                          variant.thumbnailImageUrls,
-                          variant.imageUrls,
-                        )}
-                        alt={product.name}
-                        size={36}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <span className="text-espresso font-medium">{product.name}</span>
-                        {(variant.form ?? variant.packSize) && (
-                          <span className="text-sand-ink ml-1.5 text-xs">
-                            {[variant.form, variant.packSize].filter(Boolean).join(' / ')}
+                  product.variants.map((variant) => {
+                    const outOfStock = variant.stockQuantity <= 0;
+                    const inCartQuantity =
+                      cart.find((item) => item.variantId === variant.id)?.quantity ?? 0;
+                    const stockLimitReached =
+                      !outOfStock && inCartQuantity >= variant.stockQuantity;
+                    const cannotAdd = outOfStock || stockLimitReached;
+                    return (
+                      <button
+                        key={variant.id}
+                        type="button"
+                        disabled={cannotAdd}
+                        aria-disabled={cannotAdd}
+                        title={
+                          outOfStock
+                            ? 'Out of stock - cannot add to sale'
+                            : stockLimitReached
+                              ? `Only ${variant.stockQuantity} in stock`
+                              : undefined
+                        }
+                        onClick={() => {
+                          if (!cannotAdd) addVariant(product, variant);
+                        }}
+                        className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors ${
+                          cannotAdd
+                            ? 'bg-linen/30 cursor-not-allowed opacity-60'
+                            : 'hover:bg-linen'
+                        }`}
+                      >
+                        <ProductThumbnail
+                          src={resolveProductThumbnail(
+                            product.mainImageThumbnailUrl,
+                            product.mainImageUrl,
+                            variant.thumbnailImageUrls,
+                            variant.imageUrls,
+                          )}
+                          alt={product.name}
+                          size={36}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <span className="text-espresso font-medium">{product.name}</span>
+                          {(variant.form ?? variant.packSize) && (
+                            <span className="text-sand-ink ml-1.5 text-xs">
+                              {[variant.form, variant.packSize].filter(Boolean).join(' / ')}
+                            </span>
+                          )}
+                          <span className="text-sand-ink/60 ml-1.5 text-xs">{variant.sku}</span>
+                        </div>
+                        <div className="ml-3 shrink-0 text-right">
+                          <span className="text-espresso block text-sm font-semibold">
+                            {formatRupee(parseFloat(variant.retailPrice))}
                           </span>
-                        )}
-                        <span className="text-sand-ink/60 ml-1.5 text-xs">{variant.sku}</span>
-                      </div>
-                      <span className="text-espresso ml-3 shrink-0 text-sm font-semibold">
-                        {formatRupee(parseFloat(variant.retailPrice))}
-                      </span>
-                    </button>
-                  )),
+                          {(outOfStock || stockLimitReached) && (
+                            <span className="font-body block text-[10px] font-semibold text-[#9B2226]">
+                              {outOfStock ? 'Out of stock' : 'Max stock in cart'}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  }),
                 )}
               </div>
             )}
@@ -810,6 +1093,12 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                     <p className="text-espresso truncate text-sm font-medium">{item.productName}</p>
                     <p className="text-sand-ink text-xs">
                       {item.variantDesc} · {item.sku}
+                      {item.quantity >= item.stockQuantity && (
+                        <span className="font-medium text-[#9B2226]">
+                          {' '}
+                          · Max stock ({item.stockQuantity})
+                        </span>
+                      )}
                     </p>
                   </div>
 
@@ -837,14 +1126,29 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                     </span>
                     <button
                       type="button"
+                      disabled={item.quantity >= item.stockQuantity}
+                      title={
+                        item.quantity >= item.stockQuantity
+                          ? `Only ${item.stockQuantity} in stock`
+                          : undefined
+                      }
                       onClick={() =>
                         setCart((prev) =>
                           prev.map((i) =>
-                            i.variantId === item.variantId ? { ...i, quantity: i.quantity + 1 } : i,
+                            i.variantId === item.variantId
+                              ? {
+                                  ...i,
+                                  quantity: Math.min(i.quantity + 1, i.stockQuantity),
+                                }
+                              : i,
                           ),
                         )
                       }
-                      className="border-mist text-sand-ink hover:border-terracotta hover:text-terracotta flex h-6 w-6 items-center justify-center rounded border transition-colors"
+                      className={`border-mist flex h-6 w-6 items-center justify-center rounded border transition-colors ${
+                        item.quantity >= item.stockQuantity
+                          ? 'text-sand-ink/40 cursor-not-allowed opacity-40'
+                          : 'text-sand-ink hover:border-terracotta hover:text-terracotta'
+                      }`}
                     >
                       <Plus className="h-3 w-3" />
                     </button>
@@ -920,37 +1224,198 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
 
               {/* Payment method */}
               <div>
-                <Label className="text-espresso mb-2 block text-xs font-semibold">
+                <Label
+                  htmlFor="sale-payment-method"
+                  className="text-espresso mb-2 block text-xs font-semibold"
+                >
                   Payment Method
                 </Label>
-                <div className={`grid gap-2 ${lankaQrEnabled ? 'grid-cols-1 sm:grid-cols-5' : 'grid-cols-1 sm:grid-cols-4'}`}>
-                  {paymentMethods.map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setPaymentMethod(m)}
-                      className={`rounded-md border py-2 text-sm font-medium transition-colors ${
-                        paymentMethod === m
-                          ? 'border-terracotta bg-terracotta/10 text-terracotta'
-                          : 'border-mist text-sand-ink hover:border-terracotta/50 hover:text-espresso'
-                      }`}
+                {selectableMethods.length === 0 ? (
+                  <p className="text-terracotta text-xs">
+                    No active payment method with an assigned account. Add an account and assign it
+                    under Payment Accounts → Payment Methods.
+                  </p>
+                ) : (
+                  <>
+                    <Select
+                      value={isSplitMode ? SPLIT_MODE : (effectiveMethod?.id ?? '')}
+                      onValueChange={(value) => {
+                        if (value === SPLIT_MODE) {
+                          setPaymentMethod(SPLIT_MODE);
+                          setPaymentAccountId('');
+                          return;
+                        }
+                        setPaymentMethod(value);
+                        setPaymentAccountId('');
+                      }}
                     >
-                      {PAYMENT_METHOD_LABEL[m]}
-                    </button>
-                  ))}
-                </div>
+                      <SelectTrigger id="sale-payment-method" className="border-mist w-full">
+                        <SelectValue placeholder="Select payment method" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {selectableMethods.map((method) => {
+                          const codLocked = method.behavior === 'COD' && !deliverToCustomer;
+                          return (
+                            <SelectItem
+                              key={method.id}
+                              value={method.id}
+                              disabled={codLocked}
+                            >
+                              {method.name}
+                              {codLocked ? ' (tick Deliver to customer)' : ''}
+                            </SelectItem>
+                          );
+                        })}
+                        {splitMethodOptions.length > 0 && (
+                          <SelectItem value={SPLIT_MODE}>Split payment</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                    {!deliverToCustomer &&
+                      selectableMethods.some((method) => method.behavior === 'COD') && (
+                        <p className="text-sand-ink mt-1 font-body text-[11px]">
+                          Tick &quot;Deliver to customer&quot; to enable COD.
+                        </p>
+                      )}
+                  </>
+                )}
               </div>
 
-              {/* Payment account: every sale must post to a real account */}
-              <div className="grid gap-3 sm:grid-cols-2">
+              {/* Payment accounts: every sale must post to real accounts */}
+              {isSplitMode ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label className="text-espresso mb-1.5 block text-xs font-semibold">
+                      Payment method 1
+                    </Label>
+                    <Select
+                      value={splitFirstMethod?.id ?? ''}
+                      onValueChange={(value) => {
+                        setSplitMethod1(value);
+                        setSplitFirstAccountId('');
+                      }}
+                      disabled={isPending}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select method" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {splitMethodOptions.map((method) => {
+                          const duplicateCod =
+                            method.behavior === 'COD' && splitSecondMethod?.behavior === 'COD';
+                          return (
+                            <SelectItem
+                              key={method.id}
+                              value={method.id}
+                              disabled={duplicateCod}
+                            >
+                              {method.name}
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-espresso mb-1.5 block text-xs font-semibold">
+                      Payment account 1
+                    </Label>
+                    <Select
+                      value={splitFirstAccount?.id ?? ''}
+                      onValueChange={(accountId) => {
+                        setSplitFirstAccountId(accountId);
+                        if (accountId === splitSecondAccountId) setSplitSecondAccountId('');
+                      }}
+                      disabled={isPending || splitFirstAccountOptions.length === 0}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {splitFirstAccountOptions.map((account) => (
+                          <SelectItem key={account.id} value={account.id}>
+                            {formatAccountOption(account)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {splitFirstAccountOptions.length === 0 && (
+                      <p className="text-terracotta mt-1 text-xs">
+                        No active account assigned to payment method 1.
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <Label className="text-espresso mb-1.5 block text-xs font-semibold">
+                      Payment method 2
+                    </Label>
+                    <Select
+                      value={splitSecondMethod?.id ?? ''}
+                      onValueChange={(value) => {
+                        setSplitMethod2(value);
+                        setSplitSecondAccountId('');
+                      }}
+                      disabled={isPending}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select method" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {splitMethodOptions.map((method) => {
+                          const duplicateCod =
+                            method.behavior === 'COD' && splitFirstMethod?.behavior === 'COD';
+                          return (
+                            <SelectItem
+                              key={method.id}
+                              value={method.id}
+                              disabled={duplicateCod}
+                            >
+                              {method.name}
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-espresso mb-1.5 block text-xs font-semibold">
+                      Payment account 2
+                    </Label>
+                    <Select
+                      value={splitSecondAccount?.id ?? ''}
+                      onValueChange={setSplitSecondAccountId}
+                      disabled={isPending || splitSecondAccountOptions.length === 0}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder="Select account" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {splitSecondAccountOptions.map((account) => (
+                          <SelectItem key={account.id} value={account.id}>
+                            {formatAccountOption(account)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {splitSecondAccountOptions.length === 0 && (
+                      <p className="text-terracotta mt-1 text-xs">
+                        No active account available for payment method 2.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : (
                 <div>
                   <Label className="text-espresso mb-1.5 block text-xs font-semibold">
-                    {paymentMethod === 'SPLIT' ? 'Cash account' : 'Payment account'}
+                    Payment account
                   </Label>
                   <Select
                     value={primaryAccount.id}
                     onValueChange={setPaymentAccountId}
-                    disabled={isPending || primaryAccount.options.length === 0}
+                    disabled={
+                      isPending || !effectiveMethod || primaryAccount.options.length === 0
+                    }
                   >
                     <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select account" />
@@ -958,128 +1423,99 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                     <SelectContent>
                       {primaryAccount.options.map((account) => (
                         <SelectItem key={account.id} value={account.id}>
-                          {account.name}
-                          {account.isDefault ? ' (default)' : ''}
+                          {formatAccountOption(account)}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  {primaryAccount.options.length === 0 && (
+                  {effectiveMethod && primaryAccount.options.length === 0 && (
                     <p className="text-terracotta mt-1 text-xs">
-                      No active {primaryAccountType} account. Add one under Payment Accounts
-                      before saving.
+                      No active account assigned to {effectiveMethod.name}. Add/assign one under
+                      Payment Accounts → Payment Methods.
                     </p>
                   )}
                 </div>
+              )}
 
-                {paymentMethod === 'SPLIT' && (
-                  <div>
-                    <Label className="text-espresso mb-1.5 block text-xs font-semibold">
-                      Card account
-                    </Label>
-                    <Select
-                      value={splitAccount.id}
-                      onValueChange={setSplitAccountId}
-                      disabled={isPending || splitAccount.options.length === 0}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select account" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {splitAccount.options.map((account) => (
-                          <SelectItem key={account.id} value={account.id}>
-                            {account.name}
-                            {account.isDefault ? ' (default)' : ''}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {splitAccount.options.length === 0 && (
-                      <p className="text-terracotta mt-1 text-xs">
-                        No active CREDIT_CARD account for the card portion.
-                      </p>
-                    )}
+              {/* Split amounts */}
+              {isSplitMode && (
+                <div className="space-y-2">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Label
+                        htmlFor="split-first-amount"
+                        className="text-espresso mb-1.5 block text-xs font-semibold"
+                      >
+                        First payment amount (LKR)
+                      </Label>
+                      <Input
+                        id="split-first-amount"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={cashReceived}
+                        onChange={(e) => setCashReceived(e.target.value)}
+                        placeholder="0.00"
+                      />
+                    </div>
+                    <div>
+                      <Label
+                        htmlFor="split-second-amount"
+                        className="text-espresso mb-1.5 block text-xs font-semibold"
+                      >
+                        Second payment amount (LKR)
+                      </Label>
+                      <Input
+                        id="split-second-amount"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={cardAmount}
+                        onChange={(e) => setCardAmount(e.target.value)}
+                        placeholder="0.00"
+                      />
+                    </div>
                   </div>
-                )}
-              </div>
-
-              {/* Cash received */}
-              {(paymentMethod === 'CASH' || paymentMethod === 'SPLIT') && (
-                <div>
-                  <Label
-                    htmlFor="cash-received"
-                    className="text-espresso mb-1.5 block text-xs font-semibold"
-                  >
-                    Cash Received (LKR)
-                  </Label>
-                  <Input
-                    id="cash-received"
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={cashReceived}
-                    onChange={(e) => setCashReceived(e.target.value)}
-                    placeholder={`e.g. ${Math.ceil(total)}`}
-                  />
-                  {paymentMethod === 'CASH' && cashNum >= total && cashNum > 0 && (
-                    <p className="text-sand-ink mt-1 text-xs">
-                      Change:{' '}
-                      <span className="text-espresso font-medium">
-                        {formatRupee(cashNum - total)}
-                      </span>
-                    </p>
-                  )}
+                  <p className="text-sand-ink text-xs">
+                    Both amounts must add up to {formatRupee(total)}.
+                  </p>
                 </div>
               )}
 
-              {/* Card amount (SPLIT) */}
-              {paymentMethod === 'SPLIT' && (
-                <div>
-                  <Label
-                    htmlFor="card-amount"
-                    className="text-espresso mb-1.5 block text-xs font-semibold"
-                  >
-                    Card Amount (LKR)
-                  </Label>
-                  <Input
-                    id="card-amount"
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={cardAmount}
-                    onChange={(e) => setCardAmount(e.target.value)}
-                  />
-                </div>
-              )}
-
-              {/* Card / QR reference */}
-              {(paymentMethod === 'CARD' ||
-                paymentMethod === 'LANKAQR' ||
-                paymentMethod === 'SPLIT') && (
+              {/* Card / QR / gateway reference */}
+              {referenceFieldVisible && (
                 <div>
                   <Label
                     htmlFor="card-ref"
                     className="text-espresso mb-1.5 block text-xs font-semibold"
                   >
-                    {paymentMethod === 'LANKAQR' ? 'QR Reference' : 'Card Reference'}
-                    {paymentMethod === 'SPLIT' ||
-                    (paymentMethod === 'LANKAQR' && !lankaQr.referenceRequired)
-                      ? ' (optional)'
-                      : paymentMethod === 'CARD'
-                        ? ' (optional)'
-                        : ''}
+                    {isSplitMode
+                      ? splitReferenceLabel
+                      : effectiveMethod?.behavior === 'LANKAQR'
+                        ? 'QR Reference'
+                        : `${effectiveMethod?.name ?? 'Payment'} Reference`}
+                    {referenceRequired ? '' : ' (optional)'}
                   </Label>
                   <Input
                     id="card-ref"
                     value={cardRef}
                     onChange={(e) => setCardRef(e.target.value)}
                     placeholder={
-                      paymentMethod === 'LANKAQR'
+                      isQrReference
                         ? 'Bank QR transaction reference'
-                        : 'Approval / reference number'
+                        : isSplitMode
+                          ? referenceRequired
+                            ? 'Enter payment reference'
+                            : 'Reference (optional)'
+                          : 'Approval / transaction reference'
                     }
                     maxLength={20}
                   />
+                  {referenceRequired && cardRef.trim().length === 0 && (
+                    <p className="text-sand-ink mt-1 text-xs">
+                      Reference is required for this payment method.
+                    </p>
+                  )}
                 </div>
               )}
             </>

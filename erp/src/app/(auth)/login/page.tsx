@@ -30,7 +30,7 @@ export default async function LoginPage({
   const session = await auth();
 
   if (session?.user?.role) {
-    redirect(getDefaultRouteForRole(session.user.role));
+    redirect(getDefaultRouteForRole(session.user.role, session.user.customRoleId));
   }
 
   return (

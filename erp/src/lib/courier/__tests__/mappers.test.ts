@@ -82,6 +82,20 @@ describe('toCourierOrderPayload', () => {
     expect(p.waybillId).toBe('WB-99');
   });
 
+  it('carries both phone numbers in the courier payload', () => {
+    const p = toCourierOrderPayload(
+      { ...address, phone: '0771234567', phone2: '071 234 5678' },
+      delivery,
+    );
+    expect(p.phone).toBe('+94771234567');
+    expect(p.phone2).toBe('+94712345678');
+  });
+
+  it('leaves optional phone2 unset when not provided', () => {
+    const p = toCourierOrderPayload(address, delivery);
+    expect(p.phone2).toBeUndefined();
+  });
+
   it('sends COD 0 for a paid card order (ARGUS #297)', () => {
     const p = toCourierOrderPayload(address, {
       ...delivery,

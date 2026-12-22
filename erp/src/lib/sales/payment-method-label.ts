@@ -11,6 +11,7 @@ export const PAYMENT_METHOD_LABELS: Readonly<Record<string, string>> = {
   CARD: 'Card',
   CARD_REVERSAL: 'Card Reversal',
   LANKAQR: 'LankaQR',
+  COD: 'COD',
   SPLIT: 'Split',
   STORE_CREDIT: 'Store Credit',
   EXCHANGE_CREDIT: 'Exchange Credit',
@@ -29,11 +30,14 @@ export const PAYMENT_METHOD_LABELS: Readonly<Record<string, string>> = {
  */
 export function paymentMethodLabel(method: string | null | undefined): string {
   if (!method) return '-';
-  return (
-    PAYMENT_METHOD_LABELS[method] ??
-    method
-      .replace(/_/g, ' ')
+  const known = PAYMENT_METHOD_LABELS[method];
+  if (known) return known;
+  // Enum-like unknown codes are made readable; human labels (including
+  // tenant custom methods such as KOKO) are preserved exactly.
+  if (/^[A-Z][A-Z0-9_]*$/.test(method) && method.includes('_')) {
+    return method
       .toLowerCase()
-      .replace(/\b\w/g, (char) => char.toUpperCase())
-  );
+      .replace(/\b\w/g, (char) => char.toUpperCase());
+  }
+  return method;
 }

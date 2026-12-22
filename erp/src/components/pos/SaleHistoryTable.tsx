@@ -69,7 +69,19 @@ interface Sale {
   taxAmount: number;
   deliveryCharge: number;
   totalAmount: number;
-  paymentMethod: 'CASH' | 'CARD' | 'BANK_TRANSFER' | 'LANKAQR' | 'SPLIT' | 'STORE_CREDIT' | 'EXCHANGE_CREDIT' | 'NONE' | null;
+  paymentMethod:
+    | 'CASH'
+    | 'CARD'
+    | 'BANK_TRANSFER'
+    | 'LANKAQR'
+    | 'SPLIT'
+    | 'COD'
+    | 'STORE_CREDIT'
+    | 'EXCHANGE_CREDIT'
+    | 'NONE'
+    | null;
+  paymentMethodNameSnapshot?: string | null;
+  paymentMethodOption?: { id?: string; name?: string } | null;
   status: 'OPEN' | 'COMPLETED' | 'VOIDED';
   authorizingManagerId: string | null;
   saleDate: string | null;
@@ -103,8 +115,14 @@ function customerLabel(sale: Sale): string {
   return sale.customer?.name?.trim() || 'Walk-in / Guest';
 }
 
-function PaymentBadge({ method }: { method: string | null }) {
-  if (!method)
+function PaymentBadge({
+  method,
+  label,
+}: {
+  method: string | null;
+  label?: string | null | undefined;
+}) {
+  if (!method && !label)
     return (
       <Badge variant="secondary" className="text-[10px]">
         -
@@ -115,14 +133,17 @@ function PaymentBadge({ method }: { method: string | null }) {
     CARD: 'bg-[#1D4E89] text-white',
     BANK_TRANSFER: 'bg-[#0F766E] text-white',
     LANKAQR: 'bg-[#5B3E96] text-white',
+    COD: 'bg-[#475569] text-white',
     SPLIT: 'bg-terracotta text-white',
     STORE_CREDIT: 'bg-[#7C5E10] text-white',
     EXCHANGE_CREDIT: 'bg-[#2D6A4F] text-white',
     NONE: 'bg-[#6B7280] text-white',
   };
   return (
-    <Badge className={`text-[10px] ${colors[method] ?? ''}`}>
-      {paymentMethodLabel(method)}
+    <Badge
+      className={`text-[10px] ${(method && colors[method]) || 'bg-[#1D4E89] text-white'}`}
+    >
+      {label?.trim() || paymentMethodLabel(method)}
     </Badge>
   );
 }
@@ -297,6 +318,7 @@ export function SaleHistoryTable() {
           <option value="CASH">Cash</option>
           <option value="CARD">Card</option>
           <option value="BANK_TRANSFER">Bank Transfer</option>
+          <option value="COD">COD</option>
           <option value="LANKAQR">LankaQR</option>
           <option value="SPLIT">Split</option>
           <option value="STORE_CREDIT">Store Credit</option>
@@ -439,7 +461,14 @@ export function SaleHistoryTable() {
                   )}
                 </TableCell>
                 <TableCell>
-                  <PaymentBadge method={sale.paymentMethod} />
+                  <PaymentBadge
+                    method={sale.paymentMethod}
+                    label={
+                      sale.paymentMethodNameSnapshot?.trim() ||
+                      sale.paymentMethodOption?.name?.trim() ||
+                      null
+                    }
+                  />
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={sale.status} />

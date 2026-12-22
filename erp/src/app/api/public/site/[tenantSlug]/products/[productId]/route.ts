@@ -67,6 +67,10 @@ export async function GET(
         where: { deletedAt: null },
         orderBy: { retailPrice: 'asc' },
       },
+      healthConcernLinks: {
+        include: { concern: { select: { name: true, sortOrder: true } } },
+        orderBy: { concern: { sortOrder: 'asc' } },
+      },
     },
   });
 
@@ -98,6 +102,7 @@ export async function GET(
         usageInstructions: product.usageInstructions,
         healthBenefits: product.healthBenefits,
         safetyPrecautions: product.safetyPrecautions,
+        healthConcerns: product.healthConcernLinks.map((link) => link.concern.name),
         primaryVariant: variants[0] ?? null,
         variants,
       },

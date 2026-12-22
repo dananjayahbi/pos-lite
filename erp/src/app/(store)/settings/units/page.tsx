@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@/lib/auth';
 import { denialRouteFor } from '@/lib/auth/page-guards';
-import { PERMISSIONS, getEffectivePermissions } from '@/lib/constants/permissions';
+import { PERMISSIONS } from '@/lib/constants/permissions';
+import { resolveSessionPermissions } from '@/lib/utils/permissions';
 import { hasPermission } from '@/lib/utils/permissions';
 import { UnitsPageClient } from '@/components/units/UnitsPageClient';
 
@@ -17,7 +18,7 @@ export default async function UnitsPage() {
     redirect('/dashboard');
   }
 
-  const permissions = getEffectivePermissions(session.user.role, session.user.permissions);
+  const permissions = resolveSessionPermissions(session.user);
 
   return (
     <UnitsPageClient

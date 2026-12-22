@@ -66,6 +66,7 @@ export async function getDeliveryComparisonReport(
       id: true,
       orderRef: true,
       codAmount: true,
+      codCollectableAmount: true,
       shippingFee: true,
       paymentStatus: true,
       deliveredAt: true,

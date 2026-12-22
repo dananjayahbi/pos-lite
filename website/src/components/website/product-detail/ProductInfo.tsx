@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { PublicProduct, PublicProductVariant } from '@/types/website.types';
+import type { PublicProduct, PublicProductVariant, WebsiteProductTrustItem } from '@/types/website.types';
 import { formatLKR } from '@/lib/utils';
 import { useCartStore, selectLineQuantity } from '@/stores/cartStore';
 import { AddToCartButton } from '@/components/website/cart/AddToCartButton';
@@ -18,6 +18,8 @@ interface ProductInfoProps {
   onVariantChange?: (variant: PublicProductVariant | undefined) => void;
   /** Tenant display name (used in the trust bar). */
   tenantName?: string | undefined;
+  /** Trust bar items configured in Website CMS → Product Page. */
+  trustItems?: WebsiteProductTrustItem[] | undefined;
 }
 
 /**
@@ -29,6 +31,7 @@ export function ProductInfo({
   selectedVariantId,
   onVariantChange,
   tenantName,
+  trustItems,
 }: ProductInfoProps) {
   const variants = product.variants ?? [];
   const selected =
@@ -156,7 +159,7 @@ export function ProductInfo({
       )}
 
       {/* Trust highlights */}
-      <ProductTrustBar tenantName={tenantName} />
+      <ProductTrustBar tenantName={tenantName} items={trustItems} />
     </div>
   );
 }

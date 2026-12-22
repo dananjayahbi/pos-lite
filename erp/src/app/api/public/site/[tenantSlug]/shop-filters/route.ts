@@ -11,8 +11,8 @@
  */
 
 import { NextResponse, type NextRequest } from 'next/server';
-import { HealthConcern } from '@/generated/prisma/client';
 import { prisma } from '@/lib/prisma';
+import { listHealthConcerns } from '@/lib/services/healthConcerns.service';
 import {
   errorWithCors,
   handleCorsPreflight,
@@ -22,27 +22,6 @@ import {
 interface RouteContext {
   params: Promise<{ tenantSlug: string }>;
 }
-
-const CONCERN_LABELS: Record<HealthConcern, string> = {
-  JOINT_PAIN: 'Joint Pain',
-  SKIN_CARE: 'Skin Care',
-  DIGESTIVE_HEALTH: 'Digestive Health',
-  STRESS_RELIEF: 'Stress Relief',
-  IMMUNITY: 'Immunity',
-  HAIR_CARE: 'Hair Care',
-  RESPIRATORY: 'Respiratory',
-  CARDIOVASCULAR: 'Cardiovascular',
-  WOMENS_HEALTH: "Women's Health",
-  MENS_HEALTH: "Men's Health",
-  CHILD_HEALTH: 'Child Health',
-  SLEEP_SUPPORT: 'Sleep Support',
-  ENERGY_VITALITY: 'Energy & Vitality',
-  DIABETES_SUPPORT: 'Diabetes Support',
-  LIVER_KIDNEY_HEALTH: 'Liver & Kidney Health',
-  WEIGHT_MANAGEMENT: 'Weight Management',
-  ORAL_CARE: 'Oral Care',
-  EYE_HEALTH: 'Eye Health',
-};
 
 export async function OPTIONS(request: NextRequest): Promise<NextResponse> {
   return handleCorsPreflight(request);
@@ -71,10 +50,12 @@ export async function GET(
     return errorWithCors(request, 403, 'Storefront unavailable');
   }
 
-  // Curated concern taxonomy (all enum values, enumerated order).
-  const concerns = (Object.values(HealthConcern) as HealthConcern[]).map(
-    (value) => ({ value, label: CONCERN_LABELS[value] ?? value }),
-  );
+  // Tenant health concerns (default taxonomy + custom additions/renames).
+  const concernRows = await listHealthConcerns(tenant.id);
+  const concerns = concernRows.map((concern) => ({
+    value: concern.name,
+    label: concern.name,
+  }));
 
   // Distinct non-null forms from live variants, excluding archived products.
   const formRows = await prisma.productVariant.findMany({

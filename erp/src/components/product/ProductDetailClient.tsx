@@ -55,8 +55,7 @@ import { MainImageUpload } from '@/components/product/MainImageUpload';
 import { useProduct } from '@/hooks/useProduct';
 import { useCategories } from '@/hooks/useCategories';
 import { useBrands } from '@/hooks/useBrands';
-import type { HealthConcern } from '@/generated/prisma/client';
-import { HEALTH_CONCERNS } from '@/lib/constants/health-concerns';
+
 import { taxRuleLabel } from '@/lib/constants/product-options';
 import { useTaxRates } from '@/hooks/useTaxRates';
 
@@ -85,7 +84,7 @@ const editProductSchema = z.object({
   usageInstructions: z.string().max(5000).optional(),
   healthBenefits: z.string().max(5000).optional(),
   safetyPrecautions: z.string().max(5000).optional(),
-  healthConcerns: z.array(z.enum(HEALTH_CONCERNS)).optional(),
+  healthConcerns: z.array(z.string().min(1)).optional(),
   productSource: z.enum(['MANUFACTURED', 'TRADED']),
 });
 
@@ -411,7 +410,7 @@ function EditProductSheet({ open, onOpenChange, product, productId }: EditProduc
       usageInstructions: (product.usageInstructions as string) ?? '',
       healthBenefits: (product.healthBenefits as string) ?? '',
       safetyPrecautions: (product.safetyPrecautions as string) ?? '',
-      healthConcerns: (product.healthConcerns as HealthConcern[] | undefined) ?? [],
+      healthConcerns: (product.healthConcerns as string[] | undefined) ?? [],
       productSource: (product.productSource as EditProductFormData['productSource']) ?? 'MANUFACTURED',
     },
   });

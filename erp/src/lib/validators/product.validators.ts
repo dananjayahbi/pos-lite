@@ -4,7 +4,7 @@ import { z } from 'zod';
 // in the Prisma runtime (`node:module`), which Turbopack refuses to bundle for
 // the browser: "the chunking context (unknown) does not support external
 // modules (request: node:module)".
-import { HealthConcern, TaxRule, StockMovementReason, ProductSource } from '@/generated/prisma/enums';
+import { TaxRule, StockMovementReason, ProductSource } from '@/generated/prisma/enums';
 
 // ── Variant Schemas ──────────────────────────────────────────────────────────
 
@@ -145,7 +145,7 @@ const CreateProductObject = z
     usageInstructions: z.string().max(5000).nullable().optional(),
     healthBenefits: z.string().max(5000).nullable().optional(),
     safetyPrecautions: z.string().max(5000).nullable().optional(),
-    healthConcerns: z.array(z.nativeEnum(HealthConcern)).default([]),
+    healthConcerns: z.array(z.string().trim().min(1)).default([]),
     productSource: z.nativeEnum(ProductSource).default(ProductSource.MANUFACTURED),
     variantDefinitions: z.array(CreateVariantInputSchema).optional(),
   })

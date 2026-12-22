@@ -70,6 +70,30 @@ describe('collectableCodAmount', () => {
       }).toFixed(2),
     ).toBe('575.00');
   });
+
+  it('uses the explicit partial-COD collectable amount over goods + shipping', () => {
+    expect(
+      collectableCodAmount({
+        codAmount: '3000.00',
+        shippingFee: '500.00',
+        codCollectableAmount: '2000.00',
+        paymentMethod: 'COD',
+        paymentStatus: 'PENDING',
+      }).toFixed(2),
+    ).toBe('2000.00');
+  });
+
+  it('ignores a collectable override once the delivery is PAID', () => {
+    expect(
+      collectableCodAmount({
+        codAmount: '3000.00',
+        shippingFee: '500.00',
+        codCollectableAmount: '2000.00',
+        paymentMethod: 'COD',
+        paymentStatus: 'PAID',
+      }).toNumber(),
+    ).toBe(0);
+  });
 });
 
 describe('isPrepaidOrder', () => {

@@ -20,6 +20,8 @@ import type { Prisma, PrismaClient } from '@/generated/prisma/client';
 import type { TxClient } from '@/lib/services/inventory.service';
 import { lockForUpdate } from '@/lib/api/race-guard';
 import { resolveInclusiveDateRange } from '@/lib/api/inclusive-date-range';
+import { syncSystemMethodMappingForAccount } from '@/lib/services/paymentMethod.service';
+import { isAccountTypeAllowedForBehavior } from '@/lib/payments/payment-method-rules';
 import type {
   CloseAccountInput,
   CreatePaymentAccountInput,
@@ -318,14 +320,24 @@ export async function listPaymentAccounts(
 
   const rows = await prisma.paymentAccount.findMany({
     where,
-    include: { pettyCashFund: { select: { id: true, name: true } } },
+    include: {
+      pettyCashFund: { select: { id: true, name: true } },
+      methodMappings: {
+        where: {
+          isDefault: true,
+          method: { isSystem: true, code: 'CASH' },
+        },
+        select: { id: true },
+      },
+    },
     orderBy: [{ status: 'asc' }, { createdAt: 'asc' }],
   });
 
-  const accounts = rows.map(({ pettyCashFund, ...account }) => ({
+  const accounts = rows.map(({ pettyCashFund, methodMappings, ...account }) => ({
     ...account,
     pettyCashFundId: pettyCashFund?.id ?? null,
     pettyCashFundName: pettyCashFund?.name ?? null,
+    isCashDrawerAccount: methodMappings.length > 0,
   }));
 
   const totalBalance = accounts
@@ -369,6 +381,29 @@ export async function getPaymentAccount(tenantId: string, accountId: string) {
   }
 
   return account;
+}
+
+async function assertNotCashDrawerAccount(
+  client: Tx,
+  tenantId: string,
+  accountId: string,
+): Promise<void> {
+  const mapping = await client.paymentMethodAccount.findFirst({
+    where: {
+      tenantId,
+      accountId,
+      isDefault: true,
+      method: { isSystem: true, code: 'CASH' },
+    },
+    select: { id: true },
+  });
+  if (mapping) {
+    throw new ApiError(
+      409,
+      'CASH_DRAWER_LOCKED',
+      'The Cash Drawer account is fixed to the Cash payment method and cannot be edited or closed.',
+    );
+  }
 }
 
 export async function createPaymentAccount(
@@ -428,6 +463,8 @@ export async function createPaymentAccount(
       ]);
     }
 
+    await syncSystemMethodMappingForAccount(tx, tenantId, account.id);
+
     await createAuditLogInTransaction(tx, {
       tenantId,
       actorId,
@@ -462,6 +499,7 @@ export async function updatePaymentAccount(
   input: UpdatePaymentAccountInput,
 ) {
   const before = await getPaymentAccount(tenantId, accountId);
+  await assertNotCashDrawerAccount(prisma, tenantId, accountId);
 
   // The linked petty-cash account's name/type are owned by the fund settings so
   // the two surfaces cannot drift apart.
@@ -496,6 +534,24 @@ export async function updatePaymentAccount(
   // audit writer here would let a rolled-back update leave an orphan row
   // (ARGUS #426).
   return prisma.$transaction(async (tx) => {
+    if (input.type !== undefined && input.type !== before.type) {
+      const mappings = await tx.paymentMethodAccount.findMany({
+        where: { tenantId, accountId },
+        include: { method: { select: { name: true, behavior: true } } },
+      });
+      const incompatible = mappings.find(
+        (mapping) => !isAccountTypeAllowedForBehavior(input.type!, mapping.method.behavior),
+      );
+      if (incompatible) {
+        throw new ApiError(
+          409,
+          'ACCOUNT_TYPE_MAPPED',
+          `This account is assigned to "${incompatible.method.name}" in Payment Methods. Unassign it there before changing its type.`,
+          { path: ['type'] },
+        );
+      }
+    }
+
     const nextType = input.type ?? before.type;
     if (input.isDefault === true) {
       await tx.paymentAccount.updateMany({
@@ -516,6 +572,8 @@ export async function updatePaymentAccount(
         ...(input.details !== undefined ? { details: input.details as Prisma.InputJsonValue } : {}),
       },
     });
+
+    await syncSystemMethodMappingForAccount(tx, tenantId, accountId);
 
     await createAuditLogInTransaction(tx, {
       tenantId,
@@ -866,6 +924,7 @@ export async function closePaymentAccount(
     if (account.status === PaymentAccountStatus.CLOSED) {
       throw new ApiError(409, 'CONFLICT', 'Account is already closed');
     }
+    await assertNotCashDrawerAccount(tx, tenantId, accountId);
     if (account.pettyCashFund) {
       throw new ApiError(
         409,

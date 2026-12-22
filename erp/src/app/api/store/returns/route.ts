@@ -111,6 +111,10 @@ export async function POST(request: Request) {
       originalSaleId: data.originalSaleId,
       lines: data.lines,
       refundMethod: data.refundMethod,
+      ...(data.refundPaymentMethodId !== undefined
+        ? { refundPaymentMethodId: data.refundPaymentMethodId }
+        : {}),
+      ...(data.refundAccountId !== undefined ? { refundAccountId: data.refundAccountId } : {}),
       restockItems: data.restockItems,
       reason: data.reason,
     });

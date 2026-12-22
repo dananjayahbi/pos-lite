@@ -23,17 +23,28 @@ const NON_MANAGEMENT_ROLES: AssignableRole[] = [
  * known-password owner and take over the tenant. Only an OWNER may assign
  * OWNER; managers may administer operational roles only.
  */
-export function canManageStaffRole(actorRole: string, targetRole: string): boolean {
+export function canManageStaffRole(
+  actorRole: string,
+  targetRole: string,
+  actorIsCustomRole = false,
+): boolean {
   if (actorRole === 'SUPER_ADMIN') return true;
   if (actorRole === 'OWNER') return targetRole !== 'SUPER_ADMIN';
   if (actorRole === 'MANAGER') return !MANAGEMENT_ROLES.has(targetRole);
+  if (actorIsCustomRole) return !MANAGEMENT_ROLES.has(targetRole);
   return false;
 }
 
-export function canAssignRole(actorRole: string, role: string): boolean {
+export function canAssignRole(
+  actorRole: string,
+  role: string,
+  actorIsCustomRole = false,
+): boolean {
   if (role === 'OWNER') return actorRole === 'OWNER' || actorRole === 'SUPER_ADMIN';
   if (actorRole === 'OWNER' || actorRole === 'SUPER_ADMIN') return true;
-  if (actorRole === 'MANAGER') return NON_MANAGEMENT_ROLES.includes(role as AssignableRole);
+  if (actorRole === 'MANAGER' || actorIsCustomRole) {
+    return NON_MANAGEMENT_ROLES.includes(role as AssignableRole);
+  }
   return false;
 }
 
@@ -46,16 +57,25 @@ export function assignableRolesFor(actorRole: string): AssignableRole[] {
 }
 
 /** Permissions the actor may hand out. Managers may only grant what they hold. */
-export function grantablePermissions(actorRole: string): Set<string> {
+export function grantablePermissions(
+  actorRole: string,
+  customRolePermissions?: readonly string[],
+): Set<string> {
   if (actorRole === 'OWNER' || actorRole === 'SUPER_ADMIN') return new Set(ALL_PERMISSIONS);
+  if (customRolePermissions) return new Set(customRolePermissions);
   if (actorRole === 'MANAGER') return new Set(ROLE_PERMISSIONS.MANAGER);
   return new Set();
 }
 
-export function canResetStaffPassword(actorRole: string, targetRole: string): boolean {
+export function canResetStaffPassword(
+  actorRole: string,
+  targetRole: string,
+  actorIsCustomRole = false,
+): boolean {
   if (actorRole === 'SUPER_ADMIN') return true;
   if (actorRole === 'OWNER') return targetRole !== 'SUPER_ADMIN';
   if (actorRole === 'MANAGER') return !MANAGEMENT_ROLES.has(targetRole);
+  if (actorIsCustomRole) return !MANAGEMENT_ROLES.has(targetRole);
   return false;
 }
 

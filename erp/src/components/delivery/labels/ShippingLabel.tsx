@@ -32,6 +32,7 @@ interface Address {
 interface DeliveryLike {
   orderRef: string;
   codAmount: string | number;
+  codCollectableAmount?: string | number | null | undefined;
   shippingFee?: string | number | null | undefined;
   paymentStatus?: string | null | undefined;
   itemCount?: number | undefined;
@@ -62,6 +63,7 @@ interface ShippingLabelProps {
 interface LabelDeliveryLike {
   orderRef: string;
   codAmount?: string | number | null;
+  codCollectableAmount?: string | number | null;
   shippingFee?: string | number | null;
   paymentStatus?: string | null;
   itemCount?: number | null;
@@ -239,6 +241,7 @@ export function toLabelProps(delivery: LabelDeliveryLike): {
     delivery: {
       orderRef: delivery.orderRef ?? '',
       codAmount: delivery.codAmount ?? 0,
+      codCollectableAmount: delivery.codCollectableAmount ?? null,
       shippingFee: delivery.shippingFee ?? 0,
       paymentStatus: delivery.paymentStatus ?? null,
       itemCount: delivery.itemCount ?? 1,

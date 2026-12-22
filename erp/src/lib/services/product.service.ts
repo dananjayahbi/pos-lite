@@ -9,7 +9,8 @@
 
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma/client';
-import type { HealthConcern, ProductSource, TaxRule } from '@/generated/prisma/client';
+import type { ProductSource, TaxRule } from '@/generated/prisma/client';
+import { resolveHealthConcernIds } from '@/lib/services/healthConcerns.service';
 import { createAuditLog, writeAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
 import { ApiError } from '@/lib/api/errors';
 import { findNearDuplicateCategoryName, normalizeCategoryName } from '@/lib/categories/categoryName.core';
@@ -25,6 +26,35 @@ import {
 } from '@/lib/catalog/catalogAudit.core';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/**
+ * Products carry tenant-scoped concern links; keep the legacy `healthConcerns`
+ * response key as the linked concern ids so existing UI/service consumers work.
+ */
+function withHealthConcerns<
+  T extends {
+    healthConcernLinks?: Array<{
+      concernId: string;
+      concern?: { id: string; name: string; slug: string; sortOrder: number } | null;
+    }>;
+  },
+>(product: T) {
+  const { healthConcernLinks = [], ...rest } = product;
+  return {
+    ...rest,
+    healthConcerns: healthConcernLinks.map((link) => link.concernId),
+    healthConcernDetails: healthConcernLinks
+      .map((link) => link.concern)
+      .filter((concern): concern is NonNullable<typeof concern> => Boolean(concern)),
+  };
+}
+
+const PRODUCT_CONCERN_INCLUDE = {
+  healthConcernLinks: {
+    include: { concern: true },
+    orderBy: { concern: { sortOrder: 'asc' as const } },
+  },
+} as const;
 
 /** Minimal client surface needed to reserve a barcode (works inside a tx). */
 type BarcodeAllocationClient = Pick<Prisma.TransactionClient, 'productVariant'>;
@@ -97,7 +127,7 @@ export interface CreateProductInput {
   usageInstructions?: string | null | undefined;
   healthBenefits?: string | null | undefined;
   safetyPrecautions?: string | null | undefined;
-  healthConcerns?: HealthConcern[] | undefined;
+  healthConcerns?: string[] | undefined;
   productSource?: ProductSource | undefined;
 }
 
@@ -115,7 +145,7 @@ export interface UpdateProductInput {
   usageInstructions?: string | null | undefined;
   healthBenefits?: string | null | undefined;
   safetyPrecautions?: string | null | undefined;
-  healthConcerns?: HealthConcern[] | undefined;
+  healthConcerns?: string[] | undefined;
   productSource?: ProductSource | undefined;
 }
 
@@ -367,6 +397,7 @@ export async function getProductById(tenantId: string, productId: string) {
       category: true,
       brand: true,
       variants: { where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+      ...PRODUCT_CONCERN_INCLUDE,
     },
   });
 
@@ -374,10 +405,11 @@ export async function getProductById(tenantId: string, productId: string) {
     throw new Error('Product not found');
   }
 
-  return product;
+  return withHealthConcerns(product);
 }
 
 export async function createProduct(tenantId: string, actorId: string, data: CreateProductInput) {
+  const concernIds = await resolveHealthConcernIds(tenantId, data.healthConcerns ?? []);
   const product = await prisma.product.create({
     data: {
       tenantId,
@@ -393,12 +425,17 @@ export async function createProduct(tenantId: string, actorId: string, data: Cre
       usageInstructions: data.usageInstructions ?? null,
       healthBenefits: data.healthBenefits ?? null,
       safetyPrecautions: data.safetyPrecautions ?? null,
-      healthConcerns: data.healthConcerns ?? [],
       productSource: data.productSource ?? 'MANUFACTURED',
+      ...(concernIds.length > 0 && {
+        healthConcernLinks: {
+          create: concernIds.map((concernId) => ({ concernId })),
+        },
+      }),
     },
     include: {
       category: { select: { id: true, name: true } },
       brand: { select: { id: true, name: true } },
+      ...PRODUCT_CONCERN_INCLUDE,
     },
   });
 
@@ -412,7 +449,7 @@ export async function createProduct(tenantId: string, actorId: string, data: Cre
     after: { name: product.name, categoryId: product.categoryId, brandId: product.brandId } as unknown as Prisma.InputJsonValue,
   });
 
-  return product;
+  return withHealthConcerns(product);
 }
 
 export async function createProductVariants(
@@ -574,19 +611,34 @@ export async function updateProduct(
   if (data.usageInstructions !== undefined) updateData.usageInstructions = data.usageInstructions;
   if (data.healthBenefits !== undefined) updateData.healthBenefits = data.healthBenefits;
   if (data.safetyPrecautions !== undefined) updateData.safetyPrecautions = data.safetyPrecautions;
-  if (data.healthConcerns !== undefined) updateData.healthConcerns = data.healthConcerns;
   if (data.productSource !== undefined) updateData.productSource = data.productSource;
+  const concernIds =
+    data.healthConcerns !== undefined
+      ? await resolveHealthConcernIds(tenantId, data.healthConcerns)
+      : undefined;
 
-  const updated = await prisma.product.update({
-    where: { id: productId },
-    // Explicitly-typed unchecked input so scalar FK fields (categoryId,
-    // brandId, mainImageUrl) are accepted at runtime rather than Prisma
-    // resolving to the checked relation input.
-    data: updateData,
-    include: {
-      category: { select: { id: true, name: true } },
-      brand: { select: { id: true, name: true } },
-    },
+  const updated = await prisma.$transaction(async (tx) => {
+    if (concernIds !== undefined) {
+      await tx.productHealthConcern.deleteMany({ where: { productId } });
+      if (concernIds.length > 0) {
+        await tx.productHealthConcern.createMany({
+          data: concernIds.map((concernId) => ({ productId, concernId })),
+          skipDuplicates: true,
+        });
+      }
+    }
+    return tx.product.update({
+      where: { id: productId },
+      // Explicitly-typed unchecked input so scalar FK fields (categoryId,
+      // brandId, mainImageUrl) are accepted at runtime rather than Prisma
+      // resolving to the checked relation input.
+      data: updateData,
+      include: {
+        category: { select: { id: true, name: true } },
+        brand: { select: { id: true, name: true } },
+        ...PRODUCT_CONCERN_INCLUDE,
+      },
+    });
   });
 
   await createAuditLog({
@@ -600,7 +652,7 @@ export async function updateProduct(
     after: data as unknown as Prisma.InputJsonValue,
   });
 
-  return updated;
+  return withHealthConcerns(updated);
 }
 
 export async function updateProductVariant(

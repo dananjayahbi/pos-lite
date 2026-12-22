@@ -229,7 +229,8 @@ export default async function SaleDetailPage({ params }: { params: Promise<{ sal
               {sale.payments.map((payment) => (
                 <TableRow key={payment.id}>
                   <TableCell className="text-espresso font-medium">
-                    {paymentMethodLabel(payment.method)}
+                    {payment.paymentMethodNameSnapshot?.trim() ||
+                      paymentMethodLabel(payment.method)}
                     {sale.status === 'VOIDED' && (
                       <span className="ml-2 text-[10px] font-normal text-[#9B2226]">
                         reversed

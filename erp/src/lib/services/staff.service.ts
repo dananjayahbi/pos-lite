@@ -19,6 +19,7 @@ import {
   canAssignRole,
   canManageStaffRole,
   canResetStaffPassword,
+  grantablePermissions,
 } from '@/lib/auth/staff-authorization';
 import {
   STAFF_CREATED_AUDIT_FIELDS,
@@ -40,6 +41,19 @@ export interface AuditActor {
   id: string;
   role: string;
   tenantId: string | null;
+  customRoleId?: string | null | undefined;
+  permissions?: string[] | undefined;
+}
+
+function actorIsCustomRole(actor: AuditActor): boolean {
+  return Boolean(actor.customRoleId);
+}
+
+function actorGrantablePermissions(actor: AuditActor): Set<string> {
+  if (actorIsCustomRole(actor) && Array.isArray(actor.permissions)) {
+    return new Set(actor.permissions);
+  }
+  return grantablePermissions(actor.role);
 }
 
 interface GetStaffOptions {
@@ -63,16 +77,55 @@ interface StaffProfileFields {
 
 interface CreateStaffInput extends StaffProfileFields {
   email: string;
-  role: UserRole;
+  role?: UserRole | undefined;
+  customRoleId?: string | undefined;
   commissionRate?: string | undefined;
 }
 
 interface UpdateStaffInput extends StaffProfileFields {
   email?: string | undefined;
   role?: UserRole | undefined;
+  customRoleId?: string | null | undefined;
   isActive?: boolean | undefined;
   commissionRate?: string | undefined;
   permissions?: string[] | undefined;
+}
+
+function rawPermissionArray(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+}
+
+interface MemberCustomRole {
+  id: string;
+  name: string;
+  permissions: string[];
+}
+
+function presentStaffMember<T extends Record<string, unknown>>(
+  member: T,
+): Omit<T, 'customRole'> & { customRoleId: string | null; customRoleName: string | null } {
+  const { customRole, ...rest } = member as T & { customRole?: MemberCustomRole | null };
+  return {
+    ...(rest as Omit<T, 'customRole'>),
+    permissions: rawPermissionArray(rest.permissions),
+    customRoleId: customRole?.id ?? null,
+    customRoleName: customRole?.name ?? null,
+  };
+}
+
+function effectiveForMember(member: {
+  role: UserRole;
+  permissions: unknown;
+  customRole?: { permissions?: string[] } | null;
+}) {
+  return effectivePermissions(
+    member.role,
+    rawPermissionArray(member.permissions),
+    [],
+    member.customRole?.permissions,
+  );
 }
 
 const STAFF_SELECT = {
@@ -96,6 +149,9 @@ const STAFF_SELECT = {
   bankAccountNumber: true,
   etfNumber: true,
   epfNumber: true,
+  customRole: {
+    select: { id: true, name: true, permissions: true },
+  },
 } as const;
 
 /**
@@ -116,6 +172,9 @@ const STAFF_LIST_SELECT = {
   createdAt: true,
   fullName: true,
   contactNumber: true,
+  customRole: {
+    select: { id: true, name: true, permissions: true },
+  },
 } as const;
 
 function cleanOptional(value: string | undefined): string | undefined {
@@ -136,6 +195,9 @@ function parseOptionalDecimal(value: string | undefined): number | undefined {
 async function assertStaffBelongsToTenant(tenantId: string, id: string) {
   const user = await prisma.user.findFirst({
     where: { id, tenantId },
+    include: {
+      customRole: { select: { id: true, name: true, permissions: true } },
+    },
   });
   if (!user) {
     // Sentinel token — map-service-error routes it to 404 NOT_FOUND.
@@ -164,11 +226,14 @@ export async function getStaffMembers(tenantId: string, options?: GetStaffOption
     where.role = options.role;
   }
 
-  return prisma.user.findMany({
+  const members = await prisma.user.findMany({
     where,
     select: STAFF_LIST_SELECT,
     orderBy: { createdAt: 'desc' },
   });
+  return members.map((member) =>
+    presentStaffMember(member as unknown as Record<string, unknown>),
+  );
 }
 
 // ── Get Staff By ID ──────────────────────────────────────────────────────────
@@ -187,10 +252,12 @@ export async function getStaffById(
     throw new Error('Staff member not found');
   }
 
+  const member = presentStaffMember(user as unknown as Record<string, unknown>);
+
   // ARGUS #341: HR/salary/bank fields are only returned to the stronger
   // staff:manage permission. A plain staff:view caller still sees the
   // directory identity/access data, but the account number is masked.
-  return toStaffDetailDto(user as unknown as Record<string, unknown>, {
+  return toStaffDetailDto(member, {
     includeSensitive: options.includeSensitive === true,
   });
 }
@@ -215,17 +282,53 @@ export async function updateStaff(
   actor: AuditActor,
 ) {
   const existing = await assertStaffBelongsToTenant(tenantId, id);
+  const existingCustomRole = existing.customRole;
+  const existingCustomRoleId = existing.customRoleId;
+  const existingRawPermissions = rawPermissionArray(existing.permissions);
+
+  let nextCustomRoleId: string | null = existingCustomRoleId;
+  let nextRole: UserRole = existing.role;
+  if (data.customRoleId !== undefined) {
+    if (data.customRoleId === null) {
+      nextCustomRoleId = null;
+      nextRole = data.role ?? existing.role;
+    } else {
+      nextCustomRoleId = data.customRoleId;
+      nextRole = UserRole.CASHIER;
+    }
+  } else if (data.role !== undefined) {
+    nextCustomRoleId = null;
+    nextRole = data.role;
+  }
+  const nextCustomRole =
+    nextCustomRoleId !== null && nextCustomRoleId !== existingCustomRoleId
+      ? await prisma.customRole.findFirst({
+          where: { id: nextCustomRoleId, tenantId },
+          select: { id: true, name: true, permissions: true },
+        })
+      : nextCustomRoleId !== null
+        ? existingCustomRole
+        : null;
+  if (nextCustomRoleId !== null && !nextCustomRole) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Selected custom role not found');
+  }
+  const customRoleChanged = nextCustomRoleId !== existingCustomRoleId;
 
   // Role hierarchy (ARGUS #335): staff:manage does not let a manager touch an
   // owner/manager, change their own privileges, or grant permissions they do
   // not hold.
-  if (!canManageStaffRole(actor.role, existing.role)) {
+  const actorIsCustom = actorIsCustomRole(actor);
+  const grantableForActor = actorGrantablePermissions(actor);
+  if (!canManageStaffRole(actor.role, existing.role, actorIsCustom)) {
     throw new ApiError(403, 'FORBIDDEN', 'You cannot manage a staff member at this role level');
   }
   if (
-    actor.role === 'MANAGER' &&
+    (actor.role === 'MANAGER' || actorIsCustom) &&
     id === actor.id &&
-    (data.role !== undefined || data.permissions !== undefined || data.isActive !== undefined)
+    (data.role !== undefined ||
+      data.customRoleId !== undefined ||
+      data.permissions !== undefined ||
+      data.isActive !== undefined)
   ) {
     throw new ApiError(
       403,
@@ -238,20 +341,32 @@ export async function updateStaff(
   if (
     actor.role !== 'SUPER_ADMIN' &&
     id === actor.id &&
-    ((data.role !== undefined && data.role !== existing.role) ||
+    ((nextRole !== existing.role || customRoleChanged) ||
       (data.isActive !== undefined && data.isActive !== existing.isActive))
   ) {
     throw new ApiError(403, 'FORBIDDEN', 'You cannot change your own role or account status');
   }
-  if (data.role !== undefined && !canAssignRole(actor.role, data.role)) {
+  if (
+    nextCustomRoleId === null &&
+    (data.role !== undefined || existingCustomRoleId !== null) &&
+    !canAssignRole(actor.role, nextRole, actorIsCustom)
+  ) {
     throw new ApiError(403, 'FORBIDDEN', 'You cannot assign this role');
+  }
+  if (nextCustomRoleId !== null && customRoleChanged) {
+    if (!canAssignRole(actor.role, 'CASHIER', actorIsCustom)) {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot assign this role');
+    }
+    if (!nextCustomRole!.permissions.every((permission) => grantableForActor.has(permission))) {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot assign a role with permissions you do not hold');
+    }
   }
   if (data.permissions !== undefined) {
     assertPermissionsGrantable(actor.role, data.permissions);
   }
   const demotesOwner =
     existing.role === 'OWNER' &&
-    ((data.role !== undefined && data.role !== 'OWNER') || data.isActive === false);
+    ((nextRole !== 'OWNER' || nextCustomRoleId !== null) || data.isActive === false);
   if (demotesOwner) {
     const otherActiveOwners = await prisma.user.count({
       where: { tenantId, role: 'OWNER', isActive: true, deletedAt: null, id: { not: id } },
@@ -259,7 +374,7 @@ export async function updateStaff(
     assertLastOwnerRemains({
       existingRole: existing.role,
       existingIsActive: existing.isActive,
-      nextRole: data.role,
+      nextRole: nextCustomRoleId !== null ? UserRole.CASHIER : nextRole,
       nextIsActive: data.isActive,
       otherActiveOwners,
     });
@@ -270,12 +385,15 @@ export async function updateStaff(
   if (data.email !== undefined) {
     updateData.email = data.email;
   }
-  if (data.role !== undefined) {
-    if (data.role === UserRole.SUPER_ADMIN) {
+  if (data.role !== undefined || customRoleChanged || nextRole !== existing.role) {
+    if (nextRole === UserRole.SUPER_ADMIN) {
       // Sentinel prose kept for the escalation-guard contract (tests 8.7/8.8).
       throw new Error('Cannot assign SUPER_ADMIN role');
     }
-    updateData.role = data.role;
+    updateData.role = nextRole;
+  }
+  if (customRoleChanged) {
+    updateData.customRoleId = nextCustomRoleId;
   }
   if (data.isActive !== undefined) {
     updateData.isActive = data.isActive;
@@ -309,16 +427,20 @@ export async function updateStaff(
   assignMoney('basicSalary');
   assignMoney('allowances');
 
-  const nextRole = data.role ?? existing.role;
   // ARGUS #464: the stored payload is extras plus `!`-prefixed revokes, so a
   // deny survives the round-trip and is compared like any other change.
-  const beforePermissions = permissionPayloadToSave(existing.permissions, existing.role);
+  const beforePermissions = permissionPayloadToSave(
+    existingRawPermissions,
+    existing.role,
+    [],
+    existingCustomRole?.permissions,
+  );
   const nextPermissions = data.permissions !== undefined
-    ? permissionPayloadToSave(data.permissions, nextRole)
-    : beforePermissions;
-  const permissionsChanged =
-    data.permissions !== undefined &&
-    !samePermissionSet(beforePermissions, nextPermissions);
+    ? permissionPayloadToSave(data.permissions, nextRole, [], nextCustomRole?.permissions)
+    : customRoleChanged
+      ? []
+      : beforePermissions;
+  const permissionsChanged = !samePermissionSet(beforePermissions, nextPermissions);
 
   // ARGUS #1281: the permission-admin key is what lets a user manage the team
   // and hand out keys. Revoking it (including from yourself) must leave at
@@ -327,18 +449,32 @@ export async function updateStaff(
   const adminKey = PERMISSIONS.SETTINGS.manageUsers;
   const wasPermissionAdmin =
     existing.isActive &&
-    effectivePermissions(existing.role, existing.permissions).includes(adminKey);
+    effectiveForMember({
+      role: existing.role,
+      permissions: existingRawPermissions,
+      customRole: existingCustomRole,
+    }).includes(adminKey);
   const nextIsActive = data.isActive ?? existing.isActive;
   const willBePermissionAdmin =
     nextIsActive &&
-    effectivePermissions(nextRole, nextPermissions).includes(adminKey);
+    effectivePermissions(nextRole, nextPermissions, [], nextCustomRole?.permissions).includes(
+      adminKey,
+    );
   if (wasPermissionAdmin && !willBePermissionAdmin) {
     const otherUsers = await prisma.user.findMany({
       where: { tenantId, isActive: true, deletedAt: null, id: { not: id } },
-      select: { role: true, permissions: true },
+      select: {
+        role: true,
+        permissions: true,
+        customRole: { select: { permissions: true } },
+      },
     });
     const otherAdmins = otherUsers.filter((user) =>
-      effectivePermissions(user.role, user.permissions).includes(adminKey),
+      effectiveForMember({
+        role: user.role,
+        permissions: rawPermissionArray(user.permissions),
+        customRole: user.customRole,
+      }).includes(adminKey),
     ).length;
     if (otherAdmins === 0) {
       throw new ApiError(
@@ -352,12 +488,13 @@ export async function updateStaff(
   // Only write the permissions column when the normalized extras changed. A
   // legacy row that stores all inherited defaults is left untouched by a
   // no-op save, so the row cannot churn 8 -> 4 without a real change.
-  if (permissionsChanged) {
+  if (permissionsChanged || customRoleChanged) {
     updateData.permissions = nextPermissions;
   }
 
   // M03-04: privilege-revoking change → invalidate live sessions.
-  const roleChanged = data.role !== undefined && data.role !== existing.role;
+  const roleChanged =
+    (data.role !== undefined && data.role !== existing.role) || customRoleChanged;
   const activeChanged = data.isActive !== undefined && data.isActive !== existing.isActive;
 
   if (roleChanged || activeChanged || permissionsChanged) {
@@ -382,13 +519,24 @@ export async function updateStaff(
         entityType: 'Staff',
         entityId: id,
         action: AUDIT_ACTIONS.STAFF_ROLE_CHANGED,
-        before: { role: existing.role },
-        after: { role: data.role },
+        before: {
+          role: existing.role,
+          customRoleId: existingCustomRoleId,
+        },
+        after: {
+          role: nextRole,
+          customRoleId: nextCustomRoleId,
+        },
       });
     }
 
     if (permissionsChanged) {
-      const afterPermissions = permissionPayloadToSave(updated.permissions, nextRole);
+      const afterPermissions = permissionPayloadToSave(
+        rawPermissionArray(updated.permissions),
+        nextRole,
+        [],
+        nextCustomRole?.permissions,
+      );
 
       await writeAuditLogTx(tx, {
         tenantId,
@@ -473,7 +621,7 @@ export async function updateStaff(
       });
     }
 
-    return updated;
+    return presentStaffMember(updated as unknown as Record<string, unknown>);
   });
 }
 
@@ -493,11 +641,37 @@ export async function createStaffMember(
   data: CreateStaffInput,
   actor: AuditActor,
 ) {
-  if (data.role === UserRole.SUPER_ADMIN) {
-    throw new Error('Cannot assign SUPER_ADMIN role');
+  const selectedCustomRole = data.customRoleId
+    ? await prisma.customRole.findFirst({
+        where: { id: data.customRoleId, tenantId },
+        select: { id: true, name: true, permissions: true },
+      })
+    : null;
+  if (data.customRoleId && !selectedCustomRole) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Selected custom role not found');
   }
-  if (!canAssignRole(actor.role, data.role)) {
-    throw new Error('STAFF_ROLE_NOT_ASSIGNABLE');
+  let storedRole: UserRole;
+  if (selectedCustomRole) {
+    if (!canAssignRole(actor.role, 'CASHIER', actorIsCustomRole(actor))) {
+      throw new Error('STAFF_ROLE_NOT_ASSIGNABLE');
+    }
+    const grantable = actorGrantablePermissions(actor);
+    if (!selectedCustomRole.permissions.every((permission) => grantable.has(permission))) {
+      throw new ApiError(403, 'FORBIDDEN', 'You cannot assign a role with permissions you do not hold');
+    }
+    storedRole = UserRole.CASHIER;
+  } else {
+    const requestedRole = data.role;
+    if (!requestedRole) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Select a role');
+    }
+    if (requestedRole === UserRole.SUPER_ADMIN) {
+      throw new Error('Cannot assign SUPER_ADMIN role');
+    }
+    if (!canAssignRole(actor.role, requestedRole, actorIsCustomRole(actor))) {
+      throw new Error('STAFF_ROLE_NOT_ASSIGNABLE');
+    }
+    storedRole = requestedRole;
   }
 
   const tempPassword = randomUUID();
@@ -522,7 +696,9 @@ export async function createStaffMember(
           tenantId,
           email: data.email,
           passwordHash,
-          role: data.role,
+          role: storedRole,
+          customRoleId: selectedCustomRole?.id ?? null,
+          permissions: [],
           ...(data.commissionRate !== undefined && {
             commissionRate: parseFloat(data.commissionRate),
           }),
@@ -562,11 +738,11 @@ export async function createStaffMember(
     ) as Prisma.InputJsonValue,
   });
 
-  return created;
+  return presentStaffMember(created as unknown as Record<string, unknown>);
 }
 
 /**
- * M03-08 (GAP-2) — admin set-password for a staff member.
+ * M03-08 (GAP-2) - admin set-password for a staff member.
  *
  * OWNER-only (enforced at the route). Mirrors the reset-password /
  * settings/account precedent (NEW-D): hash + bump sessionVersion in ONE
@@ -582,7 +758,7 @@ export async function setStaffPassword(
 ) {
   const existing = await assertStaffBelongsToTenant(tenantId, id);
 
-  if (!canResetStaffPassword(actor.role, existing.role)) {
+  if (!canResetStaffPassword(actor.role, existing.role, actorIsCustomRole(actor))) {
     throw new Error('STAFF_PASSWORD_RESET_FORBIDDEN');
   }
 

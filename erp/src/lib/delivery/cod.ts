@@ -8,6 +8,11 @@ export interface CodPaymentFields {
    * and the invoice subtotal fallback, so it is NOT the courier-facing amount.
    */
   codAmount?: Decimalish | null | undefined;
+  /**
+   * Explicit courier collectable amount for partial-COD sales (for example a
+   * Bank Transfer + COD split). Null/absent keeps goods + shipping.
+   */
+  codCollectableAmount?: Decimalish | null | undefined;
   /** Delivery fee charged to the customer; collected on top for COD orders. */
   shippingFee?: Decimalish | null | undefined;
   paymentMethod?: string | null | undefined;
@@ -38,6 +43,17 @@ export function isPrepaidOrder(delivery: CodPaymentFields): boolean {
  */
 export function collectableCodAmount(delivery: CodPaymentFields): Decimal {
   if (isPrepaidOrder(delivery)) return new Decimal(0);
+
+  if (
+    delivery.codCollectableAmount !== null &&
+    delivery.codCollectableAmount !== undefined &&
+    delivery.codCollectableAmount !== ''
+  ) {
+    return Decimal.max(new Decimal(delivery.codCollectableAmount.toString()), 0).toDecimalPlaces(
+      2,
+      Decimal.ROUND_HALF_UP,
+    );
+  }
 
   const goods = new Decimal(delivery.codAmount?.toString() ?? '0');
   const shipping = new Decimal(delivery.shippingFee?.toString() ?? '0');

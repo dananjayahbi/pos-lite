@@ -193,7 +193,7 @@ export function SearchableSelect({
 
           {meetsMinChars && matches.length > maxResults ? (
             <p className="border-mist text-mist-ink border-t px-2.5 py-1.5 text-[11px]">
-              Showing first {maxResults} of {matches.length} matches — keep typing to narrow down.
+              Showing first {maxResults} of {matches.length} matches - keep typing to narrow down.
             </p>
           ) : null}
 

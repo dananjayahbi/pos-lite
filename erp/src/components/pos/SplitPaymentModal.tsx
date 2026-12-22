@@ -16,6 +16,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { PaymentModalProps, CompletedSale } from '@/types/pos.types';
+import {
+  effectiveDefaultAccount,
+  type ClientPaymentMethod,
+} from '@/lib/payments/payment-method-client';
 
 export function SplitPaymentModal({
   open,
@@ -23,19 +27,37 @@ export function SplitPaymentModal({
   onSaleComplete,
   totalAmount,
   salePayload,
-  allowLankaQr = true,
-}: PaymentModalProps & { allowLankaQr?: boolean }) {
-  type DigitalLegMethod = 'CARD' | 'LANKAQR';
-  const [digitalMethod, setDigitalMethod] = useState<DigitalLegMethod>('CARD');
+  methods = [],
+  lankaQrReferenceRequired = false,
+}: PaymentModalProps & {
+  methods?: ClientPaymentMethod[];
+  lankaQrReferenceRequired?: boolean;
+}) {
+  const [digitalMethodId, setDigitalMethodId] = useState('');
   const [cardAmountStr, setCardAmountStr] = useState('');
   const [cashReceived, setCashReceived] = useState('');
   const [cardReferenceNumber, setCardReferenceNumber] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const cashMethod = useMemo(
+    () => methods.find((method) => method.behavior === 'CASH') ?? null,
+    [methods],
+  );
+  const digitalMethods = useMemo(
+    () => methods.filter((method) => method.behavior !== 'CASH' && method.allowSplit),
+    [methods],
+  );
+  const effectiveDigitalMethod =
+    digitalMethods.find((method) => method.id === digitalMethodId) ??
+    digitalMethods[0] ??
+    null;
+  const cashAccount = effectiveDefaultAccount(cashMethod);
+  const digitalAccount = effectiveDefaultAccount(effectiveDigitalMethod);
+
   // Reset all state when dialog closes
   useEffect(() => {
     if (!open) {
-      setDigitalMethod('CARD');
+      setDigitalMethodId('');
       setCardAmountStr('');
       setCashReceived('');
       setCardReferenceNumber('');
@@ -43,8 +65,13 @@ export function SplitPaymentModal({
     }
   }, [open]);
 
-  const effectiveDigitalMethod: DigitalLegMethod = allowLankaQr ? digitalMethod : 'CARD';
-  const isQrLeg = effectiveDigitalMethod === 'LANKAQR';
+  const isQrLeg = effectiveDigitalMethod?.behavior === 'LANKAQR';
+  const isBankLeg = effectiveDigitalMethod?.behavior === 'BANK_TRANSFER';
+  const methodLabel = effectiveDigitalMethod?.name ?? 'Digital';
+  const referenceRequired = Boolean(
+    effectiveDigitalMethod &&
+      (effectiveDigitalMethod.requiresReference || (isQrLeg && lankaQrReferenceRequired)),
+  );
 
   // ── Derived values ────────────────────────────────────────────────────
 
@@ -107,13 +134,16 @@ export function SplitPaymentModal({
   const validationError = useMemo((): string | null => {
     if (!cardAmountStr.trim()) return null;
     if (!parsedCardAmount || parsedCardAmount.lte(0)) {
-      return 'Card amount must be greater than zero';
+      return 'Digital amount must be greater than zero';
     }
     if (!cashAmount || cashAmount.lte(0)) {
       return 'Cash amount must be greater than zero';
     }
     if (!parsedCardAmount.plus(cashAmount).eq(totalAmount)) {
-      return 'Card and cash amounts must equal the total';
+      return 'Digital and cash amounts must equal the total';
+    }
+    if (referenceRequired && !cardReferenceNumber.trim()) {
+      return `Enter the ${isQrLeg ? 'QR' : methodLabel} reference before completing`;
     }
     if (cashReceived.trim()) {
       if (!parsedCashReceived || parsedCashReceived.lessThan(cashAmount)) {
@@ -128,22 +158,39 @@ export function SplitPaymentModal({
     totalAmount,
     cashReceived,
     parsedCashReceived,
+    referenceRequired,
+    cardReferenceNumber,
+    isQrLeg,
+    methodLabel,
   ]);
 
   const canSubmit =
     !isSubmitting &&
+    Boolean(cashMethod && cashAccount && effectiveDigitalMethod && digitalAccount) &&
     parsedCardAmount !== null &&
     parsedCardAmount.gt(0) &&
     cashAmount !== null &&
     cashAmount.gt(0) &&
     parsedCardAmount.plus(cashAmount).eq(totalAmount) &&
     parsedCashReceived !== null &&
-    !parsedCashReceived.lessThan(cashAmount);
+    !parsedCashReceived.lessThan(cashAmount) &&
+    (!referenceRequired || cardReferenceNumber.trim().length > 0);
 
   // ── Handlers ──────────────────────────────────────────────────────────
 
   const handleSubmit = async () => {
-    if (!canSubmit || !parsedCardAmount || !parsedCashReceived) return;
+    if (
+      !canSubmit ||
+      !parsedCardAmount ||
+      !parsedCashReceived ||
+      !cashAmount ||
+      !cashMethod ||
+      !cashAccount ||
+      !effectiveDigitalMethod ||
+      !digitalAccount
+    ) {
+      return;
+    }
     setIsSubmitting(true);
     try {
       const res = await fetch('/api/store/sales', {
@@ -152,8 +199,20 @@ export function SplitPaymentModal({
         body: JSON.stringify({
           ...salePayload,
           paymentMethod: 'SPLIT',
-          splitLegMethod: effectiveDigitalMethod,
-          cardAmount: parsedCardAmount.toNumber(),
+          splitLegs: [
+            {
+              accountId: digitalAccount.id,
+              method: effectiveDigitalMethod.legacyMethod,
+              paymentMethodId: effectiveDigitalMethod.id,
+              amount: parsedCardAmount.toNumber(),
+            },
+            {
+              accountId: cashAccount.id,
+              method: cashMethod.legacyMethod,
+              paymentMethodId: cashMethod.id,
+              amount: cashAmount.toNumber(),
+            },
+          ],
           cardReferenceNumber,
           cashReceived: parsedCashReceived.toNumber(),
         }),
@@ -195,8 +254,7 @@ export function SplitPaymentModal({
         <DialogHeader>
           <DialogTitle className="font-display">Split Payment</DialogTitle>
           <DialogDescription className="font-body text-sm text-mist-ink">
-            Part digital (card / LankaQR), part cash - both amounts must add up
-            to the total.
+            Part digital, part cash - both amounts must add up to the total.
           </DialogDescription>
         </DialogHeader>
 
@@ -216,38 +274,40 @@ export function SplitPaymentModal({
             <label className="mb-1 block text-sm font-body text-espresso">
               Digital payment method
             </label>
-            <div className={`grid gap-1 rounded-lg border border-mist bg-sand/20 p-1 ${allowLankaQr ? 'grid-cols-2' : 'grid-cols-1'}`}>
-              <button
-                type="button"
-                onClick={() => setDigitalMethod('CARD')}
-                className={`rounded-md px-3 py-2 text-sm font-body transition-colors ${
-                  effectiveDigitalMethod === 'CARD'
-                    ? 'bg-espresso text-pearl'
-                    : 'text-espresso hover:bg-linen'
-                }`}
-              >
-                Card
-              </button>
-              {allowLankaQr && (
-                <button
-                  type="button"
-                  onClick={() => setDigitalMethod('LANKAQR')}
-                  className={`rounded-md px-3 py-2 text-sm font-body transition-colors ${
-                    effectiveDigitalMethod === 'LANKAQR'
-                      ? 'bg-espresso text-pearl'
-                      : 'text-espresso hover:bg-linen'
-                  }`}
-                >
-                  LankaQR
-                </button>
-              )}
-            </div>
+            {digitalMethods.length === 0 ? (
+              <p className="text-xs font-body text-[#9B2226]">
+                No split-capable digital payment method is configured. Assign an account in Payment
+                Accounts → Payment Methods.
+              </p>
+            ) : (
+              <div className="grid gap-1 rounded-lg border border-mist bg-sand/20 p-1 sm:grid-cols-3">
+                {digitalMethods.map((method) => (
+                  <button
+                    key={method.id}
+                    type="button"
+                    onClick={() => setDigitalMethodId(method.id)}
+                    className={`rounded-md px-3 py-2 text-sm font-body transition-colors ${
+                      effectiveDigitalMethod?.id === method.id
+                        ? 'bg-espresso text-pearl'
+                        : 'text-espresso hover:bg-linen'
+                    }`}
+                  >
+                    {method.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!cashMethod || !cashAccount ? (
+              <p className="mt-1 text-xs font-body text-[#9B2226]">
+                An active Cash method with an assigned account is required for split payments.
+              </p>
+            ) : null}
           </div>
 
           {/* Digital Amount */}
           <div>
             <label className="mb-1 block text-sm font-body text-espresso">
-              Amount to charge to {isQrLeg ? 'LankaQR' : 'card'}
+              Amount to charge to {methodLabel}
             </label>
             <div className="flex items-center gap-2">
               <span className="shrink-0 font-body text-sm text-mist-ink">Rs.</span>
@@ -262,7 +322,7 @@ export function SplitPaymentModal({
             </div>
             {cardExceedsTotal && (
               <p className="mt-1 text-xs font-body text-[#9B2226]">
-                Card amount cannot exceed the total
+                {methodLabel} amount cannot exceed the total
               </p>
             )}
           </div>
@@ -281,7 +341,7 @@ export function SplitPaymentModal({
                     Rs. 0.00
                   </span>
                   <p className="mt-0.5 text-xs font-body text-mist-ink">
-                    Entire amount on card - no cash needed
+                    Entire amount on {methodLabel.toLowerCase()} - no cash needed
                   </p>
                 </div>
               ) : cashAmount.lessThan(0) ? (
@@ -307,7 +367,7 @@ export function SplitPaymentModal({
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
               )}
               <span>
-                {isQrLeg ? 'LankaQR' : 'Card'}:{' '}
+                {methodLabel}:{' '}
                 {formatRupee(parsedCardAmount.toNumber())} + Cash:{' '}
                 {formatRupee(cashAmount.toNumber())} ={' '}
                 {formatRupee(
@@ -362,13 +422,19 @@ export function SplitPaymentModal({
           <div>
             <div className="mb-1 flex items-center gap-1">
               <label className="text-sm font-body text-espresso">
-                {isQrLeg ? 'QR Reference (optional)' : 'Approval Code'}
+                {isQrLeg
+                  ? `QR Reference${referenceRequired ? '' : ' (optional)'}`
+                  : isBankLeg
+                    ? `Transfer Reference${referenceRequired ? '' : ' (optional)'}`
+                    : `${methodLabel} Reference${referenceRequired ? '' : ' (optional)'}`}
               </label>
               <span
                 title={
                   isQrLeg
                     ? 'Used for reconciliation with your bank QR records'
-                    : 'Used for reconciliation with your card terminal'
+                    : isBankLeg
+                      ? 'Used for reconciliation with your bank transfer records'
+                      : `Used for reconciliation with your ${methodLabel} records`
                 }
               >
                 <Info className="h-3.5 w-3.5 text-mist-ink cursor-help" />
@@ -378,7 +444,7 @@ export function SplitPaymentModal({
               type="text"
               value={cardReferenceNumber}
               onChange={(e) => setCardReferenceNumber(e.target.value)}
-              placeholder="e.g. 481200"
+              placeholder={referenceRequired ? 'Required before completing' : 'e.g. 481200'}
               maxLength={20}
               className="font-mono"
             />

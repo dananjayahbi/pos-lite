@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import type { TenantStatus } from '@/generated/prisma/client';
 import { requireSuperAdmin } from '@/lib/api/superadmin-guard';
 import { provisionTrialSubscriptionSafely } from '@/lib/billing/provisioning';
+import { ensureDefaultPaymentSetup } from '@/lib/services/defaultPaymentSetup.service';
 
 // The currency is always LKR for this on-premises deployment. It is locked on
 // the server side so only LKR can be persisted for any business.
@@ -105,13 +106,14 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    await prisma.user.create({
+    const owner = await prisma.user.create({
       data: {
         tenantId: tenant.id,
         email: ownerEmail,
         passwordHash,
         role: 'OWNER',
       },
+      select: { id: true },
     });
 
     // ─ Billing provisioning (M30-01 / BUG-70) ──────────────────────────────
@@ -122,6 +124,14 @@ export async function POST(request: NextRequest) {
     // table is empty or provisioning hiccups. When the 2-business cap above
     // is lifted, this stays the single place billing is provisioned.
     await provisionTrialSubscriptionSafely(tenant.id);
+
+    // Seed the default tenant payment accounts/methods/mappings. Non-fatal by
+    // design; the payment endpoints also lazily ensure the same setup.
+    try {
+      await ensureDefaultPaymentSetup(tenant.id, owner.id);
+    } catch (seedError) {
+      console.error('[POST /api/superadmin/tenants] default payment seed skipped:', seedError);
+    }
 
     return NextResponse.json({ id: tenant.id }, { status: 201 });
   } catch {

@@ -135,7 +135,10 @@ export function LoginFormContent() {
     }
 
     const session = await getSession();
-    const targetRoute = getDefaultRouteForRole(session?.user.role);
+    const targetRoute = getDefaultRouteForRole(
+      session?.user.role,
+      session?.user.customRoleId,
+    );
 
     if (session?.user.role === 'CASHIER' && !callbackUrl) {
       // OBS-1: the "Open POS here / new tab" dialog is an intentional

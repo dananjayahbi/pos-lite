@@ -304,6 +304,7 @@ export async function bulkChangeOrderStatus(
       orderRef: true,
       status: true,
       codAmount: true,
+      codCollectableAmount: true,
       shippingFee: true,
       paymentMethod: true,
       paymentStatus: true,

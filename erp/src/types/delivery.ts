@@ -79,6 +79,7 @@ export interface DeliveryDetail {
   source: DeliverySource;
   status: DeliveryStatus;
   codAmount: number | string;
+  codCollectableAmount?: number | string | null;
   declaredValue?: number | string | null;
   itemCount: number;
   totalWeightKg?: number | string | null;
@@ -108,6 +109,7 @@ export interface DeliveryListItem {
   source: DeliverySource;
   status: DeliveryStatus;
   codAmount: number | string;
+  codCollectableAmount?: number | string | null;
   declaredValue?: number | string | null;
   shippingFee?: number | string | null;
   totalWeightKg?: number | string | null;

@@ -50,6 +50,22 @@ describe('planCodBackfillRow', () => {
       planCodBackfillRow(row({ codAmount: 0, shippingFee: 0 })).action,
     ).toBe('skip-not-eligible');
   });
+
+  it('uses the partial-COD collectable amount for a split sale', () => {
+    expect(
+      planCodBackfillRow(
+        row({
+          codAmount: '3000.00',
+          shippingFee: '500.00',
+          codCollectableAmount: '2000.00',
+        }),
+      ),
+    ).toEqual({
+      action: 'create',
+      expectedCod: '2000.00',
+      reason: null,
+    });
+  });
 });
 
 describe('summarizeCodBackfill', () => {

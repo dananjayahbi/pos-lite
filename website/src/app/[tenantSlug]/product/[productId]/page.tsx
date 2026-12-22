@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getPublicProduct, getPublicProducts, getBestSellingProducts } from '@/lib/api/products';
-import { getTenantInfo } from '@/lib/api/website';
+import { getPublicWebsiteConfig, getTenantInfo } from '@/lib/api/website';
 import { tenantHomePath } from '@/lib/tenant';
 import { SITE } from '@/config/site';
 import { ProductDetail } from '@/components/website/product-detail/ProductDetail';
@@ -18,13 +18,16 @@ interface ProductPageProps {
 export default async function ProductPage({ params }: ProductPageProps) {
   const { tenantSlug, productId } = await params;
 
-  // Fetch product + tenant in parallel
-  const [product, tenant] = await Promise.all([
+  // Fetch product + tenant + website config in parallel
+  const [product, tenant, websiteConfig] = await Promise.all([
     getPublicProduct(tenantSlug, productId),
     getTenantInfo(tenantSlug),
+    getPublicWebsiteConfig(tenantSlug).catch(() => null),
   ]);
 
   if (!product || !tenant) notFound();
+
+  const trustItems = websiteConfig?.config?.sections?.productPage?.trustItems;
 
   // Fetch related products from the same category (best-effort). If the
   // category has few items, top up from the store's best-sellers so the grid
@@ -72,7 +75,12 @@ export default async function ProductPage({ params }: ProductPageProps) {
         </div>
 
         {/* Product layout — gallery + info kept in sync (variant ↔ image) */}
-        <ProductDetail product={product} tenantSlug={tenantSlug} tenantName={tenant.name} />
+        <ProductDetail
+          product={product}
+          tenantSlug={tenantSlug}
+          tenantName={tenant.name}
+          trustItems={trustItems}
+        />
 
         {/* Structured Ayurvedic health/usage content */}
         <ProductHealthSections product={product} />

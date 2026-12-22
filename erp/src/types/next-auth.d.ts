@@ -9,6 +9,8 @@ declare module 'next-auth' {
       permissions: string[];
       tenantId: string | null;
       sessionVersion: number;
+      customRoleId: string | null;
+      customRoleName: string | null;
     } & DefaultSession['user'];
   }
 }
@@ -20,5 +22,7 @@ declare module 'next-auth/jwt' {
     permissions?: string[];
     tenantId?: string | null;
     sessionVersion?: number;
+    customRoleId?: string | null;
+    customRoleName?: string | null;
   }
 }

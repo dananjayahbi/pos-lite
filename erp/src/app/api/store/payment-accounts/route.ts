@@ -5,7 +5,7 @@ import { toErrorResponse } from '@/lib/api/error-envelope';
 import { requirePaymentAccountAuth } from '@/lib/api/payment-account-guard';
 import { CreatePaymentAccountSchema, PaymentAccountListQuerySchema } from '@/lib/validators/paymentAccount.validators';
 import { createPaymentAccount, listPaymentAccounts } from '@/lib/services/paymentAccount.service';
-import { ensureDefaultPettyCashPaymentAccount } from '@/lib/services/petty-cash.service';
+import { ensureDefaultPaymentSetup } from '@/lib/services/defaultPaymentSetup.service';
 
 export async function GET(request: Request) {
   // The full list includes every balance; destination pickers use the safe
@@ -31,9 +31,14 @@ export async function GET(request: Request) {
       );
     }
 
-    // Make sure the default petty-cash account is visible here even before the
-    // user opens /petty-cash. No fund is created if the tenant has none.
-    await ensureDefaultPettyCashPaymentAccount(guard.tenantId, guard.userId);
+    // Seed missing default accounts/methods (Cash Drawer, Business Bank,
+    // TransExpress COD, Main Petty Cash) and keep Petty Cash visible. Existing
+    // accounts and mappings are never modified.
+    try {
+      await ensureDefaultPaymentSetup(guard.tenantId, guard.userId);
+    } catch (seedError) {
+      console.error('[GET /api/store/payment-accounts] default seed skipped:', seedError);
+    }
 
     const result = await listPaymentAccounts(guard.tenantId, parsed.data);
     return NextResponse.json({ success: true, data: result });
