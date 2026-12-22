@@ -173,10 +173,10 @@ export function ShiftCloseModal({
       // cashier/shift cannot inherit an unposted cart.
       useCartStore.getState().clearCart();
       void clearCartSnapshotsForShift(shiftId).catch(() => {});
-      onOpenChange(false);
       if (onSuccess) {
         onSuccess();
       } else {
+        onOpenChange(false);
         router.push(`/pos/shift-report?shiftId=${shiftId}`);
         router.refresh();
       }

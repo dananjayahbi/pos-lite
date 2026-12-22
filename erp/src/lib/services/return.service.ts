@@ -18,7 +18,12 @@ import {
   buildReturnAccountLegs,
   postReturnRefundToAccounts,
 } from '@/lib/services/saleAccounts';
-import { resolveSaleIdByReference } from '@/lib/services/returnReference';
+import { resolveReturnIdByReference, resolveSaleIdByReference } from '@/lib/services/returnReference';
+import {
+  assertExchangeCreditUsable,
+  toOpenExchangeCredit,
+  type ExchangeCreditSource,
+} from '@/lib/services/exchangeCredit.core';
 import { cancelSaleDeliveryInTx } from '@/lib/services/sale-delivery.service';
 import { issueCredit } from '@/lib/services/customer.service';
 import { postLedgerEntries } from '@/lib/services/paymentAccount.service';
@@ -906,21 +911,93 @@ export async function listOpenExchangeCredits(tenantId: string, customerId: stri
       originalSale: { customerId },
       linkedSales: { none: {} },
     },
-    select: { id: true, refundAmount: true, createdAt: true, originalSaleId: true },
+    select: {
+      id: true,
+      status: true,
+      refundMethod: true,
+      refundAmount: true,
+      createdAt: true,
+      originalSaleId: true,
+      originalSale: {
+        select: {
+          customerId: true,
+          customer: { select: { name: true } },
+        },
+      },
+      linkedSales: { select: { id: true }, take: 1 },
+    },
     orderBy: { createdAt: 'asc' },
     take: 20,
   });
 
   return {
-    credits: rows.map((row) => ({
-      id: row.id,
-      ref: row.id.slice(0, 8).toUpperCase(),
-      refundAmount: row.refundAmount.toString(),
-      originalSaleId: row.originalSaleId,
-      originalSaleRef: row.originalSaleId.slice(0, 8).toUpperCase(),
-      createdAt: row.createdAt.toISOString(),
-    })),
+    credits: rows.map((row) =>
+      toOpenExchangeCredit({
+        id: row.id,
+        status: row.status,
+        refundMethod: row.refundMethod,
+        refundAmount: row.refundAmount,
+        createdAt: row.createdAt,
+        originalSaleId: row.originalSaleId,
+        originalCustomerId: row.originalSale.customerId,
+        originalCustomerName: row.originalSale.customer?.name ?? null,
+        linkedSaleCount: row.linkedSales.length,
+      }),
+    ),
   };
+}
+
+/**
+ * Resolve one printed return reference (or full id) to an open exchange
+ * credit. Used by both the POS cart and New Sale so walk-in exchange credit
+ * can be recovered from the receipt without a customer record.
+ */
+export async function findOpenExchangeCreditByReference(
+  tenantId: string,
+  reference: string,
+  customerId?: string,
+) {
+  const returnId = await resolveReturnIdByReference(tenantId, reference);
+  const row = await prisma.return.findFirst({
+    where: { id: returnId, tenantId },
+    select: {
+      id: true,
+      status: true,
+      refundMethod: true,
+      refundAmount: true,
+      createdAt: true,
+      originalSaleId: true,
+      originalSale: {
+        select: {
+          customerId: true,
+          customer: { select: { name: true } },
+        },
+      },
+      linkedSales: { select: { id: true }, take: 1 },
+    },
+  });
+
+  if (!row) {
+    throw new ApiError(
+      404,
+      'RETURN_NOT_FOUND',
+      `No return matches reference ${reference.trim().toUpperCase()}.`,
+    );
+  }
+
+  const source: ExchangeCreditSource = {
+    id: row.id,
+    status: row.status,
+    refundMethod: row.refundMethod,
+    refundAmount: row.refundAmount,
+    createdAt: row.createdAt,
+    originalSaleId: row.originalSaleId,
+    originalCustomerId: row.originalSale.customerId,
+    originalCustomerName: row.originalSale.customer?.name ?? null,
+    linkedSaleCount: row.linkedSales.length,
+  };
+  assertExchangeCreditUsable(source, { customerId });
+  return toOpenExchangeCredit(source);
 }
 
 export async function getReturns(tenantId: string, filters: GetReturnsFilters = {}) {

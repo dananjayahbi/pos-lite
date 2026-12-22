@@ -67,6 +67,8 @@ export interface NavItem {
   icon: LucideIcon;
   roles?: UserRole[];
   permission?: PermissionKey;
+  /** Any one of these permissions grants access (reports hub). */
+  anyPermission?: PermissionKey[];
   /** Feature module that must be enabled for the tenant to see the item. */
   module?: ModuleName;
   match?: 'exact' | 'prefix';
@@ -475,11 +477,15 @@ export const storeNavGroups: NavGroup[] = [
     label: 'Reports & Audit',
     items: [
       {
-        name: 'Profit & Loss',
-        href: '/reports/profit-loss',
+        name: 'All Reports',
+        href: '/reports',
         icon: TrendingUp,
         roles: ['OWNER', 'MANAGER'],
-        permission: PERMISSIONS.REPORT.viewProfitReport,
+        anyPermission: [
+          PERMISSIONS.REPORT.viewSalesReport,
+          PERMISSIONS.REPORT.viewProfitReport,
+          PERMISSIONS.REPORT.viewStockReport,
+        ],
       },
       {
         name: 'Recovery Performance',

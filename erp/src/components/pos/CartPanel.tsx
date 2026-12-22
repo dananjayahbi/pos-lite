@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { ArchiveRestore, UserPlus, X, Tag } from 'lucide-react';
+import { ArchiveRestore, Loader2, UserPlus, X, Tag } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Decimal from 'decimal.js';
@@ -70,6 +70,8 @@ export function CartPanel({
   const exchangeReturnRef = useCartStore((s) => s.exchangeReturnRef);
   const linkCustomer = useCartStore((s) => s.linkCustomer);
   const unlinkCustomer = useCartStore((s) => s.unlinkCustomer);
+  const setExchangeCredit = useCartStore((s) => s.setExchangeCredit);
+  const clearExchangeCredit = useCartStore((s) => s.clearExchangeCredit);
   const setAppliedStoreCredit = useCartStore((s) => s.setAppliedStoreCredit);
   const appliedPromotions = useCartStore((s) => s.appliedPromotions);
   const skippedPromotions = useCartStore((s) => s.skippedPromotions);
@@ -131,6 +133,9 @@ export function CartPanel({
   const [changeAmount, setChangeAmount] = useState<Decimal | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [promoCodeInput, setPromoCodeInput] = useState('');
+  const [exchangeRefInput, setExchangeRefInput] = useState('');
+  const [exchangeLookupError, setExchangeLookupError] = useState('');
+  const [exchangeLookupPending, setExchangeLookupPending] = useState(false);
   const promoInputRef = useRef<HTMLInputElement>(null);
   // Discount + promo share one collapsible section (UI update #10); the state
   // lives here so Alt+P can expand it before focusing the promo field.
@@ -398,6 +403,47 @@ export function CartPanel({
     setPaymentMode(mode);
   };
 
+  const applyExchangeRef = useCallback(async () => {
+    const reference = exchangeRefInput.trim();
+    if (!reference) {
+      setExchangeLookupError('Enter a return reference.');
+      return;
+    }
+    setExchangeLookupPending(true);
+    setExchangeLookupError('');
+    try {
+      const params = new URLSearchParams({ ref: reference });
+      if (linkedCustomerId) params.set('customerId', linkedCustomerId);
+      const res = await fetch(
+        `/api/store/returns/exchange-credits?${params.toString()}`,
+      );
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        data?: { credit?: { id: string; ref: string; refundAmount: string } };
+        error?: { message?: string };
+      } | null;
+      if (!res.ok || !json?.success || !json.data?.credit) {
+        throw new Error(
+          json?.error?.message ??
+            'Could not find an open exchange credit for this return.',
+        );
+      }
+      const credit = json.data.credit;
+      setExchangeCredit(credit.id, Number(credit.refundAmount), credit.ref);
+      setExchangeRefInput('');
+      setExchangeLookupError('');
+      focusPOSBarcodeInput();
+    } catch (error) {
+      setExchangeLookupError(
+        error instanceof Error
+          ? error.message
+          : 'Could not find an open exchange credit for this return.',
+      );
+    } finally {
+      setExchangeLookupPending(false);
+    }
+  }, [exchangeRefInput, linkedCustomerId, setExchangeCredit]);
+
   const applyPromoCode = useCallback(() => {
     const code = promoCodeInput.trim();
     if (!code) {
@@ -583,6 +629,75 @@ export function CartPanel({
               </div>
             )}
           </div>
+        )}
+      </div>
+
+      {/* Exchange credit — recover a walk-in or customer credit by Return Ref */}
+      <div className="shrink-0 border-b border-mist/30 px-4 py-2">
+        {exchangeReturnRef && exchangeCredit !== null && (
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-body text-[11px] font-medium uppercase tracking-wide text-mist-ink">
+                Exchange credit
+              </p>
+              <p className="truncate font-body text-xs text-espresso">
+                Return {exchangeReturnRef} · {formatRupee(exchangeCredit)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearExchangeCredit();
+                setExchangeLookupError('');
+                focusPOSBarcodeInput();
+              }}
+              className="shrink-0 font-body text-[11px] text-[#9B2226] transition-colors hover:text-[#9B2226]/80"
+              aria-label="Remove exchange credit"
+            >
+              Remove
+            </button>
+          </div>
+        )}
+        <div className="flex items-center gap-1.5">
+          <input
+            id="pos-exchange-ref-input"
+            type="text"
+            value={exchangeRefInput}
+            onChange={(e) => {
+              setExchangeRefInput(e.target.value.toUpperCase());
+              if (exchangeLookupError) setExchangeLookupError('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void applyExchangeRef();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setExchangeRefInput('');
+                setExchangeLookupError('');
+                focusPOSBarcodeInput();
+              }
+            }}
+            placeholder="Return Ref (e.g. CMXYL6JZ)"
+            aria-label="Return reference for exchange credit"
+            autoComplete="off"
+            disabled={exchangeLookupPending}
+            className="min-w-0 flex-1 rounded border border-mist/50 bg-pearl px-2 py-1.5 font-mono text-xs text-espresso placeholder:text-mist-ink/50 focus:border-terracotta focus:outline-none disabled:opacity-60"
+          />
+          <button
+            type="button"
+            disabled={!exchangeRefInput.trim() || exchangeLookupPending}
+            onClick={() => void applyExchangeRef()}
+            className="inline-flex min-h-9 shrink-0 items-center rounded bg-espresso px-3 py-1.5 font-body text-xs text-pearl transition-colors hover:bg-espresso/90 disabled:opacity-40"
+          >
+            {exchangeLookupPending && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+            Apply
+          </button>
+        </div>
+        {exchangeLookupError && (
+          <p role="alert" className="mt-1 font-body text-[11px] text-[#9B2226]">
+            {exchangeLookupError}
+          </p>
         )}
       </div>
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
@@ -40,6 +40,7 @@ import {
   longShiftWarning,
   shiftOpenHours,
 } from '@/lib/shifts/shift-age';
+import { markShiftClosedInListCache } from '@/lib/shifts/shift-cache';
 
 interface StaffMember {
   id: string;
@@ -109,6 +110,7 @@ function ShiftSalesCells({ counts }: { counts?: ShiftSalesSummary | undefined })
 
 export default function StaffShiftsPage() {
   const { data: sessionData } = useSession();
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState('ALL');
   const [cashierId, setCashierId] = useState('ALL');
   const [from, setFrom] = useState('');
@@ -188,6 +190,26 @@ export default function StaffShiftsPage() {
   const refreshAfterShiftAction = () => {
     void refetch();
     void refetchCurrentShift();
+  };
+
+  const handleShiftClosed = (closedShiftId: string) => {
+    const closedAt = new Date().toISOString();
+    const wasOpen =
+      Boolean(currentShift && currentShift.id === closedShiftId) ||
+      shifts.some((shift) => shift.id === closedShiftId && shift.status === 'OPEN');
+    queryClient.setQueryData<{ success: boolean; data: ShiftRow | null }>(
+      ['current-shift'],
+      (previous) => (previous ? { ...previous, data: null } : { success: true, data: null }),
+    );
+    queryClient.setQueriesData<ShiftListResponse>({ queryKey: ['shifts'] }, (previous) =>
+      markShiftClosedInListCache(previous, closedShiftId, {
+        onlyOpen: status === 'OPEN',
+        wasOpen,
+        closedAt,
+      }),
+    );
+    setCloseShiftId(null);
+    refreshAfterShiftAction();
   };
 
   return (
@@ -550,14 +572,10 @@ export default function StaffShiftsPage() {
           shiftId={closeShiftId}
           open={closeShiftId !== null}
           onOpenChange={(open) => {
-            if (!open) {
-              setCloseShiftId(null);
-              refreshAfterShiftAction();
-            }
+            if (!open) setCloseShiftId(null);
           }}
           onSuccess={() => {
-            setCloseShiftId(null);
-            refreshAfterShiftAction();
+            if (closeShiftId) handleShiftClosed(closeShiftId);
           }}
         />
       )}

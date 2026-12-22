@@ -38,11 +38,16 @@ describe('report access', () => {
     expect(canExportReports(getEffectivePermissions('OWNER', []))).toBe(true);
   });
 
-  it('points the sidebar P&L link at viewProfitReport', () => {
+  it('points the sidebar reports link at the reports hub for any report permission', () => {
     const item = storeNavGroups
       .flatMap((group) => group.items)
-      .find((entry) => entry.href === '/reports/profit-loss');
+      .find((entry) => entry.href === '/reports');
 
-    expect(item?.permission).toBe(PERMISSIONS.REPORT.viewProfitReport);
+    expect(item?.name).toBe('All Reports');
+    expect(item?.anyPermission).toEqual([
+      PERMISSIONS.REPORT.viewSalesReport,
+      PERMISSIONS.REPORT.viewProfitReport,
+      PERMISSIONS.REPORT.viewStockReport,
+    ]);
   });
 });

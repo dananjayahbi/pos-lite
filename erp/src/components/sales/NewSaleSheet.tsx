@@ -106,6 +106,8 @@ interface ExchangeCreditOption {
   refundAmount: string;
   originalSaleId: string;
   originalSaleRef: string;
+  customerId?: string | null;
+  customerName?: string | null;
   createdAt: string;
 }
 
@@ -151,7 +153,11 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
   const [cart, setCart] = useState<CartItem[]>([]);
   const [cartDiscount, setCartDiscount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
-  const [selectedExchangeReturnId, setSelectedExchangeReturnId] = useState('');
+  const [appliedExchangeCredit, setAppliedExchangeCredit] =
+    useState<ExchangeCreditOption | null>(null);
+  const [exchangeRefInput, setExchangeRefInput] = useState('');
+  const [exchangeLookupError, setExchangeLookupError] = useState('');
+  const [exchangeLookupPending, setExchangeLookupPending] = useState(false);
   const [cashReceived, setCashReceived] = useState('');
   const [cardRef, setCardRef] = useState('');
   const [cardAmount, setCardAmount] = useState('');
@@ -233,8 +239,54 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     enabled: open && Boolean(customer?.id),
     staleTime: 0,
   });
-  const selectedExchangeCredit =
-    exchangeCredits.find((credit) => credit.id === selectedExchangeReturnId) ?? null;
+  const exchangeCreditOptions = useMemo(() => {
+    if (
+      !appliedExchangeCredit ||
+      exchangeCredits.some((credit) => credit.id === appliedExchangeCredit.id)
+    ) {
+      return exchangeCredits;
+    }
+    return [appliedExchangeCredit, ...exchangeCredits];
+  }, [appliedExchangeCredit, exchangeCredits]);
+
+  async function applyExchangeRef() {
+    const reference = exchangeRefInput.trim();
+    if (!reference) {
+      setExchangeLookupError('Enter a return reference.');
+      return;
+    }
+    setExchangeLookupPending(true);
+    setExchangeLookupError('');
+    try {
+      const params = new URLSearchParams({ ref: reference });
+      if (customer?.id) params.set('customerId', customer.id);
+      const res = await fetch(
+        `/api/store/returns/exchange-credits?${params.toString()}`,
+      );
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        data?: { credit?: ExchangeCreditOption };
+        error?: { message?: string };
+      } | null;
+      if (!res.ok || !json?.success || !json.data?.credit) {
+        throw new Error(
+          json?.error?.message ??
+            'Could not find an open exchange credit for this return.',
+        );
+      }
+      setAppliedExchangeCredit(json.data.credit);
+      setExchangeRefInput('');
+      setExchangeLookupError('');
+    } catch (error) {
+      setExchangeLookupError(
+        error instanceof Error
+          ? error.message
+          : 'Could not find an open exchange credit for this return.',
+      );
+    } finally {
+      setExchangeLookupPending(false);
+    }
+  }
 
   const selectableMethods = useMemo(
     () =>
@@ -397,8 +449,17 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
   const total = totals.total;
   const taxLabel =
     totals.taxRatesApplied.length === 1 ? `Tax (${totals.taxRatesApplied[0]}%)` : 'Tax';
-  const exchangeCreditApplied = selectedExchangeCredit
-    ? Math.min(Math.max(Number(selectedExchangeCredit.refundAmount) || 0, 0), Math.max(total, 0))
+  const exchangeCreditApplied = appliedExchangeCredit
+    ? Math.min(
+        Math.max(Number(appliedExchangeCredit.refundAmount) || 0, 0),
+        Math.max(total, 0),
+      )
+    : 0;
+  const exchangeCreditRemainder = appliedExchangeCredit
+    ? Math.max(
+        (Number(appliedExchangeCredit.refundAmount) || 0) - Math.max(total, 0),
+        0,
+      )
     : 0;
   const amountDue = Number(Math.max(total - exchangeCreditApplied, 0).toFixed(2));
 
@@ -474,10 +535,10 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           body.saleDate = parsedDate.toISOString();
         }
       }
-      if (selectedExchangeCredit) {
-        body.linkedReturnId = selectedExchangeCredit.id;
+      if (appliedExchangeCredit) {
+        body.linkedReturnId = appliedExchangeCredit.id;
       }
-      const fullyCoveredByExchange = selectedExchangeCredit !== null && amountDue <= 0.004;
+      const fullyCoveredByExchange = appliedExchangeCredit !== null && amountDue <= 0.004;
       if (fullyCoveredByExchange) {
         body.paymentMethod = 'EXCHANGE_CREDIT';
       } else if (isSplitMode) {
@@ -552,6 +613,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
       // `saleQueryKey()` is the same prefix SaleHistoryTable reads, so the list
       // refetches in place — no manual reload, no stale row.
       void qc.invalidateQueries({ queryKey: saleQueryKey() });
+      void qc.invalidateQueries({ queryKey: ['exchange-credits'] });
       onSuccess?.();
       resetForm();
       onOpenChange(false);
@@ -566,7 +628,10 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     setCart([]);
     setCartDiscount('');
     setPaymentMethod('');
-    setSelectedExchangeReturnId('');
+    setAppliedExchangeCredit(null);
+    setExchangeRefInput('');
+    setExchangeLookupError('');
+    setExchangeLookupPending(false);
     setCashReceived('');
     setCardRef('');
     setCardAmount('');
@@ -767,7 +832,12 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
               value={customer}
               onChange={(next) => {
                 setCustomer(next);
-                setSelectedExchangeReturnId('');
+                setAppliedExchangeCredit((current) => {
+                  if (!current) return null;
+                  if (current.customerId && current.customerId !== next?.id) return null;
+                  return current;
+                });
+                setExchangeLookupError('');
               }}
               disabled={isPending}
               className="sm:col-span-2"
@@ -790,42 +860,133 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
             </div>
           </div>
 
-          {/* Exchange credit from an unlinked EXCHANGE return for this customer */}
-          {customer && (exchangeCreditsFetching || exchangeCredits.length > 0) && (
-            <div className="border-mist rounded-lg border p-3">
-              <Label
-                htmlFor="exchange-credit-select"
-                className="text-espresso block text-xs font-semibold"
+          {/* Exchange credit: always-available Return Ref lookup + customer credits */}
+          <div className="border-mist rounded-lg border p-3">
+            <Label
+              htmlFor="exchange-ref-input"
+              className="text-espresso block text-xs font-semibold"
+            >
+              Exchange Credit
+            </Label>
+            <p className="text-sand-ink mt-0.5 font-body text-[11px]">
+              Enter the Return Ref from an exchange receipt to apply its credit.
+            </p>
+            <div className="mt-1.5 flex items-center gap-2">
+              <Input
+                id="exchange-ref-input"
+                value={exchangeRefInput}
+                onChange={(e) => {
+                  setExchangeRefInput(e.target.value.toUpperCase());
+                  if (exchangeLookupError) setExchangeLookupError('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void applyExchangeRef();
+                  }
+                }}
+                placeholder="Return Ref (e.g. CMXYL6JZ)"
+                className="font-mono"
+                autoComplete="off"
+                disabled={isPending || exchangeLookupPending}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void applyExchangeRef()}
+                disabled={!exchangeRefInput.trim() || isPending || exchangeLookupPending}
               >
-                Exchange Credit
-              </Label>
-              <Select
-                value={selectedExchangeCredit?.id ?? 'NONE'}
-                onValueChange={(value) => setSelectedExchangeReturnId(value === 'NONE' ? '' : value)}
-              >
-                <SelectTrigger id="exchange-credit-select" className="border-mist mt-1.5 w-full">
-                  <SelectValue
-                    placeholder={
-                      exchangeCreditsFetching ? 'Loading exchange credits…' : 'Do not use exchange credit'
-                    }
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="NONE">Do not use exchange credit</SelectItem>
-                  {exchangeCredits.map((credit) => (
-                    <SelectItem key={credit.id} value={credit.id}>
-                      Return {credit.ref} · {formatRupee(Number(credit.refundAmount))} (Sale{' '}
-                      {credit.originalSaleRef})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-sand-ink mt-1 font-body text-[11px]">
-                Applies this customer&apos;s exchange credit to the sale total. Any remaining value
-                stays as store credit for the customer.
-              </p>
+                {exchangeLookupPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                Apply
+              </Button>
             </div>
-          )}
+            {exchangeLookupError && (
+              <p role="alert" className="mt-1 font-body text-xs text-[#9B2226]">
+                {exchangeLookupError}
+              </p>
+            )}
+            {appliedExchangeCredit && (
+              <div className="border-mist/60 bg-linen/40 mt-2 flex items-center justify-between gap-2 rounded-md border px-2.5 py-2">
+                <div className="min-w-0">
+                  <p className="text-espresso truncate font-body text-xs font-medium">
+                    Return {appliedExchangeCredit.ref} ·{' '}
+                    {formatRupee(Number(appliedExchangeCredit.refundAmount))}
+                  </p>
+                  <p className="text-sand-ink font-body text-[11px]">
+                    Original Sale {appliedExchangeCredit.originalSaleRef}
+                    {appliedExchangeCredit.customerName
+                      ? ` · ${appliedExchangeCredit.customerName}`
+                      : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedExchangeCredit(null);
+                    setExchangeLookupError('');
+                  }}
+                  className="shrink-0 font-body text-[11px] text-[#9B2226] transition-colors hover:text-[#9B2226]/80"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+            {appliedExchangeCredit &&
+              cart.length > 0 &&
+              exchangeCreditRemainder > 0 &&
+              !customer && (
+                <p className="mt-1.5 font-body text-[11px] text-[#9B2226]">
+                  This credit is more than the sale total. Link a customer to keep the
+                  remainder as store credit.
+                </p>
+              )}
+            {customer && (exchangeCreditsFetching || exchangeCreditOptions.length > 0) && (
+              <div className="mt-3">
+                <Label
+                  htmlFor="exchange-credit-select"
+                  className="text-espresso block text-xs font-semibold"
+                >
+                  Open credits for this customer
+                </Label>
+                <Select
+                  value={appliedExchangeCredit?.id ?? 'NONE'}
+                  onValueChange={(value) => {
+                    if (value === 'NONE') {
+                      setAppliedExchangeCredit(null);
+                    } else {
+                      setAppliedExchangeCredit(
+                        exchangeCreditOptions.find((credit) => credit.id === value) ?? null,
+                      );
+                    }
+                    setExchangeLookupError('');
+                  }}
+                >
+                  <SelectTrigger id="exchange-credit-select" className="border-mist mt-1.5 w-full">
+                    <SelectValue
+                      placeholder={
+                        exchangeCreditsFetching
+                          ? 'Loading exchange credits…'
+                          : 'Do not use exchange credit'
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="NONE">Do not use exchange credit</SelectItem>
+                    {exchangeCreditOptions.map((credit) => (
+                      <SelectItem key={credit.id} value={credit.id}>
+                        Return {credit.ref} · {formatRupee(Number(credit.refundAmount))} (Sale{' '}
+                        {credit.originalSaleRef})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-sand-ink mt-1 font-body text-[11px]">
+                  Applies this customer&apos;s exchange credit to the sale total. Any remaining
+                  value stays as store credit for the customer.
+                </p>
+              </div>
+            )}
+          </div>
 
           {/* Fulfilment: in-store counter sale or deliver to customer */}
           <div className="border-mist rounded-lg border p-3">

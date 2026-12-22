@@ -44,4 +44,23 @@ describe('selectReferenceMatch', () => {
     expect(error.status).toBe(404);
     expect(error.code).toBe('NOT_FOUND');
   });
+
+  it('uses return wording and codes for return reference lookups', () => {
+    const ambiguous = caught(() =>
+      selectReferenceMatch(
+        'CMXYL6JZ',
+        [{ id: 'cmxyl6jz0001' }, { id: 'cmxyl6jz0002' }],
+        { entityLabel: 'return', ambiguousCode: 'RETURN_REFERENCE_AMBIGUOUS' },
+      ),
+    );
+    expect(ambiguous.status).toBe(409);
+    expect(ambiguous.code).toBe('RETURN_REFERENCE_AMBIGUOUS');
+    expect(ambiguous.message).toContain('more than one return');
+
+    const missing = caught(() =>
+      selectReferenceMatch('ZZZZZZZZ', [], { entityLabel: 'return' }),
+    );
+    expect(missing.status).toBe(404);
+    expect(missing.message).toContain('No return matches reference');
+  });
 });

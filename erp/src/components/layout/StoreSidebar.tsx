@@ -33,6 +33,14 @@ function canAccessItem(
     return false;
   }
 
+  if (
+    item.anyPermission &&
+    item.anyPermission.length > 0 &&
+    !item.anyPermission.some((permission) => permissions.includes(permission))
+  ) {
+    return false;
+  }
+
   if (item.module && !enabledModules.includes(item.module)) {
     return false;
   }
