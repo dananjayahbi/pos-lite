@@ -19,20 +19,24 @@ export interface CourierSettingsDraft {
   email: string;
   password: string;
   apiKey: string;
-  originDistrictId: string;
-  originCityId: string;
-  pickupAddress: string;
+  originDistrictId?: string;
+  originCityId?: string;
+  pickupAddress?: string;
   isActive: boolean;
+  /** Explicitly remove the stored secret on save (empty alone keeps it). */
+  clearPassword?: boolean;
+  clearApiKey?: boolean;
 }
 
 export interface CourierActivationInput {
+  env?: CourierEnvironment | undefined;
   isActive: boolean;
   email: string | null | undefined;
   password: string | null | undefined;
   apiKey: string | null | undefined;
-  originDistrictId: number | null | undefined;
-  originCityId: number | null | undefined;
-  pickupAddress: string | null | undefined;
+  originDistrictId?: number | null | undefined;
+  originCityId?: number | null | undefined;
+  pickupAddress?: string | null | undefined;
 }
 
 export interface CourierValidationIssue {
@@ -60,16 +64,25 @@ export function buildCourierSettingsPayload(
     env: draft.env,
     isActive: draft.isActive,
     email: draft.email.trim(),
-    originDistrictId: nullableInteger(draft.originDistrictId),
-    originCityId: nullableInteger(draft.originCityId),
-    pickupAddress: draft.pickupAddress.trim(),
   };
+  if (draft.originDistrictId !== undefined) {
+    payload.originDistrictId = nullableInteger(draft.originDistrictId);
+  }
+  if (draft.originCityId !== undefined) {
+    payload.originCityId = nullableInteger(draft.originCityId);
+  }
+  if (draft.pickupAddress !== undefined) {
+    payload.pickupAddress = draft.pickupAddress.trim();
+  }
   if (draft.password) payload.password = draft.password;
   if (draft.apiKey) payload.apiKey = draft.apiKey;
+  if (draft.clearPassword) payload.clearPassword = true;
+  if (draft.clearApiKey) payload.clearApiKey = true;
   return payload;
 }
 
 export interface CourierSettingsRecord {
+  env?: CourierEnvironment | null;
   email?: string | null;
   password?: string | null;
   apiKey?: string | null;
@@ -92,6 +105,8 @@ export function resolveCourierSettingsUpdate(
     originCityId?: number | null | undefined;
     pickupAddress?: string | null | undefined;
     isActive?: boolean | undefined;
+    clearPassword?: boolean | undefined;
+    clearApiKey?: boolean | undefined;
   },
   existing?: CourierSettingsRecord | null,
 ): { data: Record<string, unknown>; effective: CourierActivationInput } {
@@ -120,15 +135,21 @@ export function resolveCourierSettingsUpdate(
   };
   if (input.env !== undefined) data.env = input.env;
   if (input.password) data.password = input.password;
+  else if (input.clearPassword) data.password = null;
   if (input.apiKey) data.apiKey = input.apiKey;
+  else if (input.clearApiKey) data.apiKey = null;
+
+  const password = input.password || (input.clearPassword ? null : existing?.password || null);
+  const apiKey = input.apiKey || (input.clearApiKey ? null : existing?.apiKey || null);
 
   return {
     data,
     effective: {
+      env: input.env ?? existing?.env ?? 'STAGING',
       isActive,
       email,
-      password: input.password || existing?.password || null,
-      apiKey: input.apiKey || existing?.apiKey || null,
+      password,
+      apiKey,
       originDistrictId,
       originCityId,
       pickupAddress,
@@ -137,58 +158,80 @@ export function resolveCourierSettingsUpdate(
 }
 
 /**
- * A courier account may only be activated with credentials and a pickup
- * address. Saving an inactive draft stays permissive.
- *
- * ARGUS #1198: origin district/city are optional. They are stored for the
- * courier integration but the settings page cannot reliably supply numeric
- * courier ids, and requiring them blocked every save of the live account with
- * a field that could never be filled.
+ * A courier account may only be activated with the credentials for its
+ * environment: production needs an API key, staging needs email + password.
+ * Origin district/city and pickup address are optional legacy fields: the
+ * Trans Express integration never reads them, so they no longer block saving.
  */
 export function validateCourierActivation(
   input: CourierActivationInput,
 ): CourierValidationIssue[] {
   if (!input.isActive) return [];
 
+  const env = input.env ?? 'STAGING';
   const issues: CourierValidationIssue[] = [];
-  const hasCredentials = Boolean(input.apiKey) || Boolean(input.email && input.password);
-  if (!hasCredentials) {
+  if (env === 'PRODUCTION') {
+    if (!input.apiKey) {
+      issues.push({
+        field: 'apiKey',
+        message: 'An API key is required to activate a production account',
+      });
+    }
+  } else if (!input.email || !input.password) {
     issues.push({
       field: 'password',
-      message: 'An API key or an email + password is required to activate the account',
+      message: 'Email and password are required to activate a staging account',
     });
-  }
-  if (!input.pickupAddress || input.pickupAddress.trim() === '') {
-    issues.push({ field: 'pickupAddress', message: 'Pickup address is required' });
   }
   return issues;
 }
 
-/** Effective credentials sent to a dry-run test/sync, falling back to stored. */
+/**
+ * Effective credentials sent to a dry-run test/sync for the selected
+ * environment. Production uses the API key (falling back to a saved one);
+ * staging uses email/password and never borrows a production API key.
+ */
 export function resolveCourierTestCredentials(
   draft: {
     env?: CourierEnvironment | undefined;
     email?: string | null | undefined;
     password?: string | null | undefined;
     apiKey?: string | null | undefined;
+    clearPassword?: boolean | undefined;
+    clearApiKey?: boolean | undefined;
   },
-  existing?: CourierSettingsRecord & { env?: CourierEnvironment | null } | null,
+  existing?: CourierSettingsRecord | null,
 ): { env: CourierEnvironment; email?: string; password?: string; apiKey?: string } {
+  const env = draft.env ?? existing?.env ?? 'STAGING';
   const email = draft.email !== undefined ? draft.email?.trim() || '' : existing?.email ?? '';
-  const password = draft.password || existing?.password || '';
-  const apiKey = draft.apiKey || existing?.apiKey || '';
+
+  if (env === 'PRODUCTION') {
+    const apiKey =
+      draft.apiKey?.trim() || (!draft.clearApiKey ? existing?.apiKey?.trim() || '' : '');
+    return { env, ...(apiKey ? { apiKey } : {}) };
+  }
+
+  const password =
+    draft.password || (!draft.clearPassword ? existing?.password || '' : '');
+  // Typed credentials only for staging; a saved production API key stays out
+  // of the staging login path so environment switching cannot leak it.
+  const typedApiKey = draft.apiKey?.trim() || '';
   return {
-    env: draft.env ?? existing?.env ?? 'STAGING',
+    env,
     ...(email ? { email } : {}),
     ...(password ? { password } : {}),
-    ...(apiKey ? { apiKey } : {}),
+    ...(typedApiKey ? { apiKey: typedApiKey } : {}),
   };
 }
 
+/** Environment-specific credential completeness for the dry-run test. */
 export function hasCourierTestCredentials(credentials: {
+  env?: CourierEnvironment | undefined;
   email?: string;
   password?: string;
   apiKey?: string;
 }): boolean {
-  return Boolean(credentials.apiKey) || Boolean(credentials.email && credentials.password);
+  const env = credentials.env ?? 'STAGING';
+  if (env === 'PRODUCTION') return Boolean(credentials.apiKey);
+  return Boolean(credentials.email && credentials.password);
 }

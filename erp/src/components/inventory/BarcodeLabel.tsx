@@ -1,11 +1,19 @@
 'use client';
 
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import Barcode from 'react-barcode';
 import { hasPrintableBarcode } from '@/lib/barcode-printing.core';
+import {
+  barcodeLabelPaddingMm,
+  type BarcodeLabelField,
+  type BarcodeLabelTemplate,
+} from '@/lib/barcode-label-templates.core';
+import { barcodeLabelPriceQualifier } from '@/lib/pricing/label-price.core';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 interface BarcodeLabelProps {
+  template: BarcodeLabelTemplate;
   brandName?: string | null | undefined;
   productName: string;
   sku: string;
@@ -13,11 +21,8 @@ interface BarcodeLabelProps {
   form?: string | null | undefined;
   packSize?: string | null | undefined;
   retailPrice: number;
-  /** "incl. VAT" / "incl. SSCL" / "VAT exempt" (ARGUS #160). */
+  /** "incl. VAT" / "incl. SSCL" (VAT exempt is hidden on stickers). */
   priceQualifier?: string | null | undefined;
-  stockQuantity: number;
-  lowStockThreshold: number;
-  isPreview?: boolean | undefined;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -26,9 +31,29 @@ function formatPrice(value: number): string {
   return `Rs. ${value.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function productNameBaseFont(template: BarcodeLabelTemplate): number {
+  if (template.density === 'compact') return template.widthMm >= 45 ? 10 : 9.5;
+  return 11;
+}
+
+function fitProductName(card: HTMLDivElement | null): void {
+  if (!card) return;
+  const name = card.querySelector<HTMLElement>('[data-barcode-product-name]');
+  if (!name) return;
+  const base = Number(name.dataset.baseFont ?? '10');
+  const min = 5.5;
+  name.style.fontSize = `${base}px`;
+  let size = base;
+  while (size > min && card.scrollHeight > card.clientHeight + 0.5) {
+    size = Math.max(min, size - 0.25);
+    name.style.fontSize = `${size}px`;
+  }
+}
+
 // ── Component ────────────────────────────────────────────────────────────────
 
 export function BarcodeLabel({
+  template,
   brandName,
   productName,
   sku,
@@ -37,57 +62,45 @@ export function BarcodeLabel({
   packSize,
   retailPrice,
   priceQualifier,
-  stockQuantity,
-  lowStockThreshold,
-  isPreview = false,
 }: BarcodeLabelProps) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLDivElement>(null);
   // ARGUS #163: never print the SKU as if it were the catalogue barcode.
   const barcodeValue = hasPrintableBarcode(barcode) ? barcode.trim() : '';
   const hasBarcode = barcodeValue.length > 0;
-  const isLowStock = stockQuantity <= lowStockThreshold && stockQuantity >= 0;
 
   const formPackParts: string[] = [];
   if (form) formPackParts.push(`Form: ${form}`);
   if (packSize) formPackParts.push(`Pack: ${packSize}`);
   const formPackText = formPackParts.join(' · ');
+  const paddingMm = barcodeLabelPaddingMm(template);
 
-  if (isPreview) {
-    return (
-      <div
-        className="flex flex-col border border-espresso bg-mist/20 p-2"
-        style={{
-          width: 160,
-          height: 240,
-          transform: 'scale(1.5)',
-          transformOrigin: 'top left',
-          boxSizing: 'border-box',
-        }}
-      >
-        <LabelContent
-          brandName={brandName}
-          productName={productName}
-          sku={sku}
-          barcodeValue={barcodeValue}
-          hasBarcodeValue={hasBarcode}
-          formPackText={formPackText}
-          retailPrice={retailPrice}
-          priceQualifier={priceQualifier}
-          isLowStock={isLowStock}
-        />
-      </div>
-    );
-  }
+  useLayoutEffect(() => {
+    fitProductName(cardRef.current);
+  });
 
   return (
     <div
-      className="barcode-label flex flex-col p-2"
+      ref={cardRef}
+      data-testid="barcode-thermal-label-card"
+      data-label-density={template.density}
+      className="barcode-label"
       style={{
-        width: '4cm',
-        height: '6cm',
+        width: `${template.widthMm}mm`,
+        height: `${template.heightMm}mm`,
         boxSizing: 'border-box',
+        display: 'flex',
+        flexDirection: 'column',
+        padding: `${paddingMm}mm`,
+        overflow: 'hidden',
+        background: '#ffffff',
+        color: '#2f2418',
+        lineHeight: 1.15,
       }}
     >
       <LabelContent
+        template={template}
+        nameRef={nameRef}
         brandName={brandName}
         productName={productName}
         sku={sku}
@@ -95,8 +108,54 @@ export function BarcodeLabel({
         hasBarcodeValue={hasBarcode}
         formPackText={formPackText}
         retailPrice={retailPrice}
-        isLowStock={isLowStock}
+        priceQualifier={priceQualifier}
       />
+    </div>
+  );
+}
+
+/** On-screen preview wrapper: same mm label, scaled to fit its panel. */
+export function BarcodeLabelPreview({
+  template,
+  children,
+  maxWidthPx = 300,
+  maxHeightPx = 320,
+}: {
+  template: BarcodeLabelTemplate;
+  children: ReactNode;
+  maxWidthPx?: number;
+  maxHeightPx?: number;
+}) {
+  const mmToPx = 96 / 25.4;
+  const naturalWidth = template.widthMm * mmToPx;
+  const naturalHeight = template.heightMm * mmToPx;
+  const scale = Math.min(
+    1.5,
+    maxWidthPx / Math.max(1, naturalWidth),
+    maxHeightPx / Math.max(1, naturalHeight),
+  );
+
+  return (
+    <div
+      style={{
+        width: naturalWidth * scale,
+        height: naturalHeight * scale,
+        flex: '0 0 auto',
+      }}
+    >
+      <div
+        style={{
+          width: naturalWidth,
+          height: naturalHeight,
+          transform: `scale(${scale})`,
+          transformOrigin: 'top left',
+          boxShadow: '0 0 0 1px #3d2c1e',
+          background: '#ffffff',
+          overflow: 'hidden',
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -104,6 +163,8 @@ export function BarcodeLabel({
 // ── Inner content (shared between preview and print) ─────────────────────────
 
 function LabelContent({
+  template,
+  nameRef,
   brandName,
   productName,
   sku,
@@ -112,8 +173,9 @@ function LabelContent({
   formPackText,
   retailPrice,
   priceQualifier,
-  isLowStock,
 }: {
+  template: BarcodeLabelTemplate;
+  nameRef: RefObject<HTMLDivElement | null>;
   brandName?: string | null | undefined;
   productName: string;
   sku: string;
@@ -122,79 +184,189 @@ function LabelContent({
   formPackText: string;
   retailPrice: number;
   priceQualifier?: string | null | undefined;
-  isLowStock: boolean;
 }) {
+  const isCompact = template.density === 'compact';
+  const shows = (field: BarcodeLabelField) => template.fields.includes(field);
+  const showBrand = shows('brand') && Boolean(brandName);
+  const showProduct = shows('productName');
+  const showSku = shows('sku');
+  const showVariant = shows('variant') && formPackText.length > 0;
+  const showBarcode = shows('barcode');
+  const showPrice = shows('price');
+  const nameFont = productNameBaseFont(template);
+  const priceFont = isCompact ? (template.widthMm >= 45 ? 13 : 12) : 14;
+  const barcodeWidth = isCompact ? 1.1 : 1.2;
+  const barcodeHeight = isCompact ? 30 : 42;
+  const barcodeMargin = isCompact ? 3 : 4;
+  const qualifier = barcodeLabelPriceQualifier(priceQualifier);
+
   return (
     <>
-      {/* Brand name */}
-      {brandName && (
-        <span className="font-body text-[8px] text-espresso text-left leading-tight">
+      {showBrand && (
+        <span
+          style={{
+            fontSize: isCompact ? 7 : 8,
+            lineHeight: 1.1,
+            textAlign: 'left',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            flexShrink: 0,
+          }}
+        >
           {brandName}
         </span>
       )}
 
-      {/* Horizontal rule */}
-      <hr className="my-0.5 border-t border-mist" />
+      {showBrand && (
+        <hr
+          style={{
+            border: 0,
+            borderTop: '1px solid #d6c9b4',
+            margin: '0.5mm 0',
+            flexShrink: 0,
+          }}
+        />
+      )}
 
-      {/* Product name */}
-      <span className="font-display text-[11px] text-espresso text-left leading-tight line-clamp-2">
-        {productName}
-      </span>
+      {showProduct && (
+        <div
+          ref={nameRef}
+          data-barcode-product-name
+          data-base-font={nameFont}
+          style={{
+            fontSize: nameFont,
+            lineHeight: 1.1,
+            fontWeight: 500,
+            textAlign: 'left',
+            overflowWrap: 'anywhere',
+            wordBreak: 'break-word',
+            minWidth: 0,
+            flexShrink: 0,
+          }}
+        >
+          {productName}
+        </div>
+      )}
 
-      {/* SKU */}
-      <div className="font-mono text-[9px] mt-0.5">
-        <span className="text-mist-ink">SKU:</span>{' '}
-        <span className="text-espresso">{sku}</span>
-      </div>
+      {showSku && (
+        <div
+          style={{
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontSize: isCompact ? 8 : 9,
+            lineHeight: 1.1,
+            marginTop: '0.4mm',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            flexShrink: 0,
+          }}
+        >
+          <span style={{ color: '#6b5a45' }}>SKU:</span> <span>{sku}</span>
+        </div>
+      )}
 
-      {/* Form & Pack */}
-      {formPackText && (
-        <span className="font-body text-[8px] text-mist-ink leading-tight">
+      {showVariant && (
+        <span
+          style={{
+            fontSize: isCompact ? 7.5 : 8,
+            lineHeight: 1.1,
+            color: '#6b5a45',
+            marginTop: '0.2mm',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            flexShrink: 0,
+          }}
+        >
           {formPackText}
         </span>
       )}
 
-      {/* Barcode */}
-      <div className="flex-1 flex items-center justify-center mt-1">
-        {hasBarcodeValue ? (
-          <Barcode
-            value={barcodeValue}
-            format="CODE128"
-            width={1.5}
-            height={40}
-            displayValue={false}
-            margin={4}
-            renderer="svg"
-          />
-        ) : (
-          <span className="font-body text-[8px] text-[#9B2226] italic">
-            SKU only - no barcode
-          </span>
-        )}
-      </div>
-
-      {/* 4px gap */}
-      <div style={{ height: 4 }} />
-
-      {/* Price row */}
-      <div className="flex items-center justify-end">
-        {isLowStock && (
-          <span
-            className="mr-auto inline-block rounded-full"
-            style={{ width: 8, height: 8, backgroundColor: '#B7791F' }}
-          />
-        )}
-        <span className="flex flex-col items-end leading-none">
-          <span className="font-display text-[14px] font-bold text-espresso text-right">
-            {formatPrice(retailPrice)}
-          </span>
-          {priceQualifier ? (
-            <span className="font-body text-[7px] text-mist-ink mt-0.5">
-              {priceQualifier}
+      {showBarcode && (
+        <div
+          style={{
+            flex: '1 1 0',
+            minHeight: isCompact ? 20 : 28,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            overflow: 'hidden',
+            marginTop: isCompact ? '0.5mm' : '1mm',
+          }}
+        >
+          {hasBarcodeValue ? (
+            <Barcode
+              value={barcodeValue}
+              format="CODE128"
+              width={barcodeWidth}
+              height={barcodeHeight}
+              displayValue={false}
+              margin={barcodeMargin}
+              renderer="svg"
+              className="barcode-label-svg"
+            />
+          ) : (
+            <span
+              style={{
+                fontSize: 8,
+                color: '#9B2226',
+                fontStyle: 'italic',
+                textAlign: 'center',
+              }}
+            >
+              SKU only - no barcode
             </span>
-          ) : null}
-        </span>
-      </div>
+          )}
+        </div>
+      )}
+
+      <div style={{ height: isCompact ? 2 : 4, flexShrink: 0 }} />
+
+      {showPrice && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 4,
+            flexShrink: 0,
+          }}
+        >
+          <span
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'flex-end',
+              lineHeight: 1.05,
+              minWidth: 0,
+            }}
+          >
+            <span
+              style={{
+                fontSize: priceFont,
+                fontWeight: 700,
+                textAlign: 'right',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {formatPrice(retailPrice)}
+            </span>
+            {qualifier ? (
+              <span
+                style={{
+                  fontSize: 7,
+                  color: '#6b5a45',
+                  marginTop: 1,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {qualifier}
+              </span>
+            ) : null}
+          </span>
+        </div>
+      )}
     </>
   );
 }

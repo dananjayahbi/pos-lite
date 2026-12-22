@@ -49,3 +49,15 @@ export function labelPriceDisplay(input: LabelPriceInput): LabelPriceDisplay {
     taxAmount: taxAmount.toNumber(),
   };
 }
+
+/**
+ * Barcode stickers do not print the "VAT exempt" qualifier. Tax-inclusive
+ * qualifiers still show because they explain the shelf price.
+ */
+export function barcodeLabelPriceQualifier(
+  qualifier: string | null | undefined,
+): string | null {
+  const trimmed = qualifier?.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'vat exempt') return null;
+  return trimmed;
+}

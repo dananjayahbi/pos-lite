@@ -72,15 +72,17 @@ export function BrandList({
             )}
 
             {/* Name */}
-            <span className="truncate font-body text-sm text-espresso">{brand.name}</span>
+            <span className="min-w-0 flex-1 break-words font-body text-sm text-espresso">
+              {brand.name}
+            </span>
 
             {/* Product count badge */}
-            <Badge variant="secondary" className="ml-auto bg-sand text-espresso text-xs">
+            <Badge variant="secondary" className="shrink-0 bg-sand text-espresso text-xs">
               {brand._count.products}
             </Badge>
 
             {/* Actions */}
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {canEdit && (
                 <button
                   type="button"

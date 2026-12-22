@@ -3,6 +3,7 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import type { ReactNode } from 'react';
+import { splitPrintPageRules } from '@/lib/print-overlay-core';
 
 const PRINT_ROOT_CLASS = 'shipping-label-print-root';
 
@@ -46,11 +47,13 @@ export function renderPrintOverlay(content: ReactNode, options: PrintOverlayOpti
     root.render(content);
   });
 
+  const { pageRules, mediaRules } = splitPrintPageRules(options.printStyles);
   const style = document.createElement('style');
-  style.textContent = `@media print {
+  style.textContent = `${pageRules}
+  @media print {
     body > *:not(.${PRINT_ROOT_CLASS}) { display: none !important; }
     .${PRINT_ROOT_CLASS} { display: block !important; position: static !important; overflow: visible !important; padding: 8px !important; }
-    ${options.printStyles ?? ''}
+    ${mediaRules}
   }
   /* Force background colors and images to print regardless of the browser's
      "Background graphics" print setting. */

@@ -6,6 +6,7 @@ import {
   BARCODE_SHEET_ROWS,
 } from '@/lib/barcode-sheet.core';
 import { getBarcodeLabelTemplate } from '@/lib/barcode-label-templates.core';
+import { barcodeLabelPriceQualifier } from '@/lib/pricing/label-price.core';
 
 // Geometry comes from the shared A4 template (ARGUS #157) rather than from
 // numbers duplicated in this component, so a size change is made in one place.
@@ -32,7 +33,7 @@ export interface SheetLabelData {
   form?: string | null;
   packSize?: string | null;
   retailPrice?: number | null;
-  /** "incl. VAT" / "incl. SSCL" / "VAT exempt" (ARGUS #160). */
+  /** "incl. VAT" / "incl. SSCL" (VAT exempt is hidden on stickers). */
   priceQualifier?: string | null;
 }
 
@@ -47,6 +48,7 @@ function formatPrice(value: number): string {
 
 export function BarcodeSheetLabel({ label }: { label: SheetLabelData }) {
   const variantText = [label.form, label.packSize].filter(Boolean).join(' · ');
+  const qualifier = barcodeLabelPriceQualifier(label.priceQualifier);
 
   return (
     <div
@@ -173,9 +175,9 @@ export function BarcodeSheetLabel({ label }: { label: SheetLabelData }) {
             <span style={{ fontSize: 11, fontWeight: 700, color: '#2f2418' }}>
               {formatPrice(label.retailPrice)}
             </span>
-            {label.priceQualifier ? (
+            {qualifier ? (
               <span style={{ fontSize: 7, color: '#6b5a45' }}>
-                {label.priceQualifier}
+                {qualifier}
               </span>
             ) : null}
           </span>

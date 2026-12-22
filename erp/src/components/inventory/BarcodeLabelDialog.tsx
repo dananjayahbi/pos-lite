@@ -9,16 +9,21 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { BarcodeLabel } from '@/components/inventory/BarcodeLabel';
+import {
+  BarcodeLabel,
+  BarcodeLabelPreview,
+} from '@/components/inventory/BarcodeLabel';
+import { BarcodeLabelTemplatePicker } from '@/components/inventory/BarcodeLabelTemplatePicker';
 import {
   BarcodeSheetPage,
   type SheetLabelData,
 } from '@/components/inventory/BarcodeSheet';
 import {
-  BARCODE_LABEL_TEMPLATES,
-  barcodeLabelTemplateSummary,
-  getBarcodeLabelTemplate,
-  type BarcodeLabelTemplateId,
+  BARCODE_LABEL_CUSTOM_ID,
+  resolveBarcodeLabelTemplate,
+  thermalBarcodePrintStyles,
+  validateBarcodeCustomSize,
+  type BarcodeLabelSelectionId,
 } from '@/lib/barcode-label-templates.core';
 import {
   BARCODE_LABELS_PER_SHEET,
@@ -58,12 +63,21 @@ export function BarcodeLabelDialog({
   onClose,
   variants,
 }: BarcodeLabelDialogProps) {
-  // Same two templates as the standalone Barcode Printing page (ARGUS #157).
+  // Same templates as the standalone Barcode Printing page (ARGUS #157).
   // The dialog defaults to the thermal roll because that is the common case
   // when printing straight from a product list.
   const [templateId, setTemplateId] =
-    useState<BarcodeLabelTemplateId>('thermal-4x6');
-  const template = getBarcodeLabelTemplate(templateId);
+    useState<BarcodeLabelSelectionId>('thermal-4x6');
+  const [customWidthMm, setCustomWidthMm] = useState('50');
+  const [customHeightMm, setCustomHeightMm] = useState('30');
+  const customSizeError =
+    templateId === BARCODE_LABEL_CUSTOM_ID
+      ? validateBarcodeCustomSize(Number(customWidthMm), Number(customHeightMm))
+      : null;
+  const template = resolveBarcodeLabelTemplate(templateId, {
+    widthMm: Number(customWidthMm),
+    heightMm: Number(customHeightMm),
+  });
   const isA4 = !template.continuousRoll;
   const { data: taxRates } = useTaxRates();
   const vatRate = taxRates?.vatRate ?? 0;
@@ -131,6 +145,7 @@ export function BarcodeLabelDialog({
   }, [variants, quantities]);
 
   const handlePrint = useCallback(() => {
+    if (customSizeError) return;
     if (isA4) {
       if (a4SheetPages.length === 0) return;
 
@@ -171,6 +186,7 @@ export function BarcodeLabelDialog({
           return (
             <div key={`${variant.id}-${index}`} className="barcode-thermal-label">
               <BarcodeLabel
+                template={template}
                 brandName={variant.brandName}
                 productName={variant.productName}
                 sku={variant.sku}
@@ -179,25 +195,26 @@ export function BarcodeLabelDialog({
                 packSize={variant.packSize}
                 retailPrice={price.amount}
                 priceQualifier={price.qualifier}
-                stockQuantity={variant.stockQuantity}
-                lowStockThreshold={variant.lowStockThreshold}
               />
             </div>
           );
         })}
       </div>,
       {
-        printStyles: `
-          @page { size: ${template.widthMm}mm ${template.heightMm}mm; margin: 0; }
-          .${PRINT_OVERLAY_CLASS} { padding: 0 !important; }
-          .barcode-thermal-label { break-after: page; page-break-after: always; }
-          .barcode-thermal-label:last-child { break-after: auto; page-break-after: auto; }
-          .barcode-thermal-label .barcode-label { border: 0 !important; }
-        `,
+        printStyles: thermalBarcodePrintStyles(template, PRINT_OVERLAY_CLASS),
       },
     );
     onClose();
-  }, [isA4, template, a4SheetPages, printLabels, onClose, vatRate, ssclRate]);
+  }, [
+    customSizeError,
+    isA4,
+    template,
+    a4SheetPages,
+    printLabels,
+    onClose,
+    vatRate,
+    ssclRate,
+  ]);
 
   const priceFor = (variant: LabelVariant) =>
     labelPriceDisplay({
@@ -298,19 +315,19 @@ export function BarcodeLabelDialog({
                 ) : (
                   previewVariant &&
                   previewVariantPrice && (
-                    <BarcodeLabel
-                      brandName={previewVariant.brandName}
-                      productName={previewVariant.productName}
-                      sku={previewVariant.sku}
-                      barcode={previewVariant.barcode}
-                      form={previewVariant.form}
-                      packSize={previewVariant.packSize}
-                      retailPrice={previewVariantPrice.amount}
-                      priceQualifier={previewVariantPrice.qualifier}
-                      stockQuantity={previewVariant.stockQuantity}
-                      lowStockThreshold={previewVariant.lowStockThreshold}
-                      isPreview
-                    />
+                    <BarcodeLabelPreview template={template}>
+                      <BarcodeLabel
+                        template={template}
+                        brandName={previewVariant.brandName}
+                        productName={previewVariant.productName}
+                        sku={previewVariant.sku}
+                        barcode={previewVariant.barcode}
+                        form={previewVariant.form}
+                        packSize={previewVariant.packSize}
+                        retailPrice={previewVariantPrice.amount}
+                        priceQualifier={previewVariantPrice.qualifier}
+                      />
+                    </BarcodeLabelPreview>
                   )
                 )}
               </div>
@@ -320,29 +337,18 @@ export function BarcodeLabelDialog({
             <div className="flex flex-col gap-4">
               {/* Label template selector */}
               <div>
-                <span className="font-body text-xs font-medium text-espresso mb-1.5 block">
-                  Label template
-                </span>
-                <div className="flex flex-col gap-2">
-                  {BARCODE_LABEL_TEMPLATES.map((option) => (
-                    <button
-                      key={option.id}
-                      type="button"
-                      aria-pressed={option.id === templateId}
-                      className={`rounded-md px-3 py-2 text-left font-body text-xs transition-colors ${
-                        option.id === templateId
-                          ? 'bg-espresso text-pearl'
-                          : 'bg-pearl text-espresso border border-sand'
-                      }`}
-                      onClick={() => setTemplateId(option.id)}
-                    >
-                      {option.name}
-                    </button>
-                  ))}
-                </div>
-                <p className="font-body text-xs text-mist-ink mt-1.5">
-                  {barcodeLabelTemplateSummary(template)}
-                </p>
+                <BarcodeLabelTemplatePicker
+                  templateId={templateId}
+                  onTemplateIdChange={setTemplateId}
+                  template={template}
+                  customWidthMm={customWidthMm}
+                  customHeightMm={customHeightMm}
+                  onCustomWidthChange={setCustomWidthMm}
+                  onCustomHeightChange={setCustomHeightMm}
+                  customSizeError={customSizeError}
+                  layout="column"
+                  testIdPrefix="dialog-barcode-template"
+                />
                 {isA4 ? (
                   <p className="font-body text-xs text-mist-ink mt-1">
                     {a4SheetPages.length} page
@@ -465,6 +471,7 @@ export function BarcodeLabelDialog({
             <Button
               className="bg-espresso text-pearl hover:bg-espresso/90"
               onClick={handlePrint}
+              disabled={Boolean(customSizeError)}
             >
               Print Labels
             </Button>

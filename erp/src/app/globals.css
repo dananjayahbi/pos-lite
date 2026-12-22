@@ -98,6 +98,16 @@ body {
   box-sizing: border-box;
 }
 
+/* Barcode label SVGs must never spill past the sticker width, even when a
+   Code 128 symbol is wider than the label's inner safe area. */
+.barcode-label-svg {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+}
+
 /* ── Theme scrollbars (UI update #14) ───────────────────────────
    Firefox and Chromium 121+ use the standard properties; WebKit/Blink pick up
    the pseudo-elements. Kept in the base layer so the `.scrollbar-none` utility

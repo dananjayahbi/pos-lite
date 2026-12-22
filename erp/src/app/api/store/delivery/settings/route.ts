@@ -93,6 +93,7 @@ export async function PUT(request: Request) {
     if (typeof data.password === 'string') {
       data.password = encryptCourierSecret(data.password);
     } else if (
+      data.password === undefined &&
       existing?.password &&
       !isEncryptedCourierSecret(existing.password) &&
       isCourierCredentialKeyConfigured()
@@ -102,6 +103,7 @@ export async function PUT(request: Request) {
     if (typeof data.apiKey === 'string') {
       data.apiKey = encryptCourierSecret(data.apiKey);
     } else if (
+      data.apiKey === undefined &&
       existing?.apiKey &&
       !isEncryptedCourierSecret(existing.apiKey) &&
       isCourierCredentialKeyConfigured()

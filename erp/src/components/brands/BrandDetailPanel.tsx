@@ -52,8 +52,8 @@ export function BrandDetailPanel({
   return (
     <div className="flex h-full flex-col rounded-lg border border-sand bg-linen">
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 border-b border-sand bg-pearl p-4">
-        <div className="flex min-w-0 items-start gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-sand bg-pearl p-4">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
           {brand.logoUrl ? (
             <img
               src={brand.logoUrl}
@@ -65,15 +65,20 @@ export function BrandDetailPanel({
               -
             </div>
           )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate font-display text-lg font-semibold text-espresso">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="min-w-0 break-words font-display text-lg font-semibold leading-snug text-espresso">
                 {brand.name}
               </h2>
-              <Badge variant="secondary" className="bg-sand text-espresso text-xs">
+              <Badge variant="secondary" className="shrink-0 bg-sand text-espresso text-xs">
                 {productCount} product{productCount === 1 ? '' : 's'}
               </Badge>
             </div>
+            {deleteBlockedReason ? (
+              <p className="mt-1 break-words text-xs leading-snug text-warning">
+                {deleteBlockedReason}
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -89,32 +94,25 @@ export function BrandDetailPanel({
             </Button>
           )}
           {canDelete && (
-            <div className="flex flex-col items-end gap-1">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={onDelete}
-                disabled={Boolean(deleteBlockedReason)}
-                title={
-                  deleteBlockedReason
-                    ? `Cannot delete ${brand.name}: ${deleteBlockedReason}`
-                    : undefined
-                }
-                aria-label={
-                  deleteBlockedReason
-                    ? `Cannot delete ${brand.name}: ${deleteBlockedReason}`
-                    : `Delete ${brand.name}`
-                }
-                className="h-8 border-sand text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Delete
-              </Button>
-              {deleteBlockedReason ? (
-                <span className="max-w-[180px] text-right text-[10px] leading-tight text-warning">
-                  {deleteBlockedReason}
-                </span>
-              ) : null}
-            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onDelete}
+              disabled={Boolean(deleteBlockedReason)}
+              title={
+                deleteBlockedReason
+                  ? `Cannot delete ${brand.name}: ${deleteBlockedReason}`
+                  : undefined
+              }
+              aria-label={
+                deleteBlockedReason
+                  ? `Cannot delete ${brand.name}: ${deleteBlockedReason}`
+                  : `Delete ${brand.name}`
+              }
+              className="h-8 border-sand text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Delete
+            </Button>
           )}
         </div>
       </div>

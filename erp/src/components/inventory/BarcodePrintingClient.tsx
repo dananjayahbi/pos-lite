@@ -27,12 +27,14 @@ import {
   BarcodeSheetPage,
   type SheetLabelData,
 } from '@/components/inventory/BarcodeSheet';
-import { BarcodeLabel } from '@/components/inventory/BarcodeLabel';
+import { BarcodeLabel, BarcodeLabelPreview } from '@/components/inventory/BarcodeLabel';
+import { BarcodeLabelTemplatePicker } from '@/components/inventory/BarcodeLabelTemplatePicker';
 import {
-  BARCODE_LABEL_TEMPLATES,
-  barcodeLabelTemplateSummary,
-  getBarcodeLabelTemplate,
-  type BarcodeLabelTemplateId,
+  BARCODE_LABEL_CUSTOM_ID,
+  resolveBarcodeLabelTemplate,
+  thermalBarcodePrintStyles,
+  validateBarcodeCustomSize,
+  type BarcodeLabelSelectionId,
 } from '@/lib/barcode-label-templates.core';
 import {
   formatBarcodeProductPage,
@@ -99,10 +101,19 @@ export function BarcodePrintingClient() {
   // ARGUS #162: clamping and queue changes must be stated, not silent.
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
-  // Both entry points offer exactly the same two templates (ARGUS #157).
+  // Both entry points offer the same templates (ARGUS #157).
   const [templateId, setTemplateId] =
-    useState<BarcodeLabelTemplateId>('a4-24up');
-  const template = getBarcodeLabelTemplate(templateId);
+    useState<BarcodeLabelSelectionId>('a4-24up');
+  const [customWidthMm, setCustomWidthMm] = useState('50');
+  const [customHeightMm, setCustomHeightMm] = useState('30');
+  const customSizeError =
+    templateId === BARCODE_LABEL_CUSTOM_ID
+      ? validateBarcodeCustomSize(Number(customWidthMm), Number(customHeightMm))
+      : null;
+  const template = resolveBarcodeLabelTemplate(templateId, {
+    widthMm: Number(customWidthMm),
+    heightMm: Number(customHeightMm),
+  });
   const isA4 = !template.continuousRoll;
   const {
     data: taxRates,
@@ -300,6 +311,10 @@ export function BarcodePrintingClient() {
   );
 
   const handlePrint = useCallback(() => {
+    if (customSizeError) {
+      setCopyNotice(customSizeError);
+      return;
+    }
     if (taxRatesUnavailable) {
       setCopyNotice(
         'Tax rates could not be loaded, so the shelf price would print ex-VAT. Reload the rates before printing.',
@@ -314,6 +329,7 @@ export function BarcodePrintingClient() {
           {thermalLabels.map((label) => (
             <div key={label.key} className="barcode-thermal-label">
               <BarcodeLabel
+                template={template}
                 brandName={label.brandName}
                 productName={label.productName}
                 sku={label.sku}
@@ -322,20 +338,12 @@ export function BarcodePrintingClient() {
                 packSize={label.packSize}
                 retailPrice={label.retailPrice}
                 priceQualifier={label.priceQualifier}
-                stockQuantity={label.stockQuantity}
-                lowStockThreshold={label.lowStockThreshold}
               />
             </div>
           ))}
         </div>,
         {
-          printStyles: `
-            @page { size: ${template.widthMm}mm ${template.heightMm}mm; margin: 0; }
-            .${PRINT_OVERLAY_CLASS} { padding: 0 !important; }
-            .barcode-thermal-label { break-after: page; page-break-after: always; }
-            .barcode-thermal-label:last-child { break-after: auto; page-break-after: auto; }
-            .barcode-thermal-label .barcode-label { border: 0 !important; }
-          `,
+          printStyles: thermalBarcodePrintStyles(template, PRINT_OVERLAY_CLASS),
         },
       );
       return;
@@ -359,7 +367,7 @@ export function BarcodePrintingClient() {
         `,
       },
     );
-  }, [template, thermalLabels, sheetPages, taxRatesUnavailable]);
+  }, [customSizeError, template, thermalLabels, sheetPages, taxRatesUnavailable]);
 
   const addedIds = useMemo(() => new Set(queue.map((item) => item.variantId)), [queue]);
 
@@ -407,11 +415,13 @@ export function BarcodePrintingClient() {
           <Button
             className="bg-espresso text-pearl hover:bg-espresso/90"
             onClick={handlePrint}
-            disabled={totalLabels === 0 || taxRatesUnavailable}
+            disabled={totalLabels === 0 || taxRatesUnavailable || Boolean(customSizeError)}
             title={
-              taxRatesUnavailable
-                ? 'Tax rates could not be loaded - printing is blocked to avoid an ex-VAT price'
-                : undefined
+              customSizeError
+                ? customSizeError
+                : taxRatesUnavailable
+                  ? 'Tax rates could not be loaded - printing is blocked to avoid an ex-VAT price'
+                  : undefined
             }
           >
             <Printer className="mr-2 h-4 w-4" />
@@ -445,30 +455,18 @@ export function BarcodePrintingClient() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sand/40 bg-pearl px-3 py-2">
-        <span className="font-body text-xs font-medium text-espresso">
-          Label template
-        </span>
-        {BARCODE_LABEL_TEMPLATES.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={option.id === templateId}
-            data-testid={`barcode-template-${option.id}`}
-            onClick={() => setTemplateId(option.id)}
-            className={`rounded-md px-3 py-1.5 font-body text-xs transition-colors ${
-              option.id === templateId
-                ? 'bg-espresso text-pearl'
-                : 'border border-sand bg-pearl text-espresso hover:bg-sand/20'
-            }`}
-          >
-            {option.name}
-          </button>
-        ))}
-        <span className="w-full font-body text-xs text-mist-ink">
-          {barcodeLabelTemplateSummary(template)}
-        </span>
-      </div>
+      <BarcodeLabelTemplatePicker
+        templateId={templateId}
+        onTemplateIdChange={setTemplateId}
+        template={template}
+        customWidthMm={customWidthMm}
+        customHeightMm={customHeightMm}
+        onCustomWidthChange={setCustomWidthMm}
+        onCustomHeightChange={setCustomHeightMm}
+        customSizeError={customSizeError}
+        layout="row"
+        testIdPrefix="barcode-template"
+      />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(340px,420px)_minmax(0,1fr)]">
         {/* ── Left: picker + queue ───────────────────────────────────────── */}
@@ -901,9 +899,15 @@ export function BarcodePrintingClient() {
               </div>
             ) : (
               <div className="flex flex-wrap items-start justify-center gap-6">
-                {thermalLabels.slice(0, 2).map((label) => (
-                  <div key={label.key} className="origin-top scale-75">
+                {thermalLabels.map((label) => (
+                  <BarcodeLabelPreview
+                    key={label.key}
+                    template={template}
+                    maxWidthPx={220}
+                    maxHeightPx={260}
+                  >
                     <BarcodeLabel
+                      template={template}
                       brandName={label.brandName}
                       productName={label.productName}
                       sku={label.sku}
@@ -912,17 +916,9 @@ export function BarcodePrintingClient() {
                       packSize={label.packSize}
                       retailPrice={label.retailPrice}
                       priceQualifier={label.priceQualifier}
-                      stockQuantity={label.stockQuantity}
-                      lowStockThreshold={label.lowStockThreshold}
                     />
-                  </div>
+                  </BarcodeLabelPreview>
                 ))}
-                {thermalLabels.length > 2 ? (
-                  <p className="w-full text-center font-body text-xs text-mist-ink">
-                    +{thermalLabels.length - 2} more label
-                    {thermalLabels.length - 2 === 1 ? '' : 's'} in the queue
-                  </p>
-                ) : null}
               </div>
             )}
           </div>

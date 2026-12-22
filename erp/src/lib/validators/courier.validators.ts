@@ -24,6 +24,9 @@ export const CourierSettingsSchema = z.object({
   originCityId: nullableOriginId,
   pickupAddress: z.string().max(255).nullable().optional().or(z.literal('')),
   isActive: z.boolean().optional(),
+  // Explicit removal of stored secrets; an empty secret field alone keeps it.
+  clearPassword: z.boolean().optional(),
+  clearApiKey: z.boolean().optional(),
 });
 
 export type CourierSettingsInput = z.infer<typeof CourierSettingsSchema>;
@@ -37,6 +40,8 @@ export const CourierTestSchema = z.object({
   email: z.string().email().nullable().optional().or(z.literal('')),
   password: z.string().min(1).optional().or(z.literal('')),
   apiKey: z.string().min(1).optional().or(z.literal('')),
+  clearPassword: z.boolean().optional(),
+  clearApiKey: z.boolean().optional(),
 });
 
 export type CourierTestInput = z.infer<typeof CourierTestSchema>;

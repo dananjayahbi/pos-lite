@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { labelPriceDisplay } from '@/lib/pricing/label-price.core';
+import { barcodeLabelPriceQualifier, labelPriceDisplay } from '@/lib/pricing/label-price.core';
 
 /** ARGUS #160: labels must not show the pre-VAT price as if it were final. */
 describe('labelPriceDisplay', () => {
@@ -63,5 +63,15 @@ describe('labelPriceDisplay', () => {
 
     expect(display.amount).toBe(118);
     expect(display.qualifier).toBe('incl. VAT');
+  });
+});
+
+describe('barcodeLabelPriceQualifier', () => {
+  it('hides VAT exempt on barcode labels but keeps tax-inclusive qualifiers', () => {
+    expect(barcodeLabelPriceQualifier('VAT exempt')).toBeNull();
+    expect(barcodeLabelPriceQualifier('incl. VAT')).toBe('incl. VAT');
+    expect(barcodeLabelPriceQualifier('incl. SSCL')).toBe('incl. SSCL');
+    expect(barcodeLabelPriceQualifier('')).toBeNull();
+    expect(barcodeLabelPriceQualifier(null)).toBeNull();
   });
 });

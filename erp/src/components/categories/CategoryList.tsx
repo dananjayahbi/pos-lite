@@ -75,17 +75,17 @@ export function CategoryList({
             />
 
             {/* Name */}
-            <span className="flex-1 truncate font-body text-sm text-espresso">
+            <span className="min-w-0 flex-1 break-words font-body text-sm text-espresso">
               {cat.name}
             </span>
 
             {/* Product count badge */}
-            <Badge variant="secondary" className="bg-sand text-espresso text-xs">
+            <Badge variant="secondary" className="shrink-0 bg-sand text-espresso text-xs">
               {cat._count.products}
             </Badge>
 
             {/* Actions */}
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {isDeleted ? (
                 <button
                   type="button"

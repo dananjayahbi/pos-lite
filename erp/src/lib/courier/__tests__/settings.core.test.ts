@@ -32,7 +32,7 @@ function draft(overrides: Partial<CourierSettingsDraft> = {}): CourierSettingsDr
 }
 
 describe('buildCourierSettingsPayload', () => {
-  it('sends empty clearable fields instead of omitting them', () => {
+  it('allows clearable fields to be cleared without deleting stored secrets', () => {
     const payload = buildCourierSettingsPayload(draft({ email: '' }));
     expect(payload).toMatchObject({
       email: '',
@@ -51,6 +51,14 @@ describe('buildCourierSettingsPayload', () => {
     expect(payload.password).toBe(SECRET);
     expect(payload.originDistrictId).toBe(3);
     expect(payload.originCityId).toBe(17);
+  });
+
+  it('sends an explicit clear flag for removing a stored secret', () => {
+    const payload = buildCourierSettingsPayload(
+      draft({ clearPassword: true, clearApiKey: true }),
+    );
+    expect(payload.clearPassword).toBe(true);
+    expect(payload.clearApiKey).toBe(true);
   });
 });
 
@@ -92,6 +100,27 @@ describe('resolveCourierSettingsUpdate', () => {
     const { data } = resolveCourierSettingsUpdate({ password: next }, { password: SECRET });
     expect(data.password).toBe(next);
   });
+
+  it('clears a stored API key or password when the clear flag is set', () => {
+    const { data, effective } = resolveCourierSettingsUpdate(
+      { clearApiKey: true, clearPassword: true },
+      { password: SECRET, apiKey: SECRET },
+    );
+    expect(data.apiKey).toBeNull();
+    expect(data.password).toBeNull();
+    expect(effective.apiKey).toBeNull();
+    expect(effective.password).toBeNull();
+  });
+
+  it('prefers a newly typed secret over a clear flag', () => {
+    const next = randomBytes(16).toString('hex');
+    const { data, effective } = resolveCourierSettingsUpdate(
+      { apiKey: next, clearApiKey: true },
+      { apiKey: SECRET },
+    );
+    expect(data.apiKey).toBe(next);
+    expect(effective.apiKey).toBe(next);
+  });
 });
 
 describe('validateCourierActivation', () => {
@@ -109,15 +138,38 @@ describe('validateCourierActivation', () => {
     expect(validateCourierActivation({ ...complete, isActive: false })).toEqual([]);
   });
 
-  it('accepts an API key without a password', () => {
+  it('accepts an API key without a password on production', () => {
     expect(
-      validateCourierActivation({ ...complete, password: null, apiKey: SECRET }),
+      validateCourierActivation({
+        ...complete,
+        env: 'PRODUCTION',
+        email: null,
+        password: null,
+        apiKey: SECRET,
+      }),
     ).toEqual([]);
   });
 
-  it('requires credentials and pickup, not numeric origins, when activating', () => {
+  it('requires an API key for production activation', () => {
+    const issues = validateCourierActivation({ ...complete, env: 'PRODUCTION', apiKey: null });
+    expect(issues.map((issue) => issue.field)).toEqual(['apiKey']);
+  });
+
+  it('requires email and password for staging activation', () => {
+    const issues = validateCourierActivation({
+      ...complete,
+      env: 'STAGING',
+      email: null,
+      password: null,
+      apiKey: SECRET,
+    });
+    expect(issues.map((issue) => issue.field)).toEqual(['password']);
+  });
+
+  it('requires credentials when activating and ignores legacy origin/pickup fields', () => {
     const issues = validateCourierActivation({
       isActive: true,
+      env: 'STAGING',
       email: '',
       password: '',
       apiKey: '',
@@ -125,29 +177,72 @@ describe('validateCourierActivation', () => {
       originCityId: null,
       pickupAddress: '  ',
     });
-    expect(issues.map((issue) => issue.field)).toEqual(['password', 'pickupAddress']);
+    expect(issues.map((issue) => issue.field)).toEqual(['password']);
   });
 
-  it('accepts an active account without origin ids (ARGUS #1198)', () => {
+  it('accepts an active account without legacy origin ids or pickup address', () => {
     expect(
       validateCourierActivation({
         ...complete,
-        originDistrictId: null,
-        originCityId: null,
+        originDistrictId: undefined,
+        originCityId: undefined,
+        pickupAddress: undefined,
       }),
     ).toEqual([]);
   });
 });
 
 describe('resolveCourierTestCredentials', () => {
-  it('uses the unsaved form values first and falls back to saved secrets', () => {
+  it('requires an API key for production and does not borrow staging credentials', () => {
     const credentials = resolveCourierTestCredentials(
       { env: 'PRODUCTION', email: 'new@example.com', password: '' },
       { env: 'STAGING', email: 'old@example.com', password: SECRET, apiKey: null },
     );
-    expect(credentials).toEqual({
+    expect(credentials).toEqual({ env: 'PRODUCTION' });
+    expect(hasCourierTestCredentials(credentials)).toBe(false);
+  });
+
+  it('uses a saved API key on production only when it was not removed', () => {
+    const apiKey = randomBytes(16).toString('hex');
+    const existing = { env: 'PRODUCTION' as const, email: 'old@example.com', password: null, apiKey };
+    expect(resolveCourierTestCredentials({ env: 'PRODUCTION' }, existing)).toEqual({
       env: 'PRODUCTION',
-      email: 'new@example.com',
+      apiKey,
+    });
+    expect(
+      resolveCourierTestCredentials({ env: 'PRODUCTION', clearApiKey: true }, existing),
+    ).toEqual({ env: 'PRODUCTION' });
+  });
+
+  it('does not fall back to a saved staging password after removal', () => {
+    const existing = { env: 'STAGING' as const, email: 'stage@example.com', password: SECRET, apiKey: null };
+    expect(
+      resolveCourierTestCredentials(
+        { env: 'STAGING', email: 'stage@example.com', clearPassword: true },
+        existing,
+      ),
+    ).toEqual({ env: 'STAGING', email: 'stage@example.com' });
+  });
+
+  it('uses an API key for production and ignores a staging password', () => {
+    const apiKey = randomBytes(16).toString('hex');
+    const credentials = resolveCourierTestCredentials(
+      { env: 'PRODUCTION', apiKey },
+      { env: 'STAGING', email: 'old@example.com', password: SECRET, apiKey: null },
+    );
+    expect(credentials).toEqual({ env: 'PRODUCTION', apiKey });
+    expect(hasCourierTestCredentials(credentials)).toBe(true);
+  });
+
+  it('keeps a saved production API key out of the staging credential path', () => {
+    const apiKey = randomBytes(16).toString('hex');
+    const credentials = resolveCourierTestCredentials(
+      { env: 'STAGING', email: 'stage@example.com', password: SECRET },
+      { env: 'PRODUCTION', email: 'old@example.com', password: null, apiKey },
+    );
+    expect(credentials).toEqual({
+      env: 'STAGING',
+      email: 'stage@example.com',
       password: SECRET,
     });
     expect(hasCourierTestCredentials(credentials)).toBe(true);

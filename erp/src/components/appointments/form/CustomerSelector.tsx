@@ -36,7 +36,7 @@ export function CustomerSelector({ value, onChange, onWalkInChange, walkInName, 
           className="text-xs text-espresso/60"
         >
           <UserPlus className="h-3 w-3 mr-1" />
-          {showWalkIn ? 'Select Existing' : 'Walk-in'}
+          {showWalkIn ? 'Select Existing' : 'Add'}
         </Button>
       </div>
 
