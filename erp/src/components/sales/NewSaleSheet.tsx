@@ -21,6 +21,7 @@ import { formatRupee } from '@/lib/format';
 import { toYMD } from '@/lib/date-range';
 import {
   isValidSriLankaPhone,
+  normalizeSriLankaPhone,
   SRI_LANKA_PHONE_ERROR,
 } from '@/lib/validators/shared';
 import { CustomerPicker, type PickedCustomer } from '@/components/sales/CustomerPicker';
@@ -111,6 +112,23 @@ interface ExchangeCreditOption {
   createdAt: string;
 }
 
+interface SaleQuoteResponse {
+  subtotal: number;
+  manualDiscount: number;
+  promotionDiscount: number;
+  discountAmount: number;
+  appliedPromotions: Array<{
+    promotionId: string;
+    label: string;
+    discountAmount: string;
+    promotionType: string;
+  }>;
+  taxAmount: number;
+  taxRatesApplied: number[];
+  deliveryCharge: number;
+  total: number;
+}
+
 interface DeliveryAddressForm {
   fullName: string;
   phone: string;
@@ -140,12 +158,73 @@ interface NewSaleSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  /** When set, the same Record Sale form edits this completed sale. */
+  editingSaleId?: string | null | undefined;
+}
+
+interface EditSaleDetail {
+  id: string;
+  status: string;
+  customerId: string | null;
+  customer?: { id: string; name: string; phone: string; phone2?: string | null; address?: string | null; city?: string | null } | null;
+  saleDate: string | null;
+  createdAt: string;
+  subtotal: string | number;
+  discountAmount: string | number;
+  taxAmount: string | number;
+  totalAmount: string | number;
+  deliveryCharge: string | number;
+  paymentMethod: string | null;
+  linkedReturnId?: string | null;
+  appliedPromotions?: unknown;
+  lines: Array<{
+    id: string;
+    variantId: string | null;
+    productNameSnapshot: string;
+    variantDescriptionSnapshot: string;
+    sku: string;
+    unitPrice: string | number;
+    quantity: number;
+    discountPercent: string | number;
+    variant?: { stockQuantity?: number; product?: { taxRule?: TaxRuleValue | null } } | null;
+  }>;
+  payments: Array<{
+    method: string;
+    amount: string | number;
+    paymentMethodOptionId?: string | null;
+    accountId?: string | null;
+    cardReferenceNumber?: string | null;
+    paymentMethodOption?: { id: string; name: string } | null;
+  }>;
+  deliveries?: Array<{
+    id: string;
+    status: string;
+    address?: {
+      fullName: string;
+      phone: string;
+      phone2?: string | null;
+      addressLine1: string;
+      addressLine2?: string | null;
+      cityName: string;
+      cityId?: number | null;
+      districtName?: string | null;
+      districtId?: number | null;
+    } | null;
+  }>;
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProps) {
+export function NewSaleSheet({
+  open,
+  onOpenChange,
+  onSuccess,
+  editingSaleId = null,
+}: NewSaleSheetProps) {
   const qc = useQueryClient();
+  const isEditMode = Boolean(editingSaleId);
+  const editPrefillKeyRef = useRef<string | null>(null);
+  const [editBlockedMessage, setEditBlockedMessage] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -219,6 +298,152 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     enabled: open,
     staleTime: 0,
   });
+
+  const { data: editSaleDetail } = useQuery<EditSaleDetail>({
+    queryKey: ['sale-edit-detail', editingSaleId],
+    queryFn: async () => {
+      const res = await fetch(`/api/store/sales/${editingSaleId}`);
+      const json = (await res.json()) as {
+        success?: boolean;
+        data?: EditSaleDetail;
+        error?: { message?: string };
+      };
+      if (!res.ok || !json.success || !json.data) {
+        throw new Error(json.error?.message ?? 'Failed to load sale');
+      }
+      return json.data;
+    },
+    enabled: open && Boolean(editingSaleId),
+    staleTime: 0,
+  });
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!open || !editingSaleId || !editSaleDetail) return;
+    if (editPrefillKeyRef.current === editingSaleId) return;
+    const needsLegacyMethodLookup = editSaleDetail.payments.some(
+      (payment) =>
+        !payment.paymentMethodOptionId &&
+        !payment.paymentMethodOption?.id &&
+        payment.method !== 'STORE_CREDIT' &&
+        payment.method !== 'EXCHANGE_CREDIT',
+    );
+    if (needsLegacyMethodLookup && paymentMethods.length === 0) return;
+
+    editPrefillKeyRef.current = editingSaleId;
+    setEditBlockedMessage(
+      editSaleDetail.status !== 'COMPLETED'
+        ? 'Only completed sales can be edited.'
+        : editSaleDetail.linkedReturnId ||
+            editSaleDetail.payments.some(
+              (payment) =>
+                payment.method === 'STORE_CREDIT' || payment.method === 'EXCHANGE_CREDIT',
+            )
+          ? 'Sales paid with store/exchange credit cannot be edited here - use a return or void instead.'
+          : null,
+    );
+
+    const promos = Array.isArray(editSaleDetail.appliedPromotions)
+      ? (editSaleDetail.appliedPromotions as Array<{ discountAmount?: string | number }>)
+      : [];
+    const promoTotal = promos.reduce(
+      (sum, promotion) => sum + (Number(promotion?.discountAmount) || 0),
+      0,
+    );
+    const manualDiscount = Math.max(
+      (Number(editSaleDetail.discountAmount) || 0) - promoTotal,
+      0,
+    );
+
+    setCart(
+      editSaleDetail.lines
+        .filter((line) => Boolean(line.variantId))
+        .map((line) => ({
+          variantId: line.variantId!,
+          productName: line.productNameSnapshot,
+          variantDesc: line.variantDescriptionSnapshot,
+          sku: line.sku,
+          unitPrice: Number(line.unitPrice) || 0,
+          quantity: line.quantity,
+          stockQuantity: (line.variant?.stockQuantity ?? 0) + line.quantity,
+          discountPercent: Number(line.discountPercent) || 0,
+          taxRule: line.variant?.product?.taxRule ?? 'STANDARD_VAT',
+          imageUrl: null,
+        })),
+    );
+    setCartDiscount(manualDiscount > 0 ? String(manualDiscount) : '');
+    setCustomer(
+      editSaleDetail.customer
+        ? {
+            id: editSaleDetail.customer.id,
+            name: editSaleDetail.customer.name,
+            phone: editSaleDetail.customer.phone,
+            phone2: editSaleDetail.customer.phone2 ?? null,
+            address: editSaleDetail.customer.address ?? null,
+            city: editSaleDetail.customer.city ?? null,
+          }
+        : null,
+    );
+    const saleDateValue = new Date(editSaleDetail.saleDate ?? editSaleDetail.createdAt);
+    setSaleDate(Number.isNaN(saleDateValue.getTime()) ? toYMD(new Date()) : toYMD(saleDateValue));
+    const existingDeliveryCharge = Number(editSaleDetail.deliveryCharge) || 0;
+    setDeliveryCharge(existingDeliveryCharge > 0 ? String(existingDeliveryCharge) : '');
+
+    const delivery =
+      editSaleDetail.deliveries?.find((candidate) => candidate.status !== 'CANCELED') ?? null;
+    setDeliverToCustomer(Boolean(delivery));
+    if (delivery?.address) {
+      setDeliveryAddress({
+        fullName: delivery.address.fullName,
+        phone: normalizeSriLankaPhone(delivery.address.phone) ?? delivery.address.phone,
+        phone2: delivery.address.phone2
+          ? (normalizeSriLankaPhone(delivery.address.phone2) ?? delivery.address.phone2)
+          : '',
+        addressLine1: delivery.address.addressLine1,
+        addressLine2: delivery.address.addressLine2 ?? '',
+        cityName: delivery.address.cityName,
+        districtName: delivery.address.districtName ?? '',
+        cityId: delivery.address.cityId ?? undefined,
+        districtId: delivery.address.districtId ?? undefined,
+      });
+    } else {
+      setDeliveryAddress(EMPTY_DELIVERY_ADDRESS);
+    }
+
+    const payablePayments = editSaleDetail.payments.filter(
+      (payment) => payment.method !== 'STORE_CREDIT' && payment.method !== 'EXCHANGE_CREDIT',
+    );
+    const methodIdFor = (payment: EditSaleDetail['payments'][number]) =>
+      payment.paymentMethodOptionId ??
+      payment.paymentMethodOption?.id ??
+      paymentMethods.find((method) => method.legacyMethod === payment.method)?.id ??
+      '';
+    if (editSaleDetail.paymentMethod === 'SPLIT' && payablePayments.length >= 2) {
+      const [first, second] = payablePayments;
+      setPaymentMethod(SPLIT_MODE);
+      setSplitMethod1(methodIdFor(first!));
+      setSplitMethod2(methodIdFor(second!));
+      setSplitFirstAccountId(first!.accountId ?? '');
+      setSplitSecondAccountId(second!.accountId ?? '');
+      setCashReceived(String(Number(first!.amount) || 0));
+      setCardAmount(String(Number(second!.amount) || 0));
+      setCardRef(first!.cardReferenceNumber?.trim() ?? '');
+      setPaymentAccountId('');
+    } else {
+      const first = payablePayments[0];
+      setPaymentMethod(first ? methodIdFor(first) : '');
+      setPaymentAccountId(first?.accountId ?? '');
+      setCardRef(first?.cardReferenceNumber?.trim() ?? '');
+      setSplitMethod1('');
+      setSplitMethod2('');
+      setSplitFirstAccountId('');
+      setSplitSecondAccountId('');
+    }
+    setAppliedExchangeCredit(null);
+    setExchangeRefInput('');
+    setExchangeLookupError('');
+  }, [open, editingSaleId, editSaleDetail, paymentMethods]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const { data: exchangeCredits = [], isFetching: exchangeCreditsFetching } = useQuery<
     ExchangeCreditOption[]
@@ -422,9 +647,9 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     [taxRates],
   );
 
-  // Price the cart exactly like createSale: line discounts, then the cart
-  // discount apportioned across lines, then per-line VAT/SSCL/exempt tax.
-  const totals = useMemo(
+  // Local preview mirrors createSale for instant feedback while the server
+  // quote (which also evaluates automatic promotions) is loading.
+  const localTotals = useMemo(
     () =>
       computeManagementSaleTotals(
         cart.map((item) => ({
@@ -442,13 +667,59 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     [cart, cartDiscount, deliverToCustomer, deliveryCharge, rates],
   );
 
-  const cartSubtotal = totals.subtotal;
-  const discountAmt = totals.discountAmount;
-  const deliveryAmt = totals.deliveryCharge;
-  const taxAmountNum = totals.taxAmount;
-  const total = totals.total;
-  const taxLabel =
-    totals.taxRatesApplied.length === 1 ? `Tax (${totals.taxRatesApplied[0]}%)` : 'Tax';
+  const manualDiscountValue = useMemo(() => {
+    const parsed = Number.parseFloat(cartDiscount);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }, [cartDiscount]);
+
+  const quotePayload = useMemo(() => {
+    if (cart.length === 0) return null;
+    return {
+      lines: cart.map((item) => ({
+        variantId: item.variantId,
+        quantity: item.quantity,
+        discountPercent: item.discountPercent,
+      })),
+      cartDiscountAmount: manualDiscountValue,
+      manualCartDiscountAmount: manualDiscountValue,
+      ...(customer?.id ? { customerId: customer.id } : {}),
+      deliveryCharge: deliverToCustomer ? parseFloat(deliveryCharge) || 0 : 0,
+    };
+  }, [cart, manualDiscountValue, customer, deliverToCustomer, deliveryCharge]);
+
+  const quoteQuery = useQuery<SaleQuoteResponse>({
+    queryKey: ['sale-quote', quotePayload],
+    queryFn: async () => {
+      const res = await fetch('/api/store/sales/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(quotePayload),
+      });
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        data?: SaleQuoteResponse;
+        error?: { message?: string };
+      } | null;
+      if (!res.ok || !json?.success || !json.data) {
+        throw new Error(json?.error?.message ?? 'Could not calculate the sale total');
+      }
+      return json.data;
+    },
+    enabled: open && quotePayload !== null,
+    staleTime: 0,
+  });
+
+  const quote = quotePayload ? quoteQuery.data : undefined;
+  const quoteReady =
+    quotePayload === null || (Boolean(quote) && !quoteQuery.isFetching && !quoteQuery.isError);
+  const cartSubtotal = quote?.subtotal ?? localTotals.subtotal;
+  const manualDiscountAmt = quote?.manualDiscount ?? (quote ? 0 : localTotals.discountAmount);
+  const appliedPromotions = quote?.appliedPromotions ?? [];
+  const deliveryAmt = quote?.deliveryCharge ?? localTotals.deliveryCharge;
+  const taxAmountNum = quote?.taxAmount ?? localTotals.taxAmount;
+  const total = quote?.total ?? localTotals.total;
+  const taxRatesApplied = quote?.taxRatesApplied ?? localTotals.taxRatesApplied;
+  const taxLabel = taxRatesApplied.length === 1 ? `Tax (${taxRatesApplied[0]}%)` : 'Tax';
   const exchangeCreditApplied = appliedExchangeCredit
     ? Math.min(
         Math.max(Number(appliedExchangeCredit.refundAmount) || 0, 0),
@@ -517,13 +788,17 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           quantity: i.quantity,
           discountPercent: i.discountPercent,
         })),
-        cartDiscountAmount: discountAmt,
+        cartDiscountAmount: manualDiscountValue,
+        manualCartDiscountAmount: manualDiscountValue,
+        expectedTotalAmount: total,
         deliveryCharge: deliveryAmt,
       };
       // Guest / walk-in sales send no customerId and flag themselves explicitly
       // so the POS-requires-a-customer guard is relaxed on purpose.
       if (customer) {
         body.customerId = customer.id;
+      } else if (isEditMode) {
+        body.customerId = null;
       } else {
         body.isGuestSale = true;
       }
@@ -535,10 +810,11 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           body.saleDate = parsedDate.toISOString();
         }
       }
-      if (appliedExchangeCredit) {
+      if (appliedExchangeCredit && !isEditMode) {
         body.linkedReturnId = appliedExchangeCredit.id;
       }
-      const fullyCoveredByExchange = appliedExchangeCredit !== null && amountDue <= 0.004;
+      const fullyCoveredByExchange =
+        !isEditMode && appliedExchangeCredit !== null && amountDue <= 0.004;
       if (fullyCoveredByExchange) {
         body.paymentMethod = 'EXCHANGE_CREDIT';
       } else if (isSplitMode) {
@@ -599,31 +875,51 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
         };
       }
 
-      const res = await fetch('/api/store/sales', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const res = await fetch(
+        isEditMode ? `/api/store/sales/${editingSaleId}` : '/api/store/sales',
+        {
+          method: isEditMode ? 'PATCH' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+      );
       const json = (await res.json()) as { success: boolean; error?: { message: string } };
-      if (!json.success) throw new Error(json.error?.message ?? 'Failed to create sale');
+      if (!json.success) {
+        throw new Error(json.error?.message ?? (isEditMode ? 'Failed to update sale' : 'Failed to create sale'));
+      }
       return json;
     },
     onSuccess: () => {
-      toast.success('Sale recorded successfully');
+      toast.success(isEditMode ? 'Sale updated successfully' : 'Sale recorded successfully');
       // `saleQueryKey()` is the same prefix SaleHistoryTable reads, so the list
-      // refetches in place — no manual reload, no stale row.
+      // refetches in place - no manual reload, no stale row.
       void qc.invalidateQueries({ queryKey: saleQueryKey() });
       void qc.invalidateQueries({ queryKey: ['exchange-credits'] });
+      if (isEditMode) {
+        void qc.invalidateQueries({ queryKey: ['pending-deliveries'] });
+        void qc.invalidateQueries({ queryKey: ['deliveries'] });
+        void qc.invalidateQueries({ queryKey: ['reconciliation'] });
+        void qc.invalidateQueries({ queryKey: ['payment-accounts'] });
+        void qc.invalidateQueries({ queryKey: ['sale-edit-detail', editingSaleId] });
+      }
       onSuccess?.();
       resetForm();
       onOpenChange(false);
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : 'Failed to create sale');
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : isEditMode
+            ? 'Failed to update sale'
+            : 'Failed to create sale',
+      );
     },
   });
 
   function resetForm() {
+    editPrefillKeyRef.current = null;
+    setEditBlockedMessage(null);
     setSearch('');
     setCart([]);
     setCartDiscount('');
@@ -667,6 +963,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
 
   const isPaymentValid =
     cart.length > 0 &&
+    quoteReady &&
     accountsReady &&
     (isSplitMode
       ? cashNum > 0 &&
@@ -777,15 +1074,57 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     }));
   }
 
+  function applyCustomerToDelivery(next: PickedCustomer, replace: boolean) {
+    setDeliveryAddress((prev) => {
+      const nextCityName = next.city?.trim() || (replace ? '' : prev.cityName);
+      const matchedCity = nextCityName
+        ? cities.find(
+            (city) => city.name.trim().toLowerCase() === nextCityName.trim().toLowerCase(),
+          )
+        : undefined;
+      const mappedDistrict =
+        matchedCity?.districtId != null
+          ? districts.find((district) => district.id === matchedCity.districtId)
+          : undefined;
+      const phone = normalizeSriLankaPhone(next.phone) ?? next.phone;
+      const phone2 = next.phone2
+        ? (normalizeSriLankaPhone(next.phone2) ?? next.phone2)
+        : replace
+          ? ''
+          : prev.phone2;
+      return {
+        ...prev,
+        fullName: next.name.trim() || (replace ? '' : prev.fullName),
+        phone,
+        phone2,
+        addressLine1: next.address?.trim() || (replace ? '' : prev.addressLine1),
+        cityName: matchedCity?.name ?? nextCityName,
+        cityId: matchedCity?.id ?? (replace ? undefined : prev.cityId),
+        districtName:
+          mappedDistrict?.text ??
+          matchedCity?.districtName ??
+          (replace ? '' : prev.districtName),
+        districtId:
+          mappedDistrict?.id ??
+          matchedCity?.districtId ??
+          (replace ? undefined : prev.districtId),
+      };
+    });
+  }
+
   function handleFulfilmentChange(nextDeliver: boolean) {
     if (nextDeliver === deliverToCustomer) return;
     setDeliverToCustomer(nextDeliver);
     if (nextDeliver) {
-      setDeliveryAddress((prev) => ({
-        ...prev,
-        fullName: prev.fullName || customer?.name || '',
-        phone: prev.phone || customer?.phone || '',
-      }));
+      if (customer) {
+        applyCustomerToDelivery(customer, false);
+      } else {
+        setDeliveryAddress((prev) => ({
+          ...prev,
+          fullName: prev.fullName || '',
+          phone: prev.phone || '',
+        }));
+      }
       return;
     }
     setDeliveryCharge('');
@@ -801,7 +1140,13 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
     }
   }
 
-  const canSubmit = isPaymentValid && deliveryAddressValid && accountsReady && !isPending;
+  const canSubmit =
+    isPaymentValid &&
+    deliveryAddressValid &&
+    accountsReady &&
+    !isPending &&
+    !editBlockedMessage &&
+    (!isEditMode || Boolean(editSaleDetail));
 
   return (
     <Sheet
@@ -822,16 +1167,30 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
         onEscapeKeyDown={(event) => event.preventDefault()}
       >
         <SheetHeader className="shrink-0">
-          <SheetTitle className="font-display text-espresso">Record Sale</SheetTitle>
+          <SheetTitle className="font-display text-espresso">
+            {isEditMode ? 'Edit Sale' : 'Record Sale'}
+          </SheetTitle>
         </SheetHeader>
 
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+          {editBlockedMessage && (
+            <p
+              role="alert"
+              className="rounded-lg border border-[#E7B4B3] bg-[#FCE9E8] px-3 py-2 font-body text-xs text-[#9B2226]"
+            >
+              {editBlockedMessage}
+            </p>
+          )}
+          {isEditMode && !editSaleDetail && (
+            <p className="font-body text-xs text-sand-ink">Loading sale details...</p>
+          )}
           {/* Customer (or guest / walk-in) + selling date */}
           <div className="grid gap-3 sm:grid-cols-2">
             <CustomerPicker
               value={customer}
               onChange={(next) => {
                 setCustomer(next);
+                if (next) applyCustomerToDelivery(next, true);
                 setAppliedExchangeCredit((current) => {
                   if (!current) return null;
                   if (current.customerId && current.customerId !== next?.id) return null;
@@ -861,7 +1220,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
           </div>
 
           {/* Exchange credit: always-available Return Ref lookup + customer credits */}
-          <div className="border-mist rounded-lg border p-3">
+          <div className={isEditMode ? 'hidden' : 'border-mist rounded-lg border p-3'}>
             <Label
               htmlFor="exchange-ref-input"
               className="text-espresso block text-xs font-semibold"
@@ -1450,10 +1809,20 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                     <dd className="text-espresso font-medium">{formatRupee(deliveryAmt)}</dd>
                   </div>
                 )}
-                {discountAmt > 0 && (
+                {appliedPromotions.map((promotion, index) => (
+                  <div
+                    key={`${promotion.promotionId}-${index}`}
+                    className="text-terracotta flex justify-between gap-2 px-3 py-1.5"
+                    data-testid="sale-promotion-row"
+                  >
+                    <dt>{promotion.label}</dt>
+                    <dd className="shrink-0">-{formatRupee(Number(promotion.discountAmount))}</dd>
+                  </div>
+                ))}
+                {manualDiscountAmt > 0 && (
                   <div className="text-terracotta flex justify-between px-3 py-1.5">
-                    <dt>Discount</dt>
-                    <dd>−{formatRupee(discountAmt)}</dd>
+                    <dt>Manual Discount</dt>
+                    <dd>-{formatRupee(manualDiscountAmt)}</dd>
                   </div>
                 )}
                 <div className="flex justify-between px-3 py-1.5">
@@ -1479,6 +1848,17 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                   </div>
                 )}
               </dl>
+
+              {quoteQuery.isFetching && cart.length > 0 && (
+                <p className="text-sand-ink font-body text-[11px]">Updating total...</p>
+              )}
+              {quoteQuery.isError && (
+                <p role="alert" className="font-body text-xs text-[#9B2226]">
+                  {quoteQuery.error instanceof Error
+                    ? quoteQuery.error.message
+                    : 'Could not calculate the sale total. Try again.'}
+                </p>
+              )}
 
               {/* Payment method */}
               <div>
@@ -1735,7 +2115,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
                     </div>
                   </div>
                   <p className="text-sand-ink text-xs">
-                    Both amounts must add up to {formatRupee(total)}.
+                    Both amounts must add up to {formatRupee(amountDue)}.
                   </p>
                 </div>
               )}
@@ -1797,7 +2177,7 @@ export function NewSaleSheet({ open, onOpenChange, onSuccess }: NewSaleSheetProp
             className="bg-espresso text-pearl hover:bg-espresso/90"
           >
             {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Record Sale
+            {isEditMode ? 'Save Changes' : 'Record Sale'}
           </Button>
         </SheetFooter>
       </SheetContent>

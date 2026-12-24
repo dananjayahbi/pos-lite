@@ -303,6 +303,25 @@ export const CreateSaleSchema = z
     }
   });
 
+/**
+ * Read-only pricing preview for the Record Sale sheet.
+ *
+ * Uses the same promotion, discount and tax rules as `createSale` so the total
+ * (and therefore split-payment amounts) shown to the operator matches what the
+ * server will charge.
+ */
+export const QuoteSaleSchema = z.object({
+  lines: z.array(CreateSaleLineSchema).min(1),
+  /** Manual cart discount entered by the operator. */
+  cartDiscountAmount: z.number().min(0).default(0),
+  manualCartDiscountAmount: z.number().min(0).optional(),
+  customerId: z.string().min(1).optional(),
+  promoCode: z.string().max(50).optional(),
+  deliveryCharge: z.number().min(0).default(0),
+});
+
+export type QuoteSaleInput = z.infer<typeof QuoteSaleSchema>;
+
 export type CreateSaleInput = z.infer<typeof CreateSaleSchema>;
 
 // ── Update Sale (amend mutable details only) ─────────────────────────────────

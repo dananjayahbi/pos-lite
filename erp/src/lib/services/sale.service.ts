@@ -10,7 +10,13 @@ import {
   cancelSaleDeliveryInTx,
   createSaleDeliveryInTx,
 } from '@/lib/services/sale-delivery.service';
-import { redeemCredit, addToSpendTotal, issueCredit, reverseSpendOnVoid } from '@/lib/services/customer.service';
+import {
+  redeemCredit,
+  addToSpendTotal,
+  issueCredit,
+  reverseSpendOnVoid,
+  syncCustomerDeliveryProfile,
+} from '@/lib/services/customer.service';
 import { kickCashDrawer } from '@/lib/hardware/cashDrawer';
 import type { PrinterConfig } from '@/lib/hardware/printer';
 import type { CreateSaleInput, HoldSaleInput, UpdateSaleInput } from '@/lib/validators/sale.validators';
@@ -1067,6 +1073,10 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
       });
     }
 
+    if (input.customerId && input.deliverToCustomer && input.deliveryAddress) {
+      await syncCustomerDeliveryProfile(tenantId, input.customerId, input.deliveryAddress, tx);
+    }
+
     const completeSale = await tx.sale.findUniqueOrThrow({
       where: { id: sale.id },
       // ARGUS #59: the sale-completed notification names the buyer when one is
@@ -1208,7 +1218,22 @@ export async function getSaleById(tenantId: string, saleId: string) {
       cashier: { select: { id: true, email: true } },
       // Guest sales have customerId = null; the detail page renders a
       // "Walk-in / Guest" label rather than a blank.
-      customer: { select: { id: true, name: true, phone: true } },
+      customer: {
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          phone2: true,
+          address: true,
+          city: true,
+        },
+      },
+      deliveries: {
+        where: { deletedAt: null },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        include: { address: true },
+      },
       authorizingManager: { select: { id: true, email: true } },
       // ARGUS #1128: the void is the only audit surface for a reversal, so the
       // detail must name the actor and the time it happened.

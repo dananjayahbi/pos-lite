@@ -3,7 +3,8 @@ import { auth } from '@/lib/auth';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { getSaleById, deleteHeldSale, updateSale } from '@/lib/services/sale.service';
-import { UpdateSaleSchema } from '@/lib/validators/sale.validators';
+import { updateSaleFull } from '@/lib/services/sale-edit-full.service';
+import { CreateSaleSchema, UpdateSaleSchema } from '@/lib/validators/sale.validators';
 import { toErrorResponse } from '@/lib/api/error-envelope';
 
 export async function GET(_request: Request, props: { params: Promise<{ id: string }> }) {
@@ -86,6 +87,38 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
       );
     }
 
+    const record = (body ?? {}) as Record<string, unknown>;
+    const isFullEdit = Array.isArray(record.lines);
+    const { id } = await props.params;
+
+    if (isFullEdit) {
+      const fullBody = { ...record };
+      if (fullBody.customerId === null) {
+        delete fullBody.customerId;
+        fullBody.isGuestSale = true;
+      }
+      const fullParsed = CreateSaleSchema.safeParse(fullBody);
+      if (!fullParsed.success) {
+        const errors = fullParsed.error.issues.map((i) => ({
+          path: i.path.join('.'),
+          message: i.message,
+        }));
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: 'VALIDATION_ERROR', message: 'Validation failed', details: errors },
+          },
+          { status: 400 },
+        );
+      }
+      const sale = await updateSaleFull(tenantId, id, session.user.id, {
+        ...fullParsed.data,
+        customerId:
+          record.customerId === null ? null : fullParsed.data.customerId,
+      });
+      return NextResponse.json({ success: true, data: sale });
+    }
+
     const parsed = UpdateSaleSchema.safeParse(body);
     if (!parsed.success) {
       const errors = parsed.error.issues.map((i) => ({
@@ -101,7 +134,6 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
       );
     }
 
-    const { id } = await props.params;
     // Tenant scoping is enforced inside updateSale via the tenantId predicate.
     const sale = await updateSale(tenantId, id, session.user.id, parsed.data);
 

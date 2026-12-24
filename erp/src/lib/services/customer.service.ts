@@ -5,6 +5,7 @@ import type { Gender } from '@/generated/prisma/client';
 import { createAuditLog, createAuditLogInTransaction, AUDIT_ACTIONS } from '@/lib/services/audit.service';
 import { ApiError } from '@/lib/api/errors';
 import { netSpendAfterVoid } from '@/lib/services/customerSpend.core';
+import { normalizeSriLankaPhone } from '@/lib/validators/shared';
 import {
   customerAuditSnapshot,
   type CustomerAuditActor,
@@ -743,6 +744,50 @@ export async function reverseSpendOnVoid(
 }
 
 // ── Spend Tracking ───────────────────────────────────────────────────────────
+
+/**
+ * Keep the customer's delivery details on their profile after a sale is
+ * recorded/edited with "Deliver to customer". The next sale can then
+ * auto-fill recipient name, phone, address and city from the profile.
+ */
+export async function syncCustomerDeliveryProfile(
+  tenantId: string,
+  customerId: string,
+  address: {
+    phone?: string | undefined;
+    phone2?: string | undefined;
+    addressLine1: string;
+    addressLine2?: string | undefined;
+    cityName: string;
+  },
+  tx: TxClient,
+): Promise<void> {
+  const customer = await tx.customer.findFirst({
+    where: { id: customerId, tenantId, deletedAt: null },
+    select: { id: true, phone: true },
+  });
+  if (!customer) return;
+
+  const addressLine = [address.addressLine1, address.addressLine2]
+    .map((value) => value?.trim())
+    .filter(Boolean)
+    .join(', ');
+  const primaryPhone = address.phone ? normalizeSriLankaPhone(address.phone) : null;
+  const secondaryPhone = address.phone2 ? normalizeSriLankaPhone(address.phone2) : null;
+  const phone2 = secondaryPhone ?? (primaryPhone && primaryPhone !== customer.phone ? primaryPhone : null);
+
+  const data: {
+    address?: string;
+    city?: string;
+    phone2?: string;
+  } = {};
+  if (addressLine) data.address = addressLine;
+  if (address.cityName.trim()) data.city = address.cityName.trim();
+  if (phone2) data.phone2 = phone2;
+
+  if (Object.keys(data).length === 0) return;
+  await tx.customer.update({ where: { id: customerId }, data });
+}
 
 export async function addToSpendTotal(
   tenantId: string,

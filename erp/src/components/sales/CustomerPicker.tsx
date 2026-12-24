@@ -22,6 +22,9 @@ export interface PickedCustomer {
   id: string;
   name: string;
   phone: string;
+  phone2?: string | null;
+  address?: string | null;
+  city?: string | null;
 }
 
 interface CustomerPickerProps {
@@ -132,6 +135,9 @@ export function CustomerPicker({
         id: json.data.id,
         name: json.data.name,
         phone: json.data.phone,
+        phone2: json.data.phone2 ?? null,
+        address: json.data.address ?? null,
+        city: json.data.city ?? null,
       });
       toast.success('Customer added and linked to the sale');
       setAddOpen(false);
@@ -215,7 +221,14 @@ export function CustomerPicker({
                   key={customer.id}
                   type="button"
                   onClick={() => {
-                    onChange({ id: customer.id, name: customer.name, phone: customer.phone });
+                    onChange({
+                      id: customer.id,
+                      name: customer.name,
+                      phone: customer.phone,
+                      phone2: customer.phone2 ?? null,
+                      address: customer.address ?? null,
+                      city: customer.city ?? null,
+                    });
                     setSearch('');
                     setDebouncedSearch('');
                     setShowDropdown(false);

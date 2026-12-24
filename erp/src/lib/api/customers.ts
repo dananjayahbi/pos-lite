@@ -29,6 +29,9 @@ export interface CustomerSearchResult {
   id: string;
   name: string;
   phone: string;
+  phone2?: string | null;
+  address?: string | null;
+  city?: string | null;
   creditBalance: string;
   orderCount: number;
 }

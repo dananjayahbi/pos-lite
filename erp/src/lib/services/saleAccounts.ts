@@ -264,25 +264,33 @@ export async function reverseSaleAccounts(
   saleId: string,
   saleReference: string,
 ): Promise<number> {
-  const original = await tx.paymentAccountEntry.findMany({
+  const entries = await tx.paymentAccountEntry.findMany({
     where: {
       tenantId,
-      source: PaymentEntrySource.SALE,
       sourceId: saleId,
+      source: { in: [PaymentEntrySource.SALE, PaymentEntrySource.SALE_REFUND] },
     },
     select: { accountId: true, debit: true, credit: true },
   });
 
-  const reversals = original
-    .map((entry) => {
-      const net = new Decimal(entry.debit).minus(entry.credit);
+  const netByAccount = new Map<string, Decimal>();
+  for (const entry of entries) {
+    const net = new Decimal(entry.debit).minus(entry.credit);
+    netByAccount.set(
+      entry.accountId,
+      (netByAccount.get(entry.accountId) ?? new Decimal(0)).plus(net),
+    );
+  }
+
+  const reversals = Array.from(netByAccount.entries())
+    .map(([accountId, net]) => {
       if (net.equals(0)) return null;
       return {
-        accountId: entry.accountId,
+        accountId,
         source: PaymentEntrySource.SALE_REFUND,
         sourceId: saleId,
         description: `Reversal of sale ${saleReference}`,
-        // Original debited → now credit, and vice versa.
+        // Original debited -> now credit, and vice versa.
         ...(net.greaterThan(0)
           ? { credit: net.toDecimalPlaces(2).toNumber() }
           : { debit: net.abs().toDecimalPlaces(2).toNumber() }),

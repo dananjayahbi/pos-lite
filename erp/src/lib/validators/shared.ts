@@ -140,6 +140,15 @@ export function isValidSriLankaPhone(raw: string): boolean {
   return SL_PHONE_LOCAL_RE.test(digits);
 }
 
+/** Normalise an accepted Sri Lankan number to the stored `+94XXXXXXXXX` form. */
+export function normalizeSriLankaPhone(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (trimmed.length > 20) return null;
+  const digits = trimmed.replace(PHONE_SEPARATORS_RE, '');
+  if (!SL_PHONE_LOCAL_RE.test(digits)) return null;
+  return digits.startsWith('0') ? `+94${digits.slice(1)}` : digits;
+}
+
 export function zSriLankaPhone(
   opts: { message?: string; normalize?: boolean; pattern?: RegExp } = {},
 ) {

@@ -34,7 +34,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SaleDetailModal } from '@/components/pos/SaleDetailModal';
 import { printSaleInvoice } from '@/components/delivery/invoices/printOrderInvoice';
 import { waitForPrintOverlayToClose } from '@/lib/print-session';
-import { SaleEditSheet, type EditableSale } from '@/components/sales/SaleEditSheet';
+import { NewSaleSheet } from '@/components/sales/NewSaleSheet';
 import { saleEmptyState, saleLineCount, saleUnitCount } from '@/components/sales/saleDisplay';
 import { isReturnWindowExpired } from '@/lib/sales/return-window';
 import { paymentMethodLabel } from '@/lib/sales/payment-method-label';
@@ -180,8 +180,8 @@ export function SaleHistoryTable() {
   // Detail modal
   const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
 
-  // Edit sheet (customer / date / delivery charge only)
-  const [editSale, setEditSale] = useState<EditableSale | null>(null);
+  // Edit sheet (same full Record Sale form prefilled from the sale)
+  const [editSaleId, setEditSaleId] = useState<string | null>(null);
 
   // Print invoice
   const [printingSaleId, setPrintingSaleId] = useState<string | null>(null);
@@ -520,10 +520,10 @@ export function SaleHistoryTable() {
                     {canEdit && sale.status === 'COMPLETED' && (
                       <button
                         type="button"
-                        onClick={() => setEditSale(sale as EditableSale)}
+                        onClick={() => setEditSaleId(sale.id)}
                         className="p-1 text-espresso hover:text-terracotta transition-colors"
                         aria-label="Edit sale details"
-                        title="Edit customer, date and delivery charge"
+                        title="Edit sale (same form as Add Sale)"
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
@@ -681,11 +681,14 @@ export function SaleHistoryTable() {
       />
 
       {/* Edit sheet â€” customer, accounting date and delivery charge only */}
-      <SaleEditSheet
-        sale={editSale}
-        open={editSale !== null}
+      <NewSaleSheet
+        open={editSaleId !== null}
+        editingSaleId={editSaleId}
         onOpenChange={(open) => {
-          if (!open) setEditSale(null);
+          if (!open) setEditSaleId(null);
+        }}
+        onSuccess={() => {
+          void queryClient.invalidateQueries({ queryKey: [SALES_QUERY_KEY] });
         }}
       />
     </div>

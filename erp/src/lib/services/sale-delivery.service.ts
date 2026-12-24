@@ -206,6 +206,92 @@ export async function createSaleDeliveryInTx(
  * already handed to the courier is left alone (the carrier cannot be recalled
  * from here); the returned status explains why.
  */
+/**
+ * Apply an edited sale's delivery changes without changing the order ref.
+ * Updates the pre-dispatch delivery, address and line snapshots in place.
+ */
+export async function updateSaleDeliveryInTx(
+  tx: TxClient,
+  tenantId: string,
+  userId: string,
+  input: CreateSaleDeliveryInput & { deliveryId: string; addressId?: string | null },
+): Promise<void> {
+  const goodsAmount = new Decimal(input.goodsAmount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const shippingFee = new Decimal(input.shippingFee).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+  const paymentPending = input.paymentPending === true;
+  const paymentStatus = paymentPending ? 'PENDING' : 'PAID';
+
+  await tx.delivery.update({
+    where: { id: input.deliveryId },
+    data: {
+      customerId: input.customerId,
+      codAmount: goodsAmount.toFixed(2),
+      codCollectableAmount:
+        paymentPending && input.codCollectableAmount !== undefined
+          ? new Decimal(input.codCollectableAmount).toFixed(2)
+          : null,
+      declaredValue: goodsAmount.toFixed(2),
+      itemCount: input.itemCount,
+      shippingFee: shippingFee.toFixed(2),
+      paymentStatus,
+      totalWeightKg:
+        input.totalWeightKg !== undefined
+          ? new Decimal(input.totalWeightKg).toFixed(2)
+          : null,
+    },
+  });
+
+  const addressData = {
+    customerId: input.customerId,
+    fullName: input.address.fullName,
+    phone: input.address.phone,
+    phone2: input.address.phone2?.trim() || null,
+    addressLine1: input.address.addressLine1,
+    addressLine2: input.address.addressLine2 ?? null,
+    cityName: input.address.cityName,
+    cityId: input.address.cityId ?? null,
+    districtName: input.address.districtName ?? null,
+    districtId: input.address.districtId ?? null,
+    postalCode: input.address.postalCode ?? null,
+  };
+  if (input.addressId) {
+    await tx.shippingAddress.update({ where: { id: input.addressId }, data: addressData });
+  } else {
+    const address = await tx.shippingAddress.create({ data: { tenantId, ...addressData } });
+    await tx.delivery.update({
+      where: { id: input.deliveryId },
+      data: { addressId: address.id },
+    });
+  }
+
+  await tx.deliveryLine.deleteMany({ where: { deliveryId: input.deliveryId } });
+  if (input.lines.length > 0) {
+    await tx.deliveryLine.createMany({
+      data: input.lines.map((line) => ({
+        tenantId,
+        deliveryId: input.deliveryId,
+        variantId: line.variantId,
+        productNameSnapshot: line.productNameSnapshot,
+        skuSnapshot: line.sku,
+        quantity: line.quantity,
+        unitPrice: new Decimal(line.unitPrice).toFixed(2),
+        lineTotal: new Decimal(line.lineTotal).toFixed(2),
+      })),
+    });
+  }
+
+  await tx.deliveryEvent.create({
+    data: {
+      tenantId,
+      deliveryId: input.deliveryId,
+      status: 'PENDING_DISPATCH',
+      source: 'INTERNAL',
+      createdById: userId,
+      remarks: 'Delivery details updated with the edited sale',
+    },
+  });
+}
+
 export async function cancelSaleDeliveryInTx(
   tx: TxClient,
   tenantId: string,
