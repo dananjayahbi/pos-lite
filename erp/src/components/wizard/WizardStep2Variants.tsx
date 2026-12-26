@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { useProductWizardStore } from '@/stores/productWizardStore';
 import { PackSizeChipInput } from './PackSizeChipInput';
@@ -9,6 +9,8 @@ import { VariantsEditor } from './VariantsEditor';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { ArrowLeft, ArrowRight, AlertCircle } from 'lucide-react';
+import { useRawMaterialUnits } from '@/hooks/useRawMaterialUnits';
+import { isValidQuantityForUnit, quantityValidationMessage } from '@/lib/units/quantity.core';
 
 interface VariantRow {
   combinationKey: string;
@@ -20,6 +22,7 @@ interface VariantRow {
   costPrice: string;
   retailPrice: string;
   wholesalePrice: string;
+  unit: string;
   lowStockThreshold: number;
   selected: boolean;
   imageUrls: string[];
@@ -64,6 +67,7 @@ function generateMatrix(
   packSizes: string[],
   productName: string,
   existing: VariantRow[],
+  defaultUnit: string,
 ): VariantRow[] {
   const existingMap = new Map(existing.map((v) => [v.combinationKey, v]));
 
@@ -88,6 +92,7 @@ function generateMatrix(
           costPrice: '',
           retailPrice: '',
           wholesalePrice: '',
+          unit: defaultUnit,
           lowStockThreshold: 5,
           selected: true,
           imageUrls: [],
@@ -105,6 +110,10 @@ export function WizardStep2Variants() {
   const setStep2Data = useProductWizardStore((s) => s.setStep2Data);
 
   const productName = step1Data?.name ?? '';
+  const { data: unitsData } = useRawMaterialUnits();
+  const units = (unitsData?.data ?? []).filter((unit) => unit.isActive);
+  const defaultUnit =
+    units.find((unit) => unit.key === 'UNITS')?.key ?? units[0]?.key ?? 'UNITS';
 
   const [forms, setForms] = useState<string[]>(() => {
     if (step2Data?.variants.length) {
@@ -145,11 +154,12 @@ export function WizardStep2Variants() {
         costPrice: v.costPrice > 0 ? String(v.costPrice) : '',
         retailPrice: v.retailPrice > 0 ? String(v.retailPrice) : '',
         wholesalePrice: v.wholesalePrice ? String(v.wholesalePrice) : '',
+        unit: v.unit ?? defaultUnit,
         lowStockThreshold: v.lowStockThreshold,
         selected: true,
         imageUrls: v.imageUrls ?? [],
       }))
-    : generateMatrix(forms, packSizes, productName, []);
+    : generateMatrix(forms, packSizes, productName, [], defaultUnit);
 
   const { control, register, handleSubmit, setValue, watch, getValues } =
     useForm<VariantFormData>({
@@ -161,35 +171,31 @@ export function WizardStep2Variants() {
     name: 'variants',
   });
 
-  const handleFormsChange = useCallback(
-    (newForms: string[]) => {
-      setForms(newForms);
-      const currentVariants = getValues('variants');
-      const matrix = generateMatrix(
-        newForms,
-        packSizes,
-        productName,
-        currentVariants,
-      );
-      replace(matrix);
-    },
-    [packSizes, productName, getValues, replace],
-  );
+  const handleFormsChange = (newForms: string[]) => {
+    setForms(newForms);
+    const currentVariants = getValues('variants');
+    const matrix = generateMatrix(
+      newForms,
+      packSizes,
+      productName,
+      currentVariants,
+      defaultUnit,
+    );
+    replace(matrix);
+  };
 
-  const handlePackSizesChange = useCallback(
-    (newPackSizes: string[]) => {
-      setPackSizes(newPackSizes);
-      const currentVariants = getValues('variants');
-      const matrix = generateMatrix(
-        forms,
-        newPackSizes,
-        productName,
-        currentVariants,
-      );
-      replace(matrix);
-    },
-    [forms, productName, getValues, replace],
-  );
+  const handlePackSizesChange = (newPackSizes: string[]) => {
+    setPackSizes(newPackSizes);
+    const currentVariants = getValues('variants');
+    const matrix = generateMatrix(
+      forms,
+      newPackSizes,
+      productName,
+      currentVariants,
+      defaultUnit,
+    );
+    replace(matrix);
+  };
 
   const onSubmit = (data: VariantFormData) => {
     setError(null);
@@ -215,6 +221,23 @@ export function WizardStep2Variants() {
         );
         return;
       }
+      const unit = units.find((entry) => entry.key === (v.unit || defaultUnit));
+      if (!unit) {
+        setError(`Variant ${v.sku || v.combinationKey} must select a unit.`);
+        return;
+      }
+      if (v.initialStock !== '' && !Number.isNaN(parseFloat(v.initialStock))) {
+        if (
+          !isValidQuantityForUnit(parseFloat(v.initialStock), unit.allowDecimal, {
+            positive: false,
+          })
+        ) {
+          setError(
+            `Variant ${v.sku || v.combinationKey} opening stock: ${quantityValidationMessage(unit.allowDecimal, 'Opening stock')}`,
+          );
+          return;
+        }
+      }
     }
 
     setStep2Data({
@@ -225,6 +248,7 @@ export function WizardStep2Variants() {
           lowStockThreshold: number;
           form?: string;
           packSize?: string;
+          unit?: string;
           wholesalePrice?: number;
           sku?: string;
           barcode?: string;
@@ -233,7 +257,8 @@ export function WizardStep2Variants() {
         } = {
           costPrice: parseFloat(v.costPrice),
           retailPrice: parseFloat(v.retailPrice),
-          lowStockThreshold: v.lowStockThreshold,
+          unit: v.unit || defaultUnit,
+          lowStockThreshold: Number(v.lowStockThreshold) || 0,
           imageUrls: v.imageUrls ?? [],
         };
         if (v.form) variant.form = v.form;
@@ -242,7 +267,7 @@ export function WizardStep2Variants() {
           variant.wholesalePrice = parseFloat(v.wholesalePrice);
         if (v.sku) variant.sku = v.sku;
         if (v.barcode) variant.barcode = v.barcode;
-        if (v.initialStock) variant.initialStock = parseInt(v.initialStock, 10);
+        if (v.initialStock) variant.initialStock = parseFloat(v.initialStock);
         return variant;
       }),
     });
@@ -291,6 +316,7 @@ export function WizardStep2Variants() {
           setValue={setValue}
           watch={watch}
           canViewCost
+          units={units}
         />
       )}
 

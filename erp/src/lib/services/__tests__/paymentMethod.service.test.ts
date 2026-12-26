@@ -7,6 +7,7 @@ import {
   resolveSalePaymentMethod,
 } from '@/lib/services/paymentMethod.service';
 import {
+  defaultDirectionForBehavior,
   isAccountTypeAllowedForBehavior,
   PAYMENT_METHOD_ALLOWED_ACCOUNT_TYPES,
 } from '@/lib/payments/payment-method-rules';
@@ -127,6 +128,30 @@ describe('resolveSalePaymentMethod', () => {
     await expect(
       resolveSalePaymentMethod(client as never, 't1', 'm1', 'CARD'),
     ).rejects.toMatchObject({ status: 422, code: 'PAYMENT_METHOD_UNAVAILABLE' });
+  });
+
+  it('rejects an outbound-only method for a sale', async () => {
+    const client = makeClient();
+    client.paymentMethodOption.findFirst.mockResolvedValue({
+      id: 'm1',
+      behavior: 'BANK_TRANSFER',
+      direction: 'OUTBOUND',
+      isActive: true,
+    });
+    await expect(
+      resolveSalePaymentMethod(client as never, 't1', 'm1'),
+    ).rejects.toMatchObject({ status: 422, code: 'PAYMENT_METHOD_UNAVAILABLE' });
+  });
+});
+
+describe('payment method direction defaults', () => {
+  it('defaults Cash + Bank Transfer to BOTH and the rest to INBOUND', () => {
+    expect(defaultDirectionForBehavior('CASH')).toBe('BOTH');
+    expect(defaultDirectionForBehavior('BANK_TRANSFER')).toBe('BOTH');
+    expect(defaultDirectionForBehavior('CARD')).toBe('INBOUND');
+    expect(defaultDirectionForBehavior('LANKAQR')).toBe('INBOUND');
+    expect(defaultDirectionForBehavior('DIGITAL_GATEWAY')).toBe('INBOUND');
+    expect(defaultDirectionForBehavior('COD')).toBe('INBOUND');
   });
 });
 
@@ -268,6 +293,7 @@ describe('ensureDefaultPaymentMethods', () => {
       code: 'COD',
       name: 'COD',
       behavior: 'COD',
+      direction: 'INBOUND',
       isSystem: true,
       isActive: true,
       allowSplit: true,

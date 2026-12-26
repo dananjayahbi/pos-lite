@@ -17,6 +17,7 @@ import { ChevronLeft, ChevronRight, History } from 'lucide-react';
 import { useStockMovements } from '@/hooks/useStockMovements';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 
 // ── Reason badge ─────────────────────────────────────────────────────────────
 
@@ -182,7 +183,7 @@ export function StockHistoryTab({ productId }: StockHistoryTabProps) {
                 (m: {
                   id: string;
                   createdAt: string;
-                  variant: { sku: string };
+                  variant: { sku: string; unitShortLabel?: string };
                   reason: string;
                   quantityDelta: number;
                   quantityBefore: number;
@@ -211,11 +212,12 @@ export function StockHistoryTab({ productId }: StockHistoryTabProps) {
                         }
                       >
                         {m.quantityDelta > 0 ? '+' : ''}
-                        {m.quantityDelta}
+                        {formatQuantityWithUnit(m.quantityDelta, m.variant?.unitShortLabel)}
                       </span>
                     </TableCell>
                     <TableCell className="font-mono text-sm text-espresso whitespace-nowrap">
-                      {m.quantityBefore} → {m.quantityAfter}
+                      {formatQuantityWithUnit(m.quantityBefore, m.variant?.unitShortLabel)} →{' '}
+                      {formatQuantityWithUnit(m.quantityAfter, m.variant?.unitShortLabel)}
                     </TableCell>
                     <TableCell className="font-body text-sm text-espresso truncate max-w-[160px]">
                       {m.actor ? staffDisplayName(m.actor.email) : '-'}

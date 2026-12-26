@@ -6,24 +6,48 @@
  */
 
 export type PODiscountType = 'PERCENTAGE' | 'FIXED';
+export type POLineType = 'PRODUCT' | 'RAW_MATERIAL';
 
 /** Server-derived payment state; a part payment is not "Unpaid" (ARGUS #228). */
 export type PurchaseOrderPaymentState = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | 'CANCELLED';
+
+/** True while a draft line is still missing its item, quantity or cost. */
+export function isLineDraftIncomplete(line: POLineDraft | undefined): boolean {
+  if (!line) return false;
+  const noItem =
+    line.lineType === 'RAW_MATERIAL' ? !line.rawMaterialId : !line.variantId;
+  const qtyInvalid =
+    !Number.isFinite(line.orderedQty) ||
+    line.orderedQty <= 0 ||
+    (line.unitAllowDecimal === false && !Number.isInteger(line.orderedQty));
+  const costInvalid = !Number.isFinite(line.expectedCostPrice) || line.expectedCostPrice < 0;
+  return noItem || qtyInvalid || costInvalid;
+}
 
 /** One editable row in the create form, before it becomes an API line. */
 export interface POLineDraft {
   /** Stable React key; never sent to the server. */
   key: string;
+  lineType: POLineType;
   variantId: string;
+  rawMaterialId: string;
   /** Human label for the summary panel. */
   label: string;
+  /** Unit short label shown next to quantity. */
+  unit: string;
+  /** Whether this line's unit allows fractional quantities. */
+  unitAllowDecimal?: boolean | undefined;
   orderedQty: number;
+  /** Raw text while a decimal quantity is being typed. */
+  orderedQtyInput?: string | undefined;
   expectedCostPrice: number;
 }
 
 export interface POLine {
   id: string;
-  variantId: string;
+  lineType?: POLineType;
+  variantId?: string | null;
+  rawMaterialId?: string | null;
   productNameSnapshot: string;
   variantDescriptionSnapshot: string;
   orderedQty: number;
@@ -35,8 +59,11 @@ export interface POLine {
     sku: string;
     form?: string | null;
     packSize?: string | null;
+    unitName?: string;
+    unitShortLabel?: string;
+    unitAllowDecimal?: boolean;
     product?: { name: string } | null;
-  };
+  } | null;
 }
 
 export interface PurchaseOrderDetail {
@@ -61,7 +88,10 @@ export interface PurchaseOrderDetail {
   outstanding?: string | number;
   paymentState?: PurchaseOrderPaymentState;
   paymentTermDays: number | null;
+  paymentMethodOptionId?: string | null;
+  paymentMethodName?: string | null;
   paymentAccountId: string | null;
+  paymentAccountName?: string | null;
   paidAt: string | null;
   createdAt: string;
   /** Server-computed: false once any line has been received. */
@@ -144,8 +174,15 @@ export interface UpdatePurchaseOrderPayload {
   discountType?: PODiscountType | null | undefined;
   discountValue?: number | undefined;
   paymentTermDays?: number | null | undefined;
+  paymentMethodOptionId?: string | null | undefined;
   paymentAccountId?: string | null | undefined;
-  lines?: Array<{ variantId: string; orderedQty: number; expectedCostPrice: number }> | undefined;
+  lines?: Array<{
+    lineType?: POLineType | undefined;
+    variantId?: string | undefined;
+    rawMaterialId?: string | undefined;
+    orderedQty: number;
+    expectedCostPrice: number;
+  }> | undefined;
 }
 
 /** Payload accepted by `POST /api/store/purchase-orders/:id/payments`. */

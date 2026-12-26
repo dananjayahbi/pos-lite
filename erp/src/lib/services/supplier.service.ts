@@ -331,6 +331,14 @@ export async function getSuppliers(tenantId: string, options: GetSuppliersOption
                 actualCostPrice: true,
               },
             },
+            rawMaterialLines: {
+              select: {
+                orderedQty: true,
+                receivedQty: true,
+                expectedCostPrice: true,
+                actualCostPrice: true,
+              },
+            },
             payments: { select: { amount: true } },
           },
         },
@@ -353,7 +361,15 @@ export async function getSuppliers(tenantId: string, options: GetSuppliersOption
           // uses received quantities at actual cost rather than the expected
           // order total.
           payableAmount: computePurchaseOrderPayable(
-            po.lines,
+            [
+              ...po.lines,
+              ...po.rawMaterialLines.map((line) => ({
+                orderedQty: line.orderedQty.toNumber(),
+                receivedQty: line.receivedQty.toNumber(),
+                expectedCostPrice: line.expectedCostPrice,
+                actualCostPrice: line.actualCostPrice,
+              })),
+            ],
             po.discountAmount,
             po.totalAmount,
           ).payable,

@@ -62,7 +62,7 @@ export async function GET(
       _count: {
         select: {
           products: {
-            where: { isArchived: false, deletedAt: null },
+            where: { isArchived: false, deletedAt: null, showOnWebsite: true },
           },
         },
       },

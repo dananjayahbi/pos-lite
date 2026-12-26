@@ -7,6 +7,9 @@ export interface StockTakeItemVariant {
   barcode: string | null;
   form: string | null;
   packSize: string | null;
+  unit?: string;
+  unitShortLabel?: string;
+  unitAllowDecimal?: boolean;
   product: {
     name: string;
     category: { name: string };

@@ -27,12 +27,14 @@ import { useSession } from 'next-auth/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useState } from 'react';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 
 interface ReturnLineData {
   id: string;
   productNameSnapshot: string;
   variantDescriptionSnapshot: string;
   quantity: number;
+  unitShortLabel?: string;
   unitPrice: number | string;
   lineRefundAmount: number | string;
   isRestocked: boolean;
@@ -234,7 +236,7 @@ export function ReturnDetailModal({
                       {line.variantDescriptionSnapshot || '-'}
                     </TableCell>
                     <TableCell className="font-body text-xs text-espresso text-center">
-                      {line.quantity}
+                      {formatQuantityWithUnit(line.quantity, line.unitShortLabel)}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-espresso text-right">
                       {formatRupee(line.lineRefundAmount)}

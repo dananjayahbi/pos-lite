@@ -5,6 +5,8 @@ import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { StockTakeItemUpdateSchema } from '@/lib/validators/stock-take.validators';
 import { canEditStockTake } from '@/lib/services/stockTakePolicy.core';
+import { getRawMaterialUnitMap } from '@/lib/services/rawMaterialUnit.service';
+import { isValidQuantityForUnit } from '@/lib/units/quantity.core';
 
 export async function PATCH(
   request: NextRequest,
@@ -88,6 +90,7 @@ export async function PATCH(
     // Fetch current item to compute discrepancy
     const currentItem = await prisma.stockTakeItem.findFirst({
       where: { id: itemId, sessionId },
+      include: { variant: { select: { unit: true } } },
     });
 
     if (!currentItem) {
@@ -95,6 +98,27 @@ export async function PATCH(
         { success: false, error: { code: 'NOT_FOUND', message: 'Stock take item not found' } },
         { status: 404 },
       );
+    }
+
+    if (parsed.data.countedQuantity !== undefined && parsed.data.countedQuantity !== null) {
+      const unitOption = (await getRawMaterialUnitMap(tenantId)).get(
+        currentItem.variant.unit,
+      );
+      const allowDecimal = unitOption?.allowDecimal === true;
+      if (!isValidQuantityForUnit(parsed.data.countedQuantity, allowDecimal, { positive: false })) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: allowDecimal
+                ? 'Counted quantity must be a non-negative number with up to 4 decimal places'
+                : `Counted quantity must be a whole number for ${unitOption?.name ?? 'this unit'}`,
+            },
+          },
+          { status: 400 },
+        );
+      }
     }
 
     const updateData: {
@@ -111,7 +135,9 @@ export async function PATCH(
       updateData.discrepancy =
         parsed.data.countedQuantity === null
           ? null
-          : parsed.data.countedQuantity - currentItem.systemQuantity;
+          : Number(
+              (parsed.data.countedQuantity - currentItem.systemQuantity).toFixed(4),
+            );
     }
 
     if (parsed.data.isRecounted !== undefined) {

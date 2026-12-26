@@ -9,6 +9,7 @@ import { toCsvLines } from '@/lib/export';
 import { Prisma } from '@/generated/prisma/client';
 import { LOW_STOCK_SQL_PREDICATE } from '@/lib/inventory/lowStockPredicate';
 import { LOW_STOCK_OVERRIDE_MAX } from '@/lib/inventory/lowStockThreshold';
+import { getRawMaterialUnitMap } from '@/lib/services/rawMaterialUnit.service';
 
 interface LowStockRow {
   id: string;
@@ -23,6 +24,8 @@ interface LowStockRow {
   product_name: string;
   category_name: string;
   shortfall: number;
+  unit?: string | null;
+  unit_short_label?: string;
 }
 
 export async function GET(request: NextRequest) {
@@ -54,10 +57,31 @@ export async function GET(request: NextRequest) {
     // XC-01: threshold=abc used to be parseInt→NaN→silent empty 200 (BUG-81)
     // and >int4 crashed with 500 (BUG-82). ARGUS #216: a huge value is also a
     // nonsense shortfall, so it returns 400 instead of being clamped to int4.
-    const threshold = parseQueryInt(searchParams, 'threshold', {
-      min: 0,
-      max: LOW_STOCK_OVERRIDE_MAX,
-    });
+    const thresholdRaw = searchParams.get('threshold');
+    let threshold: number | null = null;
+    if (thresholdRaw !== null) {
+      const trimmed = thresholdRaw.trim();
+      const parsed = Number(trimmed);
+      if (
+        trimmed === '' ||
+        !/^\d+(\.\d{1,4})?$/.test(trimmed) ||
+        !Number.isFinite(parsed) ||
+        parsed > LOW_STOCK_OVERRIDE_MAX
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: `threshold must be a number between 0 and ${LOW_STOCK_OVERRIDE_MAX} with up to 4 decimal places`,
+              details: [{ path: 'threshold', message: 'Invalid threshold' }],
+            },
+          },
+          { status: 400 },
+        );
+      }
+      threshold = parsed;
+    }
     const page = parseQueryInt(searchParams, 'page', { default: 1, min: 1 }) ?? 1;
     const limit = parseQueryInt(searchParams, 'limit', { default: 25, min: 1, max: 100 }) ?? 25;
 
@@ -73,9 +97,9 @@ export async function GET(request: NextRequest) {
               WHERE pv."tenantId" = ${tenantId}
                 AND pv."deletedAt" IS NULL
                 AND p."deletedAt" IS NULL
-                AND p."isArchived" = false
+                AND p."isArchived" = false AND p."lowStockAlertsEnabled" = true
                 AND pv."lowStockThreshold" > 0
-                AND pv."stockQuantity" <= ${threshold}::int
+                AND pv."stockQuantity" <= ${threshold}::double precision
             `
           : await prisma.$queryRaw<[{ count: bigint }]>`
               SELECT COUNT(*) as count FROM product_variants pv
@@ -83,7 +107,7 @@ export async function GET(request: NextRequest) {
               WHERE pv."tenantId" = ${tenantId}
                 AND pv."deletedAt" IS NULL
                 AND p."deletedAt" IS NULL
-                AND p."isArchived" = false
+                AND p."isArchived" = false AND p."lowStockAlertsEnabled" = true
                 AND ${Prisma.raw(LOW_STOCK_SQL_PREDICATE)}
             `;
 
@@ -101,9 +125,9 @@ export async function GET(request: NextRequest) {
           WHERE pv."tenantId" = ${tenantId}
             AND pv."deletedAt" IS NULL
             AND p."deletedAt" IS NULL
-            AND p."isArchived" = false
+            AND p."isArchived" = false AND p."lowStockAlertsEnabled" = true
             AND pv."lowStockThreshold" > 0
-            AND pv."stockQuantity" <= ${threshold}::int
+            AND pv."stockQuantity" <= ${threshold}::double precision
         `
       : await prisma.$queryRaw<[{ count: bigint }]>`
           SELECT COUNT(*) as count FROM product_variants pv
@@ -111,7 +135,7 @@ export async function GET(request: NextRequest) {
           WHERE pv."tenantId" = ${tenantId}
             AND pv."deletedAt" IS NULL
             AND p."deletedAt" IS NULL
-            AND p."isArchived" = false
+            AND p."isArchived" = false AND p."lowStockAlertsEnabled" = true
             AND ${Prisma.raw(LOW_STOCK_SQL_PREDICATE)}
         `;
 
@@ -124,26 +148,26 @@ export async function GET(request: NextRequest) {
 
     const variants = threshold != null
       ? await prisma.$queryRaw<LowStockRow[]>`
-          SELECT pv.id, pv.sku, pv.form, pv."packSize" as pack_size,
+          SELECT pv.id, pv.sku, pv.form, pv."packSize" as pack_size, pv.unit as unit,
             pv."stockQuantity" as stock_quantity, pv."lowStockThreshold" as low_stock_threshold,
-            ${threshold}::int as effective_threshold,
+            ${threshold}::double precision as effective_threshold,
             pv."retailPrice"::text as retail_price,
             p.name as product_name, c.name as category_name,
-            (${threshold}::int - pv."stockQuantity") as shortfall
+            (${threshold}::double precision - pv."stockQuantity") as shortfall
           FROM product_variants pv
           JOIN products p ON pv."productId" = p.id
           JOIN categories c ON p."categoryId" = c.id
           WHERE pv."tenantId" = ${tenantId}
             AND pv."deletedAt" IS NULL
             AND p."deletedAt" IS NULL
-            AND p."isArchived" = false
+            AND p."isArchived" = false AND p."lowStockAlertsEnabled" = true
             AND pv."lowStockThreshold" > 0
-            AND pv."stockQuantity" <= ${threshold}::int
+            AND pv."stockQuantity" <= ${threshold}::double precision
           ORDER BY shortfall DESC
           LIMIT ${queryLimit} OFFSET ${queryOffset}
         `
       : await prisma.$queryRaw<LowStockRow[]>`
-          SELECT pv.id, pv.sku, pv.form, pv."packSize" as pack_size,
+          SELECT pv.id, pv.sku, pv.form, pv."packSize" as pack_size, pv.unit as unit,
             pv."stockQuantity" as stock_quantity, pv."lowStockThreshold" as low_stock_threshold,
             pv."lowStockThreshold" as effective_threshold,
             pv."retailPrice"::text as retail_price,
@@ -155,11 +179,17 @@ export async function GET(request: NextRequest) {
           WHERE pv."tenantId" = ${tenantId}
             AND pv."deletedAt" IS NULL
             AND p."deletedAt" IS NULL
-            AND p."isArchived" = false
+            AND p."isArchived" = false AND p."lowStockAlertsEnabled" = true
             AND ${Prisma.raw(LOW_STOCK_SQL_PREDICATE)}
           ORDER BY shortfall DESC
           LIMIT ${queryLimit} OFFSET ${queryOffset}
         `;
+
+    const unitMap = await getRawMaterialUnitMap(tenantId);
+    const enrichedVariants = variants.map((row) => ({
+      ...row,
+      unit_short_label: unitMap.get(row.unit ?? '')?.shortLabel ?? row.unit ?? '',
+    }));
 
     if (isCsv) {
       const today = new Date().toISOString().split('T')[0];
@@ -174,6 +204,7 @@ export async function GET(request: NextRequest) {
           'SKU',
           'Form',
           'Pack Size',
+          'Unit',
           'Current Stock',
           // ARGUS #214: the list predicate used the override; label the applied
           // value and keep the variant's own threshold beside it.
@@ -182,12 +213,13 @@ export async function GET(request: NextRequest) {
           'Shortfall',
           'Retail Price',
         ],
-        variants.map((v) => [
+        enrichedVariants.map((v) => [
           v.product_name,
           v.category_name,
           v.sku,
           v.form ?? '',
           v.pack_size ?? '',
+          v.unit_short_label ?? '',
           v.stock_quantity,
           v.effective_threshold,
           v.low_stock_threshold,
@@ -207,7 +239,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: variants,
+      data: enrichedVariants,
       meta: {
         total,
         page,

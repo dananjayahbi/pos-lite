@@ -63,7 +63,7 @@ export async function GET(
       tenantId: tenant.id,
       deletedAt: null,
       form: { not: null },
-      product: { isArchived: false, deletedAt: null },
+      product: { isArchived: false, deletedAt: null, showOnWebsite: true },
     },
     select: { form: true },
     distinct: ['form'],

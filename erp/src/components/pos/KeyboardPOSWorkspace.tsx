@@ -15,6 +15,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { usePOSProducts } from '@/hooks/usePOSProducts';
 import { useBarcodeScanner, useBarcodeScanToCart } from '@/hooks/useBarcodeScanner';
 import { useCartStore } from '@/stores/cartStore';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import { focusPOSBarcodeInput } from '@/lib/pos/keyboard';
 import { formatRupee } from '@/lib/format';
 import type { LankaQrSettings } from '@/lib/payments/lanka-qr-config';
@@ -137,11 +138,15 @@ export function KeyboardPOSWorkspace({ shiftId, lankaQr }: KeyboardPOSWorkspaceP
         unitPrice: Number(variant.retailPrice),
         quantity: 1,
         stockQuantity: variant.stockQuantity,
+        unitShortLabel: variant.unitShortLabel,
+        unitAllowDecimal: variant.unitAllowDecimal,
         taxRule: product.taxRule ?? 'STANDARD_VAT',
         ...(product.category?.id ? { categoryId: product.category.id } : {}),
       });
       if (result.limited) {
-        toast.warning(`Only ${variant.stockQuantity} in stock for ${product.name}`);
+        toast.warning(
+          `Only ${formatQuantityWithUnit(variant.stockQuantity, variant.unitShortLabel)} in stock for ${product.name}`,
+        );
         showFeedback({ type: 'warning', text: `Stock limit - ${product.name}` });
       } else {
         toast.success(`Added ${product.name} to cart`);
@@ -181,7 +186,7 @@ export function KeyboardPOSWorkspace({ shiftId, lankaQr }: KeyboardPOSWorkspaceP
       if (!/^[a-zA-Z0-9._-]{4,40}$/.test(code)) return null;
       try {
         const res = await fetch(
-          `/api/store/products?search=${encodeURIComponent(code)}&limit=10`,
+          `/api/store/products?search=${encodeURIComponent(code)}&showOnPos=true&limit=10`,
         );
         if (!res.ok) return null;
         const json = await res.json();
@@ -417,7 +422,9 @@ export function KeyboardPOSWorkspace({ shiftId, lankaQr }: KeyboardPOSWorkspaceP
                                   outOfStock ? 'text-[#9B2226]' : 'text-mist-ink'
                                 }`}
                               >
-                                {outOfStock ? 'Out of stock' : `${row.variant.stockQuantity} in stock`}
+                                {outOfStock
+                                  ? 'Out of stock'
+                                  : `${formatQuantityWithUnit(row.variant.stockQuantity, row.variant.unitShortLabel)} in stock`}
                               </p>
                             </div>
                             <kbd

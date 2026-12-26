@@ -61,6 +61,10 @@ export async function GET(request: Request) {
           barcode: variant.barcode,
           form: variant.form,
           packSize: variant.packSize,
+          unit: variant.unit,
+          unitName: variant.unitName,
+          unitShortLabel: variant.unitShortLabel,
+          unitAllowDecimal: variant.unitAllowDecimal,
           stockQuantity: variant.stockQuantity,
           lowStockThreshold: variant.lowStockThreshold,
           ...(canViewCost

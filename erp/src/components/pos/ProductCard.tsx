@@ -24,7 +24,7 @@ export function ProductCard({
   onFocus,
 }: ProductCardProps) {
   const variants = product.variants ?? [];
-  const { totalStock, outOfStock, hasLowStockVariant, lowStockVariantCount } =
+  const { outOfStock, hasLowStockVariant, lowStockVariantCount } =
     productCardStockState(variants);
 
   // Icon-size surface: prefer the generated thumbnail; fall back to the full
@@ -49,6 +49,8 @@ export function ProductCard({
   const minPrice = variants.length > 0
     ? Math.min(...variants.map((v) => v.retailPrice))
     : 0;
+  const singleUnitLabel =
+    variants.length === 1 ? variants[0]?.unitShortLabel?.trim() : undefined;
 
   const handleClick = () => {
     if (outOfStock) {
@@ -136,6 +138,9 @@ export function ProductCard({
         </p>
         <p className="font-mono text-[13px] text-terracotta">
           {formatRupee(minPrice)}
+          {singleUnitLabel ? (
+            <span className="ml-0.5 font-body text-[10px] text-mist-ink">/ {singleUnitLabel}</span>
+          ) : null}
         </p>
       </div>
 

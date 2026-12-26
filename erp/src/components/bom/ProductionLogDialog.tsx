@@ -21,6 +21,10 @@ import {
   useProduceGoods,
 } from '@/hooks/useBom';
 import { factoryFeedErrorMessage } from '@/components/raw-materials/factoryDashboardState';
+import {
+  formatQuantityWithUnit,
+  isValidQuantityForUnit,
+} from '@/lib/units/quantity.core';
 
 interface ProductionLogDialogProps {
   bomId: string | null;
@@ -41,7 +45,11 @@ export function ProductionLogDialog({ bomId, onClose }: ProductionLogDialogProps
   const [error, setError] = useState<string | null>(null);
 
   const qty = Number(quantity);
-  const validQty = Number.isInteger(qty) && qty > 0;
+  const bomAllowDecimal = bomData?.data?.variantAllowDecimal === true;
+  const validQty =
+    quantity.trim() !== '' &&
+    /^\d+(\.\d+)?$/.test(quantity.trim()) &&
+    isValidQuantityForUnit(qty, bomAllowDecimal, { positive: true });
 
   const {
     data: planData,
@@ -50,6 +58,15 @@ export function ProductionLogDialog({ bomId, onClose }: ProductionLogDialogProps
     isFetching: planFetching,
     refetch: refetchPlan,
   } = useProductionPlan(bomId, validQty ? qty : 0);
+
+  const unitLabel =
+    bomData?.data?.variantUnitShortLabel ??
+    planData?.data?.variantUnitShortLabel ??
+    'unit';
+  const allowDecimal =
+    bomData?.data?.variantAllowDecimal ??
+    planData?.data?.variantAllowDecimal ??
+    false;
 
   useEffect(() => {
     if (bomId) {
@@ -77,8 +94,8 @@ export function ProductionLogDialog({ bomId, onClose }: ProductionLogDialogProps
         const batch = json?.data?.batchNumber;
         toast.success(
           batch
-            ? `Production of ${qty} unit(s) logged - batch ${batch}`
-            : `Production of ${qty} unit(s) logged`,
+            ? `Production of ${formatQuantityWithUnit(qty, unitLabel)} logged - batch ${batch}`
+            : `Production of ${formatQuantityWithUnit(qty, unitLabel)} logged`,
         );
         onClose();
       })
@@ -129,16 +146,23 @@ export function ProductionLogDialog({ bomId, onClose }: ProductionLogDialogProps
           ) : null}
 
           <div className="space-y-2">
-            <Label htmlFor="prod-qty">Quantity produced</Label>
+            <Label htmlFor="prod-qty">
+              Quantity produced ({unitLabel})
+            </Label>
             <Input
               id="prod-qty"
               type="number"
-              min={1}
-              step={1}
+              min={allowDecimal ? 0.0001 : 1}
+              step={allowDecimal ? 'any' : 1}
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
               placeholder="1"
             />
+            <p className="text-xs text-mist-ink">
+              {allowDecimal
+                ? 'Decimal quantities are allowed for this unit.'
+                : 'Whole numbers only for this unit.'}
+            </p>
           </div>
 
           {planError ? (

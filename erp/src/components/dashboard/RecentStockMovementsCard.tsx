@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { RefreshCw } from 'lucide-react';
 import { useRecentMovements } from '@/hooks/useRecentMovements';
 import { stockActorLabel } from '@/lib/stock/actor-label';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import { formatDashboardDateTime } from '@/lib/dashboard/dateFormat';
 import { movementReasonBadge } from './movementReasonBadge';
 import { Badge } from '@/components/ui/badge';
@@ -104,7 +105,11 @@ export function RecentStockMovementsCard() {
                         </TableCell>
                         <TableCell className="text-right">
                           <span className={positive ? 'font-medium text-green-600' : 'font-medium text-red-600'}>
-                            {positive ? `+${movement.quantityDelta}` : movement.quantityDelta}
+                            {positive ? '+' : ''}
+                            {formatQuantityWithUnit(
+                              movement.quantityDelta,
+                              movement.variant.unitShortLabel,
+                            )}
                           </span>
                         </TableCell>
                         <TableCell className="text-sm text-sand-ink">

@@ -34,15 +34,18 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
+          "--normal-bg": "#FBF8F4",
+          "--normal-text": "var(--color-espresso)",
+          "--normal-border": "color-mix(in srgb, var(--color-sand) 70%, transparent)",
+          "--border-radius": "14px",
+          "--width": "356px",
         } as React.CSSProperties
       }
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          title: "cn-toast-title",
+          description: "cn-toast-description",
           // ARGUS #69: success toasts are purely informational (they never
           // carry an action button), so they must not intercept pointer
           // events. In the POS the top-right toast otherwise sits over the

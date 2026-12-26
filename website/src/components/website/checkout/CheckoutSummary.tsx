@@ -3,6 +3,7 @@
 /** Order summary shown during checkout (items + delivery fee + total). */
 
 import { formatLKR } from '@/lib/utils';
+import { formatQuantityWithUnit } from '@/lib/quantity';
 import { computeCartTotals } from '@/lib/cart';
 import type { CartLine } from '@/stores/cartStore';
 
@@ -42,7 +43,9 @@ export function CheckoutSummary({ lines, shippingFee }: CheckoutSummaryProps) {
             )}
             <div className="flex-1">
               <p className="text-sm font-medium text-white">{line.productName}</p>
-              <p className="text-xs text-[#94a3b8]">Qty {line.quantity}</p>
+              <p className="text-xs text-[#94a3b8]">
+                Qty {formatQuantityWithUnit(line.quantity, line.unitShortLabel)}
+              </p>
             </div>
             <p className="text-sm font-medium text-white">
               {formatLKR(line.quantity * line.price)}

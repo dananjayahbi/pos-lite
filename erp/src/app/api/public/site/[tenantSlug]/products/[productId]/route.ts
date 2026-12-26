@@ -14,6 +14,8 @@ import {
   handleCorsPreflight,
   jsonWithCors,
 } from '@/lib/api/cors';
+import { readTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 
 interface RouteContext {
   params: Promise<{ tenantSlug: string; productId: string }>;
@@ -61,6 +63,7 @@ export async function GET(
       tenantId: tenant.id,
       isArchived: false,
       deletedAt: null,
+      showOnWebsite: true,
     },
     include: {
       variants: {
@@ -78,14 +81,22 @@ export async function GET(
     return errorWithCors(request, 404, 'Product not found');
   }
 
-  const variants = product.variants.map((v) => ({
-    id: v.id,
-    sku: v.sku,
-    retailPrice: asNumber(v.retailPrice),
-    imageUrls: v.imageUrls,
-    stockQuantity: v.stockQuantity,
-    productId: v.productId,
-  }));
+  const unitCatalog = await readTenantVariantUnitCatalog(tenant.id);
+  const variants = product.variants.map((v) => {
+    const unitLabels = resolveRawMaterialUnitLabels(unitCatalog, v.unit);
+    return {
+      id: v.id,
+      sku: v.sku,
+      retailPrice: asNumber(v.retailPrice),
+      imageUrls: v.imageUrls,
+      stockQuantity: v.stockQuantity,
+      productId: v.productId,
+      unit: v.unit,
+      unitName: unitLabels.name,
+      unitShortLabel: unitLabels.shortLabel,
+      unitAllowDecimal: unitLabels.allowDecimal,
+    };
+  });
 
   return jsonWithCors(
     request,

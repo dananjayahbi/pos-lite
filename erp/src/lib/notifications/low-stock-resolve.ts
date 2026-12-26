@@ -47,7 +47,9 @@ export async function resolveRecoveredLowStockAlerts(
       stockQuantity: true,
       lowStockThreshold: true,
       deletedAt: true,
-      product: { select: { isArchived: true, deletedAt: true } },
+      product: {
+        select: { isArchived: true, deletedAt: true, lowStockAlertsEnabled: true },
+      },
     },
   });
 
@@ -58,7 +60,11 @@ export async function resolveRecoveredLowStockAlerts(
           variant.deletedAt === null &&
           variant.product.isArchived === false &&
           variant.product.deletedAt === null &&
-          isLowStockVariant(variant),
+          isLowStockVariant({
+            stockQuantity: variant.stockQuantity,
+            lowStockThreshold: variant.lowStockThreshold,
+            lowStockAlertsEnabled: variant.product.lowStockAlertsEnabled,
+          }),
       )
       .map((variant) => variant.id),
   );

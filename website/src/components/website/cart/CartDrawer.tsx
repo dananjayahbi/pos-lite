@@ -136,6 +136,8 @@ export function CartDrawer({ tenantSlug }: CartDrawerProps) {
                   price={line.price}
                   quantity={line.quantity}
                   maxStock={line.maxStock}
+                  unitShortLabel={line.unitShortLabel}
+                  unitAllowDecimal={line.unitAllowDecimal}
                   onNavigate={closeDrawer}
                 />
               ))}

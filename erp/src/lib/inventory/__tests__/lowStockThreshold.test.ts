@@ -61,11 +61,19 @@ describe('override input parsing (ARGUS #216)', () => {
     expect(parseLowStockOverrideInput('20')).toEqual({ threshold: 20 });
   });
 
-  it('rejects fractions, negatives and absurd values', () => {
-    expect(parseLowStockOverrideInput('1.5').error).toBe('Enter a whole number');
-    expect(parseLowStockOverrideInput('-1').error).toBe('Enter a whole number');
+  it('rejects negatives, over-precise values and absurd values', () => {
+    expect(parseLowStockOverrideInput('-1').error).toBe(
+      'Enter a number with up to 4 decimal places',
+    );
+    expect(parseLowStockOverrideInput('1.23456').error).toBe(
+      'Enter a number with up to 4 decimal places',
+    );
     expect(parseLowStockOverrideInput('9999999999').error).toContain(
       LOW_STOCK_OVERRIDE_MAX.toLocaleString('en-GB'),
     );
+  });
+
+  it('accepts decimal thresholds for kg and L units', () => {
+    expect(parseLowStockOverrideInput('1.5')).toEqual({ threshold: 1.5 });
   });
 });

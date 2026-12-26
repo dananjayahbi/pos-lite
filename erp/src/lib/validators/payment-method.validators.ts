@@ -16,8 +16,11 @@ export const PAYMENT_METHOD_BEHAVIORS = [
   'COD',
 ] as const;
 
+export const PAYMENT_METHOD_DIRECTIONS = ['INBOUND', 'OUTBOUND', 'BOTH'] as const;
+
 export const PaymentMethodBehaviorSchema = z.enum(PAYMENT_METHOD_BEHAVIORS);
 export const CustomPaymentMethodBehaviorSchema = z.enum(CUSTOM_PAYMENT_METHOD_BEHAVIORS);
+export const PaymentMethodDirectionSchema = z.enum(PAYMENT_METHOD_DIRECTIONS);
 
 const PaymentMethodAccountLinkSchema = z.object({
   accountId: z.string().min(1),
@@ -27,6 +30,7 @@ const PaymentMethodAccountLinkSchema = z.object({
 export const CreatePaymentMethodOptionSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
   behavior: CustomPaymentMethodBehaviorSchema,
+  direction: PaymentMethodDirectionSchema.optional(),
   isActive: z.boolean().default(true),
   requiresReference: z.boolean().default(false),
   allowSplit: z.boolean().default(true),
@@ -38,6 +42,7 @@ export const UpdatePaymentMethodOptionSchema = z
   .object({
     name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80).optional(),
     behavior: CustomPaymentMethodBehaviorSchema.optional(),
+    direction: PaymentMethodDirectionSchema.optional(),
     isActive: z.boolean().optional(),
     requiresReference: z.boolean().optional(),
     allowSplit: z.boolean().optional(),

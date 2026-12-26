@@ -12,6 +12,8 @@ import { neutralizeCsvFormula, toCsvLines } from '@/lib/export';
 import { stockMovementReasonLabel } from '@/lib/constants/stock-movement';
 import { resolveStockMovementSource } from '@/lib/stock/movement-source';
 import { QA_FIXTURE_NAME_PREFIX } from '@/lib/products/qaFixtureHygiene.core';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 import {
   formatStockMovementDisplayTimestamp,
   stockMovementDisplayTimeZone,
@@ -148,6 +150,7 @@ export async function GET(request: NextRequest) {
       variant: {
         select: {
           sku: true,
+          unit: true,
           form: true,
           packSize: true,
           lowStockThreshold: true,
@@ -185,6 +188,7 @@ export async function GET(request: NextRequest) {
 
       // M35-01 (BUG-79): shared writer + unquoted header. The local `escapeCSV`
       // helper is gone so this route cannot drift from the other exports.
+      const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
       const csv = toCsvLines(
         [
           'Date',
@@ -192,6 +196,7 @@ export async function GET(request: NextRequest) {
           'SKU',
           'Form',
           'Pack Size',
+          'Unit',
           'Reason',
           'Reason Label',
           'Change',
@@ -218,6 +223,9 @@ export async function GET(request: NextRequest) {
             neutralizeCsvFormula(m.variant.sku),
             neutralizeCsvFormula(m.variant.form ?? ''),
             neutralizeCsvFormula(m.variant.packSize ?? ''),
+            neutralizeCsvFormula(
+              resolveRawMaterialUnitLabels(unitCatalog, m.variant.unit).shortLabel,
+            ),
             m.reason,
             stockMovementReasonLabel(m.reason),
             m.quantityDelta > 0 ? `+${m.quantityDelta}` : String(m.quantityDelta),
@@ -268,9 +276,22 @@ export async function GET(request: NextRequest) {
       prisma.stockMovement.count({ where }),
     ]);
 
+    const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
+    const enrichedMovements = movements.map((movement) => {
+      const labels = resolveRawMaterialUnitLabels(unitCatalog, movement.variant.unit);
+      return {
+        ...movement,
+        variant: {
+          ...movement.variant,
+          unitShortLabel: labels.shortLabel,
+          unitAllowDecimal: labels.allowDecimal,
+        },
+      };
+    });
+
     return NextResponse.json({
       success: true,
-      data: movements,
+      data: enrichedMovements,
       meta: {
         total,
         page,

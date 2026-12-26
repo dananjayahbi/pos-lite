@@ -34,8 +34,12 @@ export interface RawMaterialUnitItem {
   key: string;
   name: string;
   shortLabel: string;
+  /** Whether quantities in this unit may be fractional (kg, L) or whole only. */
+  allowDecimal: boolean;
   isActive: boolean;
   usageCount: number;
+  /** Product variants currently priced/stocked in this unit. */
+  productVariantCount: number;
   /** Materials that reference the unit but are soft-deleted (ARGUS #483). */
   archivedUsageCount: number;
   /** Seeded default for every tenant; cannot be deactivated or deleted (ARGUS #479/#483). */
@@ -46,6 +50,7 @@ export interface RawMaterialUnitOption {
   key: string;
   name: string;
   shortLabel: string;
+  allowDecimal: boolean;
 }
 
 const DEFAULT_KEYS = new Set<string>(DEFAULT_RAW_MATERIAL_UNITS.map((unit) => unit.key));
@@ -59,6 +64,7 @@ export async function ensureDefaultRawMaterialUnits(tenantId: string): Promise<v
       key: unit.key,
       name: unit.name,
       shortLabel: unit.shortLabel,
+      allowDecimal: unit.allowDecimal,
     })),
     skipDuplicates: true,
   });
@@ -83,10 +89,18 @@ export async function ensureDefaultRawMaterialUnits(tenantId: string): Promise<v
 interface UnitUsage {
   live: number;
   archived: number;
+  productVariants: number;
 }
 
 function toItem(
-  row: { id: string; key: string; name: string; shortLabel: string; isActive: boolean },
+  row: {
+    id: string;
+    key: string;
+    name: string;
+    shortLabel: string;
+    allowDecimal: boolean;
+    isActive: boolean;
+  },
   usage: UnitUsage,
 ): RawMaterialUnitItem {
   return {
@@ -94,15 +108,17 @@ function toItem(
     key: row.key,
     name: row.name,
     shortLabel: row.shortLabel,
+    allowDecimal: row.allowDecimal,
     isActive: row.isActive,
     usageCount: usage.live,
+    productVariantCount: usage.productVariants,
     archivedUsageCount: usage.archived,
     isBuiltIn: DEFAULT_KEYS.has(row.key),
   };
 }
 
 async function usageByKey(tenantId: string): Promise<Map<string, UnitUsage>> {
-  const [live, archived] = await Promise.all([
+  const [live, archived, productVariants] = await Promise.all([
     prisma.rawMaterial.groupBy({
       by: ['unit'],
       where: { tenantId, deletedAt: null },
@@ -113,18 +129,28 @@ async function usageByKey(tenantId: string): Promise<Map<string, UnitUsage>> {
       where: { tenantId, deletedAt: { not: null } },
       _count: { _all: true },
     }),
+    prisma.productVariant.groupBy({
+      by: ['unit'],
+      where: { tenantId, deletedAt: null },
+      _count: { _all: true },
+    }),
   ]);
 
   const counts = new Map<string, UnitUsage>();
-  const bump = (rows: typeof live, key: 'live' | 'archived') => {
+  const bump = (
+    rows: typeof live,
+    key: 'live' | 'archived' | 'productVariants',
+  ) => {
     for (const row of rows) {
-      const current = counts.get(row.unit) ?? { live: 0, archived: 0 };
+      const current =
+        counts.get(row.unit) ?? { live: 0, archived: 0, productVariants: 0 };
       current[key] = row._count._all;
       counts.set(row.unit, current);
     }
   };
   bump(live, 'live');
   bump(archived, 'archived');
+  bump(productVariants, 'productVariants');
   return counts;
 }
 
@@ -139,7 +165,9 @@ export async function listRawMaterialUnits(tenantId: string): Promise<RawMateria
     usageByKey(tenantId),
   ]);
 
-  return rows.map((row) => toItem(row, usage.get(row.key) ?? { live: 0, archived: 0 }));
+  return rows.map((row) =>
+    toItem(row, usage.get(row.key) ?? { live: 0, archived: 0, productVariants: 0 }),
+  );
 }
 
 /** Active units shaped for select inputs and label lookups. */
@@ -149,7 +177,12 @@ export async function listRawMaterialUnitOptions(
   const units = await listRawMaterialUnits(tenantId);
   return units
     .filter((unit) => unit.isActive)
-    .map(({ key, name, shortLabel }) => ({ key, name, shortLabel }));
+    .map(({ key, name, shortLabel, allowDecimal }) => ({
+      key,
+      name,
+      shortLabel,
+      allowDecimal,
+    }));
 }
 
 export async function getRawMaterialUnitMap(
@@ -159,7 +192,12 @@ export async function getRawMaterialUnitMap(
   return new Map(
     [...catalog.values()].map((unit) => [
       unit.key,
-      { key: unit.key, name: unit.name, shortLabel: unit.shortLabel },
+      {
+        key: unit.key,
+        name: unit.name,
+        shortLabel: unit.shortLabel,
+        allowDecimal: unit.allowDecimal,
+      },
     ]),
   );
 }
@@ -178,7 +216,14 @@ export async function listRawMaterialUnitCatalog(
   await ensureDefaultRawMaterialUnits(tenantId);
   const rows = await prisma.rawMaterialUnit.findMany({
     where: { tenantId },
-    select: { key: true, name: true, shortLabel: true, isActive: true, deletedAt: true },
+    select: {
+      key: true,
+      name: true,
+      shortLabel: true,
+      allowDecimal: true,
+      isActive: true,
+      deletedAt: true,
+    },
     orderBy: { createdAt: 'asc' },
   });
   return buildRawMaterialUnitCatalog(rows);
@@ -228,7 +273,7 @@ function unitDuplicateError(conflict: UnitLabelConflict): ApiError {
 export async function createRawMaterialUnit(
   tenantId: string,
   actorId: string,
-  input: { name: string; shortLabel?: string | undefined },
+  input: { name: string; shortLabel?: string | undefined; allowDecimal?: boolean | undefined },
 ): Promise<RawMaterialUnitItem> {
   await ensureDefaultRawMaterialUnits(tenantId);
   const name = input.name.trim();
@@ -260,6 +305,7 @@ export async function createRawMaterialUnit(
   // readable instead of showing a bare key in the quantity column. ARGUS #486:
   // the derivation keeps whole words under the 20-character cap.
   const shortLabel = input.shortLabel?.trim() || deriveUnitShortLabel(name);
+  const allowDecimal = input.allowDecimal ?? false;
 
   // Re-use a previously soft-deleted unit when the key matches so history and
   // material references stay intact.
@@ -269,10 +315,10 @@ export async function createRawMaterialUnit(
   const row = deleted
     ? await prisma.rawMaterialUnit.update({
         where: { id: deleted.id },
-        data: { name, shortLabel, isActive: true, deletedAt: null },
+        data: { name, shortLabel, allowDecimal, isActive: true, deletedAt: null },
       })
     : await prisma.rawMaterialUnit.create({
-        data: { tenantId, key, name, shortLabel },
+        data: { tenantId, key, name, shortLabel, allowDecimal },
       });
 
   void createAuditLog({
@@ -282,10 +328,15 @@ export async function createRawMaterialUnit(
     entityType: 'RawMaterialUnit',
     entityId: row.id,
     action: AUDIT_ACTIONS.RAW_MATERIAL_UNIT_CREATED,
-    after: { key: row.key, name: row.name, shortLabel: row.shortLabel },
+    after: {
+      key: row.key,
+      name: row.name,
+      shortLabel: row.shortLabel,
+      allowDecimal: row.allowDecimal,
+    },
   }).catch(() => {});
 
-  return toItem(row, { live: 0, archived: 0 });
+  return toItem(row, { live: 0, archived: 0, productVariants: 0 });
 }
 
 async function findOwnedUnit(tenantId: string, id: string) {
@@ -303,7 +354,12 @@ export async function updateRawMaterialUnit(
   tenantId: string,
   actorId: string,
   id: string,
-  input: { name?: string | undefined; shortLabel?: string | null | undefined; isActive?: boolean | undefined },
+  input: {
+    name?: string | undefined;
+    shortLabel?: string | null | undefined;
+    allowDecimal?: boolean | undefined;
+    isActive?: boolean | undefined;
+  },
 ): Promise<RawMaterialUnitItem> {
   const existing = await findOwnedUnit(tenantId, id);
 
@@ -361,6 +417,7 @@ export async function updateRawMaterialUnit(
     data: {
       ...(name !== undefined ? { name } : {}),
       ...(shortLabel !== undefined ? { shortLabel } : {}),
+      ...(input.allowDecimal !== undefined ? { allowDecimal: input.allowDecimal } : {}),
       ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
     },
   });
@@ -372,12 +429,24 @@ export async function updateRawMaterialUnit(
     entityType: 'RawMaterialUnit',
     entityId: id,
     action: AUDIT_ACTIONS.RAW_MATERIAL_UNIT_UPDATED,
-    before: { key: existing.key, name: existing.name, shortLabel: existing.shortLabel, isActive: existing.isActive },
-    after: { key: row.key, name: row.name, shortLabel: row.shortLabel, isActive: row.isActive },
+    before: {
+      key: existing.key,
+      name: existing.name,
+      shortLabel: existing.shortLabel,
+      allowDecimal: existing.allowDecimal,
+      isActive: existing.isActive,
+    },
+    after: {
+      key: row.key,
+      name: row.name,
+      shortLabel: row.shortLabel,
+      allowDecimal: row.allowDecimal,
+      isActive: row.isActive,
+    },
   }).catch(() => {});
 
   const usage = await usageByKey(tenantId);
-  return toItem(row, usage.get(row.key) ?? { live: 0, archived: 0 });
+  return toItem(row, usage.get(row.key) ?? { live: 0, archived: 0, productVariants: 0 });
 }
 
 export async function deleteRawMaterialUnit(
@@ -390,13 +459,16 @@ export async function deleteRawMaterialUnit(
   const liveUsage = await prisma.rawMaterial.count({
     where: { tenantId, unit: existing.key, deletedAt: null },
   });
+  const liveVariantUsage = await prisma.productVariant.count({
+    where: { tenantId, unit: existing.key, deletedAt: null },
+  });
   const remaining = await prisma.rawMaterialUnit.count({
     where: { tenantId, id: { not: id }, deletedAt: null },
   });
   // ARGUS #485: one tested decision covers the three guards and their order.
   const blocked = unitDeleteBlock({
     isBuiltIn: DEFAULT_KEYS.has(existing.key),
-    liveUsage,
+    liveUsage: liveUsage + liveVariantUsage,
     remainingLiveUnits: remaining,
   });
   if (blocked) {

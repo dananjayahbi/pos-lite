@@ -17,6 +17,8 @@ import {
   handleCorsPreflight,
   jsonWithCors,
 } from '@/lib/api/cors';
+import { readTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 
 interface RouteContext {
   params: Promise<{ tenantSlug: string }>;
@@ -131,11 +133,13 @@ export async function GET(
 
   // Note: no `take` here — price filtering is done in memory against the min
   // retail price, so we must fetch all matching products and slice afterwards.
-  const products = await prisma.product.findMany({
+  const [products, unitCatalog] = await Promise.all([
+    prisma.product.findMany({
     where: {
       tenantId: tenant.id,
       isArchived: false,
       deletedAt: null,
+      showOnWebsite: true,
       ...(categoryId ? { categoryId } : {}),
       ...(brandId ? { brandId } : {}),
       ...(concern
@@ -161,18 +165,27 @@ export async function GET(
         orderBy: { concern: { sortOrder: 'asc' } },
       },
     },
-  });
+    }),
+    readTenantVariantUnitCatalog(tenant.id),
+  ]);
 
   const items = products.map((product) => {
-    const variants = product.variants.map((v) => ({
-      id: v.id,
-      sku: v.sku,
-      form: v.form,
-      retailPrice: asNumber(v.retailPrice),
-      imageUrls: v.imageUrls,
-      stockQuantity: v.stockQuantity,
-      productId: v.productId,
-    }));
+    const variants = product.variants.map((v) => {
+      const unitLabels = resolveRawMaterialUnitLabels(unitCatalog, v.unit);
+      return {
+        id: v.id,
+        sku: v.sku,
+        form: v.form,
+        retailPrice: asNumber(v.retailPrice),
+        imageUrls: v.imageUrls,
+        stockQuantity: v.stockQuantity,
+        productId: v.productId,
+        unit: v.unit,
+        unitName: unitLabels.name,
+        unitShortLabel: unitLabels.shortLabel,
+        unitAllowDecimal: unitLabels.allowDecimal,
+      };
+    });
     const primary = variants[0] ?? null;
 
     // For price filter/sort, use the min retail price (deterministic compare).

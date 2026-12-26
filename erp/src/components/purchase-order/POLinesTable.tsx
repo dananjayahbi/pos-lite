@@ -1,5 +1,6 @@
 'use client';
 
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -25,8 +26,8 @@ export function POLinesTable({ lines }: { lines: POLine[] }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Product</TableHead>
-                <TableHead>SKU</TableHead>
+                <TableHead>Item</TableHead>
+                <TableHead>SKU / Unit</TableHead>
                 <TableHead className="text-center">Ordered</TableHead>
                 <TableHead className="text-center">Received</TableHead>
                 <TableHead className="text-right">Expected Cost</TableHead>
@@ -35,30 +36,63 @@ export function POLinesTable({ lines }: { lines: POLine[] }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {lines.map((line) => (
-                <TableRow key={line.id}>
-                  <TableCell>
-                    <p className="font-medium text-espresso">{line.productNameSnapshot}</p>
-                    <p className="text-xs text-mist-ink">{line.variantDescriptionSnapshot}</p>
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">{line.variant.sku}</TableCell>
-                  <TableCell className="text-center">{line.orderedQty}</TableCell>
-                  <TableCell className="text-center">
-                    <span className={line.receivedQty > 0 ? 'text-green-600' : ''}>
-                      {line.receivedQty} / {line.orderedQty}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {formatRupee(line.expectedCostPrice)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {formatRupee(Number(line.expectedCostPrice) * line.orderedQty)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {line.actualCostPrice != null ? formatRupee(line.actualCostPrice) : '-'}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {lines.map((line) => {
+                const isRawMaterial = line.lineType === 'RAW_MATERIAL';
+                const unit = isRawMaterial
+                  ? line.variantDescriptionSnapshot
+                  : line.variant?.unitShortLabel ?? '';
+                const orderedQty = Number(line.orderedQty);
+                const receivedQty = Number(line.receivedQty);
+                return (
+                  <TableRow key={line.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-espresso">{line.productNameSnapshot}</p>
+                        <Badge
+                          variant="secondary"
+                          className={
+                            isRawMaterial
+                              ? 'bg-terracotta/10 text-terracotta hover:bg-terracotta/10'
+                              : 'bg-linen text-espresso hover:bg-linen'
+                          }
+                        >
+                          {isRawMaterial ? 'Raw Material' : 'Product'}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-mist-ink">
+                        {isRawMaterial ? 'Raw material' : line.variantDescriptionSnapshot}
+                      </p>
+                    </TableCell>
+                    <TableCell className="font-mono text-sm">
+                      {isRawMaterial
+                        ? unit
+                        : `${line.variant?.sku ?? line.variantDescriptionSnapshot}${
+                            unit ? ` · ${unit}` : ''
+                          }`}
+                    </TableCell>
+                    <TableCell className="text-center">
+                      {orderedQty}
+                      {unit ? ` ${unit}` : ''}
+                    </TableCell>
+                    <TableCell className="text-center">
+                      <span className={receivedQty > 0 ? 'text-green-600' : ''}>
+                        {receivedQty}
+                        {unit ? ` ${unit}` : ''} / {orderedQty}
+                        {unit ? ` ${unit}` : ''}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {formatRupee(line.expectedCostPrice)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {formatRupee(Number(line.expectedCostPrice) * orderedQty)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {line.actualCostPrice != null ? formatRupee(line.actualCostPrice) : '-'}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </div>

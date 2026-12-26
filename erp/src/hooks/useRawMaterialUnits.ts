@@ -7,8 +7,10 @@ export interface RawMaterialUnitItem {
   key: string;
   name: string;
   shortLabel: string;
+  allowDecimal: boolean;
   isActive: boolean;
   usageCount: number;
+  productVariantCount: number;
   archivedUsageCount: number;
   isBuiltIn: boolean;
 }
@@ -30,7 +32,7 @@ export function useRawMaterialUnits() {
   return useQuery<RawMaterialUnitListResponse>({
     queryKey: ['raw-material-units'],
     queryFn: async () => {
-      const res = await fetch('/api/store/units');
+      const res = await fetch('/api/store/units', { cache: 'no-store' });
       return parseJson(res);
     },
     staleTime: 30_000,
@@ -40,7 +42,7 @@ export function useRawMaterialUnits() {
 export function useCreateRawMaterialUnit() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { name: string; shortLabel?: string }) => {
+    mutationFn: async (input: { name: string; shortLabel?: string; allowDecimal?: boolean }) => {
       const res = await fetch('/api/store/units', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -48,8 +50,25 @@ export function useCreateRawMaterialUnit() {
       });
       return parseJson(res);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['raw-material-units'] });
+    onSuccess: (json: { data?: RawMaterialUnitItem }) => {
+      const created = json?.data;
+      if (created) {
+        queryClient.setQueryData<RawMaterialUnitListResponse>(
+          ['raw-material-units'],
+          (current) => {
+            const existing = current?.data ?? [];
+            if (existing.some((unit) => unit.key === created.key)) return current;
+            return { success: true, data: [...existing, created] };
+          },
+        );
+      }
+      // Keep the freshly-created unit in cache so the form can select it
+      // immediately; mark stale instead of refetching over the optimistic
+      // list (which can briefly return the old list without the new row).
+      queryClient.invalidateQueries({
+        queryKey: ['raw-material-units'],
+        refetchType: 'none',
+      });
     },
   });
 }
@@ -64,6 +83,7 @@ export function useUpdateRawMaterialUnit() {
       id: string;
       name?: string;
       shortLabel?: string | null;
+      allowDecimal?: boolean;
       isActive?: boolean;
     }) => {
       const res = await fetch(`/api/store/units/${id}`, {

@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { Input } from '@/components/ui/input';
 import { formatRupee } from '@/lib/format';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import { useDropdownAnchor, dropdownPanelStyle } from '@/hooks/useDropdownAnchor';
 
 import { poQueryKeys } from './poQueryKeys';
@@ -27,6 +28,10 @@ export interface VariantSearchResult {
   sku: string;
   form?: string | null;
   packSize?: string | null;
+  unit?: string;
+  unitName?: string;
+  unitShortLabel?: string;
+  unitAllowDecimal?: boolean;
   costPrice: string | number;
   stockQuantity: number;
   product: { name: string };
@@ -148,7 +153,8 @@ export function POVariantSearchInput({
                 <div>
                   <p className="font-medium text-espresso">{variantLabel(variant)}</p>
                   <p className="text-xs text-mist-ink">
-                    SKU: {variant.sku} · Stock: {variant.stockQuantity}
+                    SKU: {variant.sku} · Stock:{' '}
+                    {formatQuantityWithUnit(variant.stockQuantity, variant.unitShortLabel)}
                   </p>
                 </div>
                 <span className="font-mono text-xs text-mist-ink">{formatRupee(variant.costPrice)}</span>

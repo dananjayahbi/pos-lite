@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidQuantityForUnit } from '@/lib/units/quantity.core';
 
 /**
  * Public checkout payload schema for website orders. This schema is used by the
@@ -11,7 +12,12 @@ export const CheckoutLineSchema = z.object({
   productName: z.string().max(200).optional(),
   sku: z.string().max(100).optional(),
   price: z.number().min(0),
-  quantity: z.number().int().min(1).max(999),
+  quantity: z
+    .number()
+    .max(999)
+    .refine((value) => isValidQuantityForUnit(value, true, { positive: true }), {
+      message: 'Quantity must be greater than 0 with up to 4 decimal places',
+    }),
 });
 
 export const WebsiteCheckoutSchema = z.object({
@@ -32,7 +38,13 @@ export const WebsiteCheckoutSchema = z.object({
   cityName: z.string().min(1, 'City is required').max(120),
   districtName: z.string().max(120).optional(),
   postalCode: z.string().max(20).optional(),
-  itemCount: z.number().int().min(1).max(999).optional(),
+  itemCount: z
+    .number()
+    .max(9999)
+    .refine((value) => isValidQuantityForUnit(value, true), {
+      message: 'Item count must be a non-negative number with up to 4 decimal places',
+    })
+    .optional(),
   codAmount: z.number().min(0).optional(),
   totalWeightKg: z.number().min(0).optional(),
   notes: z.string().max(500).optional(),

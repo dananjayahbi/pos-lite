@@ -16,6 +16,9 @@ export interface Step1Data {
   safetyPrecautions: string;
   healthConcerns: string[];
   productSource: 'MANUFACTURED' | 'TRADED';
+  showOnPos: boolean;
+  showOnWebsite: boolean;
+  lowStockAlertsEnabled: boolean;
 }
 
 export interface Step2Data {
@@ -25,6 +28,7 @@ export interface Step2Data {
     costPrice: number;
     retailPrice: number;
     wholesalePrice?: number;
+    unit?: string;
     lowStockThreshold: number;
     barcode?: string;
     sku?: string;

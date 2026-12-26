@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 
 export async function GET(
   request: NextRequest,
@@ -53,7 +55,7 @@ export async function GET(
         orderBy: { createdAt: 'desc' },
         include: {
           actor: { select: { id: true, email: true } },
-          variant: { select: { sku: true, product: { select: { name: true } } } },
+          variant: { select: { sku: true, unit: true, product: { select: { name: true } } } },
         },
         skip: (page - 1) * limit,
         take: limit,
@@ -61,9 +63,22 @@ export async function GET(
       prisma.stockMovement.count({ where }),
     ]);
 
+    const unitCatalog = await getTenantVariantUnitCatalog(session.user.tenantId);
+    const enrichedMovements = movements.map((movement) => {
+      const info = resolveRawMaterialUnitLabels(unitCatalog, movement.variant.unit);
+      return {
+        ...movement,
+        variant: {
+          ...movement.variant,
+          unitShortLabel: info.shortLabel,
+          unitAllowDecimal: info.allowDecimal,
+        },
+      };
+    });
+
     return NextResponse.json({
       success: true,
-      data: movements,
+      data: enrichedMovements,
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     });
   } catch (error) {

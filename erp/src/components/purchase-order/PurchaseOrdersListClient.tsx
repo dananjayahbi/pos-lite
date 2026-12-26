@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   RotateCw,
+  RotateCcw,
   Send,
   XCircle,
 } from 'lucide-react';
@@ -152,6 +153,17 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
     setPage(1);
   }, []);
 
+  const hasActiveFilters =
+    supplierId !== 'ALL' || status !== 'ALL' || fromDate !== '' || toDate !== '';
+
+  const resetFilters = useCallback(() => {
+    setSupplierId('ALL');
+    setStatus('ALL');
+    setFromDate('');
+    setToDate('');
+    setPage(1);
+  }, []);
+
   const { data: suppliersData } = useQuery<{
     success: boolean;
     data: { suppliers: SupplierOption[] };
@@ -257,60 +269,95 @@ export function PurchaseOrdersListClient({ canApprove }: { canApprove: boolean }
         </Button>
       </div>
 
-      <div className="flex flex-wrap gap-3">
-        <Select value={supplierId} onValueChange={changeSupplier}>
-          <SelectTrigger className="w-[200px]">
-            <SelectValue placeholder="All Suppliers" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ALL">All Suppliers</SelectItem>
-            {suppliers.map((supplier) => (
-              <SelectItem key={supplier.id} value={supplier.id}>
-                {supplier.name}
-                {supplier.isActive === false ? ' (archived)' : ''}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="rounded-2xl border border-mist/60 bg-white p-3 shadow-sm">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-full min-w-0 sm:w-[200px]">
+            <Label className="mb-1.5 block text-xs font-medium text-espresso/60">
+              Supplier
+            </Label>
+            <Select value={supplierId} onValueChange={changeSupplier}>
+              <SelectTrigger
+                aria-label="Filter by supplier"
+                className="h-10 w-full border-mist bg-white"
+              >
+                <SelectValue placeholder="All Suppliers" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Suppliers</SelectItem>
+                {suppliers.map((supplier) => (
+                  <SelectItem key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                    {supplier.isActive === false ? ' (archived)' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-        <Select value={status} onValueChange={changeStatus}>
-          <SelectTrigger className="w-[200px]">
-            <SelectValue placeholder="All Statuses" />
-          </SelectTrigger>
-          <SelectContent>
-            {STATUS_OPTIONS.map((option) => (
-              <SelectItem key={option} value={option}>
-                {option === 'ALL'
-                  ? 'All Statuses'
-                  : (STATUS_LABELS[option] ?? option.replace(/_/g, ' '))}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          <div className="w-full min-w-0 sm:w-[180px]">
+            <Label className="mb-1.5 block text-xs font-medium text-espresso/60">Status</Label>
+            <Select value={status} onValueChange={changeStatus}>
+              <SelectTrigger
+                aria-label="Filter by status"
+                className="h-10 w-full border-mist bg-white"
+              >
+                <SelectValue placeholder="All Statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUS_OPTIONS.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {option === 'ALL'
+                      ? 'All Statuses'
+                      : (STATUS_LABELS[option] ?? option.replace(/_/g, ' '))}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="po-order-date-from" className="text-xs text-mist-ink">
-            Order date from
-          </Label>
-          <Input
-            id="po-order-date-from"
-            type="date"
-            value={fromDate}
-            onChange={(event) => changeFromDate(event.target.value)}
-            className="w-[160px]"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="po-order-date-to" className="text-xs text-mist-ink">
-            Order date to
-          </Label>
-          <Input
-            id="po-order-date-to"
-            type="date"
-            value={toDate}
-            onChange={(event) => changeToDate(event.target.value)}
-            className="w-[160px]"
-          />
+          <div className="w-full min-w-0 sm:w-[170px]">
+            <Label
+              htmlFor="po-order-date-from"
+              className="mb-1.5 block text-xs font-medium text-espresso/60"
+            >
+              Order date from
+            </Label>
+            <Input
+              id="po-order-date-from"
+              type="date"
+              value={fromDate}
+              onChange={(event) => changeFromDate(event.target.value)}
+              className="h-10 w-full border-mist bg-white"
+            />
+          </div>
+          <div className="w-full min-w-0 sm:w-[170px]">
+            <Label
+              htmlFor="po-order-date-to"
+              className="mb-1.5 block text-xs font-medium text-espresso/60"
+            >
+              Order date to
+            </Label>
+            <Input
+              id="po-order-date-to"
+              type="date"
+              value={toDate}
+              onChange={(event) => changeToDate(event.target.value)}
+              className="h-10 w-full border-mist bg-white"
+            />
+          </div>
+
+          {hasActiveFilters && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={resetFilters}
+              className="h-10 px-3 text-xs text-terracotta hover:bg-terracotta/10 hover:text-terracotta"
+            >
+              <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+              Reset
+            </Button>
+          )}
         </div>
       </div>
 

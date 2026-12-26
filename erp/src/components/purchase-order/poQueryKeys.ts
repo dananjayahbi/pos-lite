@@ -37,7 +37,9 @@ export const poQueryKeys = {
   reference: (monthKey: string) => ['purchase-orders', 'reference', monthKey] as const,
 
   variantSearch: (term: string) => ['variant-search', term] as const,
+  rawMaterialSearch: (term: string) => ['po-raw-material-search', term] as const,
 
   supplierOptions: () => ['suppliers', 'dropdown'] as const,
   paymentAccounts: () => ['payment-accounts', 'list'] as const,
+  paymentMethodsAvailable: () => ['payment-methods', 'supplier-payments'] as const,
 };

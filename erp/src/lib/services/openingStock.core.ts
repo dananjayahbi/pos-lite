@@ -13,14 +13,17 @@ export interface OpeningStockInput {
   stockQuantity?: number | undefined;
 }
 
+import { roundQuantity } from '@/lib/units/quantity.core';
+
 /**
  * Normalise the opening quantity accepted by the creation form.
  *
- * Negative, fractional and non-finite values cannot become a stock movement, so
- * they resolve to zero instead of throwing mid-transaction.
+ * Negative and non-finite values resolve to zero. Fractional quantities are
+ * preserved (kg/L products); whole-unit validation is enforced against the
+ * variant's selected unit in the product service.
  */
 export function resolveOpeningStockQuantity(variant: OpeningStockInput): number {
   const raw = variant.initialStock ?? variant.stockQuantity ?? 0;
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return 0;
-  return Math.max(0, Math.floor(raw));
+  return Math.max(0, roundQuantity(raw));
 }

@@ -43,6 +43,7 @@ import { useStockTakeSession, type StockTakeItemDetail } from '@/hooks/useStockT
 import { StockTakeId } from '@/components/stock-control/StockTakeId';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 
 interface StockTakeReviewProps {
   sessionId: string;
@@ -563,10 +564,18 @@ export function StockTakeReview({ sessionId, permissions, userId }: StockTakeRev
                           {variantParts || '-'}
                         </TableCell>
                         <TableCell className="text-right text-sm text-mist-ink">
-                          {item.systemQuantity}
+                          {formatQuantityWithUnit(
+                            item.systemQuantity,
+                            item.variant.unitShortLabel,
+                          )}
                         </TableCell>
                         <TableCell className="text-right text-sm font-semibold text-espresso">
-                          {item.countedQuantity ?? '-'}
+                          {item.countedQuantity !== null
+                            ? formatQuantityWithUnit(
+                                item.countedQuantity,
+                                item.variant.unitShortLabel,
+                              )
+                            : '-'}
                         </TableCell>
                         <TableCell className="text-right">
                           {item.discrepancy !== null ? (
@@ -587,8 +596,15 @@ export function StockTakeReview({ sessionId, permissions, userId }: StockTakeRev
                             {item.discrepancy !== null &&
                             item.discrepancy !== 0 ? (
                               <span className="font-medium">
-                                {item.systemQuantity} →{' '}
-                                {item.systemQuantity + item.discrepancy}
+                                {formatQuantityWithUnit(
+                                  item.systemQuantity,
+                                  item.variant.unitShortLabel,
+                                )}{' '}
+                                →{' '}
+                                {formatQuantityWithUnit(
+                                  item.systemQuantity + item.discrepancy,
+                                  item.variant.unitShortLabel,
+                                )}
                               </span>
                             ) : (
                               <span className="text-mist-ink">-</span>

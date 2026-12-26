@@ -1,13 +1,20 @@
 "use client";
 
 /**
- * Reusable +/− quantity stepper used inside the cart drawer and the
- * full-page cart. Purely controlled — the parent owns the quantity value.
+ * Reusable +/− quantity stepper used inside the cart drawer, the cart page
+ * and the product detail page. Purely controlled — the parent owns the
+ * quantity value. Decimal units (kg, L) get an editable number input so the
+ * visitor can order fractional amounts up to the available stock.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  formatQuantity,
+  isValidQuantityForUnit,
+  roundQuantity,
+} from '@/lib/quantity';
 
 interface QuantityStepperProps {
   value: number;
@@ -17,6 +24,8 @@ interface QuantityStepperProps {
   size?: 'sm' | 'md';
   className?: string;
   ariaLabel?: string;
+  allowDecimal?: boolean;
+  unitShortLabel?: string | undefined;
 }
 
 export function QuantityStepper({
@@ -27,14 +36,44 @@ export function QuantityStepper({
   size = 'md',
   className,
   ariaLabel = 'Quantity',
+  allowDecimal = false,
+  unitShortLabel,
 }: QuantityStepperProps) {
   const atMin = value <= min;
   const atMax = value >= max;
+  const [draft, setDraft] = useState(formatQuantity(value));
+  const [editing, setEditing] = useState(false);
 
   const dims =
     size === 'sm'
       ? 'h-7 w-7 text-xs'
       : 'h-9 w-9 text-sm';
+
+  const commitDraft = (raw: string) => {
+    const parsed = Number(raw);
+    if (
+      raw.trim() === '' ||
+      !isValidQuantityForUnit(parsed, allowDecimal, { positive: true })
+    ) {
+      setDraft(formatQuantity(value));
+      return;
+    }
+    const next = Math.min(roundQuantity(parsed), max);
+    if (next < min) {
+      setDraft(formatQuantity(value));
+      return;
+    }
+    onChange(next);
+    setDraft(formatQuantity(next));
+  };
+
+  const stepBy = (delta: number) => {
+    const next = allowDecimal
+      ? Math.min(max, Math.max(min, roundQuantity(value + delta)))
+      : Math.min(max, Math.max(min, value + delta));
+    setDraft(formatQuantity(next));
+    onChange(next);
+  };
 
   return (
     <div
@@ -47,7 +86,7 @@ export function QuantityStepper({
     >
       <button
         type="button"
-        onClick={() => onChange(Math.max(min, value - 1))}
+        onClick={() => stepBy(-1)}
         disabled={atMin}
         aria-label="Decrease quantity"
         className={cn(
@@ -58,18 +97,60 @@ export function QuantityStepper({
       >
         <Minus size={size === 'sm' ? 12 : 14} />
       </button>
-      <span
-        className={cn(
-          'min-w-[2.25rem] border-x border-white/15 px-2 text-center font-medium tabular-nums text-white',
-          size === 'sm' ? 'text-xs' : 'text-sm',
-        )}
-        aria-live="polite"
-      >
-        {value}
-      </span>
+      {allowDecimal ? (
+        <span className="flex items-center border-x border-white/15">
+          <input
+            type="number"
+            inputMode="decimal"
+            min={min}
+            max={max}
+            step="any"
+            value={editing ? draft : formatQuantity(value)}
+            onFocus={() => {
+              setDraft(formatQuantity(value));
+              setEditing(true);
+            }}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setDraft(raw);
+              const parsed = Number(raw);
+              if (
+                raw.trim() !== '' &&
+                isValidQuantityForUnit(parsed, true, { positive: true }) &&
+                parsed >= min &&
+                parsed <= max
+              ) {
+                onChange(roundQuantity(parsed));
+              }
+            }}
+            onBlur={(e) => {
+              commitDraft(e.target.value);
+              setEditing(false);
+            }}
+            aria-label={ariaLabel}
+            className={cn(
+              'w-16 bg-transparent px-2 text-center font-medium tabular-nums text-white outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
+              size === 'sm' ? 'text-xs' : 'text-sm',
+            )}
+          />
+          {unitShortLabel ? (
+            <span className="pr-2 text-xs text-[#94a3b8]">{unitShortLabel}</span>
+          ) : null}
+        </span>
+      ) : (
+        <span
+          className={cn(
+            'min-w-[2.25rem] border-x border-white/15 px-2 text-center font-medium tabular-nums text-white',
+            size === 'sm' ? 'text-xs' : 'text-sm',
+          )}
+          aria-live="polite"
+        >
+          {value}
+        </span>
+      )}
       <button
         type="button"
-        onClick={() => onChange(Math.min(max, value + 1))}
+        onClick={() => stepBy(1)}
         disabled={atMax}
         aria-label="Increase quantity"
         className={cn(

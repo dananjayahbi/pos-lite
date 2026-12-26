@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import Decimal from 'decimal.js';
-import { POStatus, StockMovementReason } from '@/generated/prisma/client';
+import { PaymentMethodDirection, POStatus, StockMovementReason } from '@/generated/prisma/client';
 import type { DiscountType, Prisma } from '@/generated/prisma/client';
 import { adjustStockInTx } from '@/lib/services/inventory.service';
 import { lockForUpdate } from '@/lib/api/race-guard';
@@ -19,6 +19,21 @@ import {
 } from '@/lib/services/purchaseOrderReference';
 import { purchaseOrderAuditSnapshot } from '@/lib/services/purchaseOrderAudit.core';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/services/audit.service';
+import { listRawMaterialUnitCatalog } from '@/lib/services/rawMaterialUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
+import {
+  applyQuantityDeltaDecimal,
+  roundRawMaterialQuantity,
+} from '@/lib/services/rawMaterial.core';
+import {
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+  roundQuantity,
+} from '@/lib/units/quantity.core';
+import {
+  attachVariantUnits,
+  getTenantVariantUnitCatalog,
+} from '@/lib/services/productUnit.service';
 // ── Private Helpers ──────────────────────────────────────────────────────────
 
 function buildVariantDescription(variant: {
@@ -36,13 +51,149 @@ const VALID_TRANSITIONS: Record<string, POStatus[]> = {
   [POStatus.SENT]: [POStatus.CANCELLED],
 };
 
-// ── Create PO ────────────────────────────────────────────────────────────────
+type PurchaseOrderLineType = 'PRODUCT' | 'RAW_MATERIAL';
 
-interface CreatePOLineInput {
-  variantId: string;
+interface PurchaseOrderLineInput {
+  lineType?: PurchaseOrderLineType | undefined;
+  variantId?: string | undefined;
+  rawMaterialId?: string | undefined;
   orderedQty: number;
   expectedCostPrice: number | string;
 }
+
+interface PreparedProductLine {
+  variantId: string;
+  orderedQty: number;
+  expectedCostPrice: number;
+  productNameSnapshot: string;
+  variantDescriptionSnapshot: string;
+}
+
+interface PreparedRawMaterialLine {
+  rawMaterialId: string;
+  orderedQty: Decimal;
+  expectedCostPrice: number;
+  rawMaterialNameSnapshot: string;
+  rawMaterialUnitSnapshot: string;
+}
+
+interface PreparedPOLines {
+  productLines: PreparedProductLine[];
+  rawMaterialLines: PreparedRawMaterialLine[];
+  costingLines: Array<{ orderedQty: number; expectedCostPrice: number }>;
+}
+
+function lineTypeOf(line: { lineType?: PurchaseOrderLineType | undefined }): PurchaseOrderLineType {
+  return line.lineType === 'RAW_MATERIAL' ? 'RAW_MATERIAL' : 'PRODUCT';
+}
+
+async function preparePOLines(
+  tenantId: string,
+  lines: PurchaseOrderLineInput[],
+): Promise<PreparedPOLines> {
+  const productInputs = lines.filter((line) => lineTypeOf(line) === 'PRODUCT');
+  const rawInputs = lines.filter((line) => lineTypeOf(line) === 'RAW_MATERIAL');
+
+  const productLines: PreparedProductLine[] = [];
+  const rawMaterialLines: PreparedRawMaterialLine[] = [];
+  const costingLines: Array<{ orderedQty: number; expectedCostPrice: number }> = [];
+
+  if (productInputs.length > 0) {
+    const variantIds = productInputs.map((line) => line.variantId ?? '');
+    const [variants, unitCatalog] = await Promise.all([
+      prisma.productVariant.findMany({
+        where: { id: { in: variantIds }, tenantId },
+        include: { product: { select: { name: true } } },
+      }),
+      getTenantVariantUnitCatalog(tenantId),
+    ]);
+    const variantMap = new Map(variants.map((variant) => [variant.id, variant]));
+
+    for (const line of productInputs) {
+      const variant = variantMap.get(line.variantId ?? '');
+      if (!variant) {
+        throw new Error(`Variant not found: ${line.variantId ?? ''}`);
+      }
+      const allowDecimal = resolveRawMaterialUnitLabels(unitCatalog, variant.unit).allowDecimal;
+      if (!isValidQuantityForUnit(line.orderedQty, allowDecimal, { positive: true })) {
+        throw new Error(
+          `Product quantity invalid for ${variant.product.name}: ${quantityValidationMessage(
+            allowDecimal,
+          )}`,
+        );
+      }
+      const qty = roundQuantity(line.orderedQty);
+      const cost = new Decimal(line.expectedCostPrice);
+      productLines.push({
+        variantId: variant.id,
+        orderedQty: qty,
+        expectedCostPrice: cost.toDecimalPlaces(2).toNumber(),
+        productNameSnapshot: variant.product.name,
+        variantDescriptionSnapshot: buildVariantDescription(variant),
+      });
+      costingLines.push({
+        orderedQty: qty,
+        expectedCostPrice: Number(line.expectedCostPrice),
+      });
+    }
+  }
+
+  if (rawInputs.length > 0) {
+    const rawMaterialIds = rawInputs.map((line) => line.rawMaterialId ?? '');
+    const [materials, unitCatalog] = await Promise.all([
+      prisma.rawMaterial.findMany({
+        where: { id: { in: rawMaterialIds }, tenantId },
+        select: { id: true, name: true, unit: true, isActive: true, deletedAt: true },
+      }),
+      listRawMaterialUnitCatalog(tenantId),
+    ]);
+    const materialMap = new Map(materials.map((material) => [material.id, material]));
+
+    for (const line of rawInputs) {
+      const material = materialMap.get(line.rawMaterialId ?? '');
+      if (!material || material.deletedAt || !material.isActive) {
+        throw new Error(`Raw material not found: ${line.rawMaterialId ?? ''}`);
+      }
+      const qty = roundRawMaterialQuantity(new Decimal(line.orderedQty));
+      if (qty.lte(0)) {
+        throw new Error('Raw material quantity must be greater than 0');
+      }
+      const labels = resolveRawMaterialUnitLabels(unitCatalog, material.unit);
+      const cost = new Decimal(line.expectedCostPrice);
+      rawMaterialLines.push({
+        rawMaterialId: material.id,
+        orderedQty: qty,
+        expectedCostPrice: cost.toDecimalPlaces(2).toNumber(),
+        rawMaterialNameSnapshot: material.name,
+        rawMaterialUnitSnapshot: labels.shortLabel,
+      });
+      costingLines.push({
+        orderedQty: qty.toNumber(),
+        expectedCostPrice: Number(line.expectedCostPrice),
+      });
+    }
+  }
+
+  return { productLines, rawMaterialLines, costingLines };
+}
+
+function rawMaterialLineCosting(line: {
+  orderedQty: Decimal;
+  receivedQty: Decimal;
+  expectedCostPrice: Decimal;
+  actualCostPrice: Decimal | null;
+}) {
+  return {
+    orderedQty: line.orderedQty.toNumber(),
+    receivedQty: line.receivedQty.toNumber(),
+    expectedCostPrice: line.expectedCostPrice,
+    actualCostPrice: line.actualCostPrice,
+  };
+}
+
+// ── Create PO ────────────────────────────────────────────────────────────────
+
+type CreatePOLineInput = PurchaseOrderLineInput;
 
 interface CreatePOInput {
   supplierId: string;
@@ -56,12 +207,66 @@ interface CreatePOInput {
   discountType?: DiscountType | null | undefined;
   discountValue?: number | string | null | undefined;
   paymentTermDays?: number | null | undefined;
+  paymentMethodOptionId?: string | null | undefined;
   paymentAccountId?: string | null | undefined;
   /** Create as SENT straight away instead of the DRAFT default. */
   status?: POStatus | undefined;
 }
 
 const MAX_REFERENCE_ATTEMPTS = 5;
+
+/**
+ * Supplier payments can only use OUTBOUND/BOTH methods, and the chosen
+ * account must actually be assigned to that method (mirrors New Sale's
+ * account/method mapping check). Existing optional account-only POs keep
+ * working when no method is supplied.
+ */
+async function assertSupplierPaymentSelection(
+  tenantId: string,
+  paymentMethodOptionId: string | null | undefined,
+  paymentAccountId: string | null | undefined,
+): Promise<void> {
+  if (paymentMethodOptionId) {
+    const method = await prisma.paymentMethodOption.findFirst({
+      where: { id: paymentMethodOptionId, tenantId, isActive: true },
+      select: { id: true, direction: true },
+    });
+    if (!method) {
+      throw new Error('Payment method not found or closed');
+    }
+    if (
+      method.direction !== PaymentMethodDirection.OUTBOUND &&
+      method.direction !== PaymentMethodDirection.BOTH
+    ) {
+      throw new Error('Payment method cannot be used for supplier payments');
+    }
+  }
+
+  if (paymentAccountId) {
+    const account = await prisma.paymentAccount.findFirst({
+      where: { id: paymentAccountId, tenantId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (!account) {
+      throw new Error('Payment account not found or closed');
+    }
+  }
+
+  if (paymentMethodOptionId && paymentAccountId) {
+    const mapping = await prisma.paymentMethodAccount.findFirst({
+      where: {
+        tenantId,
+        methodId: paymentMethodOptionId,
+        accountId: paymentAccountId,
+        account: { status: 'ACTIVE' },
+      },
+      select: { id: true },
+    });
+    if (!mapping) {
+      throw new Error('Payment account is not assigned to the selected payment method');
+    }
+  }
+}
 
 export async function createPO(
   tenantId: string,
@@ -81,45 +286,21 @@ export async function createPO(
     throw new Error('Supplier not found');
   }
 
-  if (input.paymentAccountId) {
-    const account = await prisma.paymentAccount.findFirst({
-      where: { id: input.paymentAccountId, tenantId, status: 'ACTIVE' },
-      select: { id: true },
-    });
-    if (!account) {
-      throw new Error('Payment account not found or closed');
-    }
-  }
+  await assertSupplierPaymentSelection(
+    tenantId,
+    input.paymentMethodOptionId,
+    input.paymentAccountId,
+  );
 
-  // Fetch all variants with their products
-  const variantIds = input.lines.map((l) => l.variantId);
-  const variants = await prisma.productVariant.findMany({
-    where: { id: { in: variantIds }, tenantId },
-    include: { product: { select: { name: true } } },
-  });
-
-  const variantMap = new Map(variants.map((v) => [v.id, v]));
-
-  const linesData = input.lines.map((line) => {
-    const variant = variantMap.get(line.variantId);
-    if (!variant) {
-      throw new Error(`Variant not found: ${line.variantId}`);
-    }
-    const cost = new Decimal(line.expectedCostPrice);
-
-    return {
-      variantId: line.variantId,
-      orderedQty: line.orderedQty,
-      expectedCostPrice: cost.toDecimalPlaces(2).toNumber(),
-      productNameSnapshot: variant.product.name,
-      variantDescriptionSnapshot: buildVariantDescription(variant),
-    };
-  });
+  const prepared = await preparePOLines(tenantId, input.lines);
 
   // One shared calculation so the form preview, the API validator and the
   // stored totals can never disagree.
   const totals = computePurchaseOrderTotals(
-    input.lines.map((line) => ({ orderedQty: line.orderedQty, unitCost: line.expectedCostPrice })),
+    prepared.costingLines.map((line) => ({
+      orderedQty: line.orderedQty,
+      unitCost: line.expectedCostPrice,
+    })),
     { discountType: input.discountType ?? null, discountValue: input.discountValue ?? null },
   );
 
@@ -163,14 +344,21 @@ export async function createPO(
           ...(input.paymentTermDays !== undefined && input.paymentTermDays !== null
             ? { paymentTermDays: input.paymentTermDays }
             : {}),
+          ...(input.paymentMethodOptionId
+            ? { paymentMethodOptionId: input.paymentMethodOptionId }
+            : {}),
           ...(input.paymentAccountId ? { paymentAccountId: input.paymentAccountId } : {}),
           ...(input.notes !== undefined && { notes: input.notes }),
-          lines: {
-            create: linesData,
-          },
+          ...(prepared.productLines.length > 0 && {
+            lines: { create: prepared.productLines },
+          }),
+          ...(prepared.rawMaterialLines.length > 0 && {
+            rawMaterialLines: { create: prepared.rawMaterialLines },
+          }),
         },
         include: {
           lines: true,
+          rawMaterialLines: true,
           supplier: true,
         },
       });
@@ -211,6 +399,7 @@ export async function getPOById(tenantId: string, poId: string) {
       supplier: true,
       tenant: { select: { name: true } },
       createdBy: { select: { id: true, email: true } },
+      paymentMethodOption: { select: { name: true } },
       payments: { select: { amount: true } },
       lines: {
         include: {
@@ -219,6 +408,7 @@ export async function getPOById(tenantId: string, poId: string) {
               sku: true,
               form: true,
               packSize: true,
+              unit: true,
               costPrice: true,
               stockQuantity: true,
               imageUrls: true,
@@ -227,6 +417,7 @@ export async function getPOById(tenantId: string, poId: string) {
           },
         },
       },
+      rawMaterialLines: true,
     },
   });
 
@@ -234,7 +425,50 @@ export async function getPOById(tenantId: string, poId: string) {
     throw new Error('Purchase order not found');
   }
 
-  const costing = computePurchaseOrderPayable(po.lines, po.discountAmount, po.totalAmount);
+  const { lines: productLines, rawMaterialLines, paymentMethodOption, ...poRest } = po;
+  const paymentAccountName = po.paymentAccountId
+    ? (
+        await prisma.paymentAccount.findFirst({
+          where: { id: po.paymentAccountId, tenantId },
+          select: { name: true },
+        })
+      )?.name ?? null
+    : null;
+  const variantLines = await Promise.all(
+    productLines.map(async (line) => {
+      if (!line.variant) return { ...line, lineType: 'PRODUCT' as const };
+      const [variant] = await attachVariantUnits(tenantId, [line.variant]);
+      return {
+        ...line,
+        variant: variant ?? line.variant,
+        lineType: 'PRODUCT' as const,
+      };
+    }),
+  );
+  const lines = [
+    ...variantLines,
+    ...rawMaterialLines.map((line) => ({
+      id: line.id,
+      lineType: 'RAW_MATERIAL' as const,
+      variantId: null as string | null,
+      rawMaterialId: line.rawMaterialId,
+      productNameSnapshot: line.rawMaterialNameSnapshot,
+      variantDescriptionSnapshot: line.rawMaterialUnitSnapshot,
+      orderedQty: line.orderedQty.toNumber(),
+      receivedQty: line.receivedQty.toNumber(),
+      isFullyReceived: line.isFullyReceived,
+      expectedCostPrice: line.expectedCostPrice,
+      actualCostPrice: line.actualCostPrice,
+      variant: null,
+      createdAt: line.createdAt,
+    })),
+  ];
+
+  const costing = computePurchaseOrderPayable(
+    [...productLines, ...rawMaterialLines.map(rawMaterialLineCosting)],
+    po.discountAmount,
+    po.totalAmount,
+  );
   const paidTotal = po.payments
     .reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0))
     .toDecimalPlaces(2)
@@ -247,7 +481,10 @@ export async function getPOById(tenantId: string, poId: string) {
   );
 
   return {
-    ...po,
+    ...poRest,
+    lines,
+    paymentMethodName: paymentMethodOption?.name ?? null,
+    paymentAccountName,
     /** Money already applied to this order (ARGUS #226). */
     paidTotal,
     hasPayments: paidTotal > 0,
@@ -270,7 +507,9 @@ export async function getPOById(tenantId: string, poId: string) {
      * as soon as anything has been received. The UI uses this to disable only
      * the line editor while keeping the header fields editable.
      */
-    linesEditable: po.lines.every((line) => line.receivedQty === 0),
+    linesEditable:
+      productLines.every((line) => line.receivedQty === 0) &&
+      rawMaterialLines.every((line) => line.receivedQty.isZero()),
   };
 }
 
@@ -311,8 +550,16 @@ export async function getPOs(tenantId: string, options: GetPOsOptions) {
       where,
       include: {
         supplier: { select: { name: true } },
-        _count: { select: { lines: true } },
+        _count: { select: { lines: true, rawMaterialLines: true } },
         lines: {
+          select: {
+            orderedQty: true,
+            receivedQty: true,
+            expectedCostPrice: true,
+            actualCostPrice: true,
+          },
+        },
+        rawMaterialLines: {
           select: {
             orderedQty: true,
             receivedQty: true,
@@ -330,8 +577,12 @@ export async function getPOs(tenantId: string, options: GetPOsOptions) {
   ]);
 
   return {
-    purchaseOrders: purchaseOrders.map(({ payments, ...po }) => {
-      const costing = computePurchaseOrderPayable(po.lines, po.discountAmount, po.totalAmount);
+    purchaseOrders: purchaseOrders.map(({ payments, rawMaterialLines, _count, ...po }) => {
+      const costing = computePurchaseOrderPayable(
+        [...po.lines, ...rawMaterialLines.map(rawMaterialLineCosting)],
+        po.discountAmount,
+        po.totalAmount,
+      );
       const paidTotal = payments
         .reduce((sum, payment) => sum.plus(payment.amount), new Decimal(0))
         .toDecimalPlaces(2)
@@ -344,6 +595,7 @@ export async function getPOs(tenantId: string, options: GetPOsOptions) {
 
       return {
         ...po,
+        _count: { lines: _count.lines + _count.rawMaterialLines },
         payableAmount: paymentSummary.payable,
         receivedValue: po.status === POStatus.CANCELLED ? 0 : costing.receivedSubtotal,
         /** Money applied across instalments (ARGUS #228). */
@@ -421,15 +673,16 @@ export async function updatePO(
     discountType?: DiscountType | null | undefined;
     discountValue?: number | undefined;
     paymentTermDays?: number | null | undefined;
+    paymentMethodOptionId?: string | null | undefined;
     paymentAccountId?: string | null | undefined;
-    lines?: Array<{ variantId: string; orderedQty: number; expectedCostPrice: number }> | undefined;
+    lines?: PurchaseOrderLineInput[] | undefined;
   },
   actorId?: string | undefined,
   actorRole = 'USER',
 ) {
   const po = await prisma.purchaseOrder.findFirst({
     where: { id: poId, tenantId },
-    include: { lines: true },
+    include: { lines: true, rawMaterialLines: true },
   });
 
   if (!po) {
@@ -474,6 +727,8 @@ export async function updatePO(
         new Decimal(input.discountValue).toDecimalPlaces(4).toNumber() !==
           Number(po.discountValue)) ||
       (input.paymentTermDays !== undefined && input.paymentTermDays !== po.paymentTermDays) ||
+      (input.paymentMethodOptionId !== undefined &&
+        (input.paymentMethodOptionId ?? null) !== po.paymentMethodOptionId) ||
       (input.paymentAccountId !== undefined &&
         (input.paymentAccountId ?? null) !== po.paymentAccountId) ||
       input.lines !== undefined;
@@ -491,8 +746,10 @@ export async function updatePO(
     // records describing products/quantities that no longer exist on the PO,
     // so once ANY line has been received the line set is frozen and the
     // corrective path is a return/adjustment, not an edit.
-    const received = po.lines.filter((line) => line.receivedQty > 0);
-    if (received.length > 0) {
+    const received =
+      po.lines.some((line) => line.receivedQty > 0) ||
+      po.rawMaterialLines.some((line) => !line.receivedQty.isZero());
+    if (received) {
       throw new Error(
         'Lines cannot be edited after goods have been received - adjust stock or raise a new purchase order instead',
       );
@@ -506,61 +763,42 @@ export async function updatePO(
     }
   }
 
-  if (input.paymentAccountId) {
-    const account = await prisma.paymentAccount.findFirst({
-      where: { id: input.paymentAccountId, tenantId, status: 'ACTIVE' },
-      select: { id: true },
-    });
-    if (!account) {
-      throw new Error('Payment account not found or closed');
-    }
+  if (input.paymentMethodOptionId !== undefined || input.paymentAccountId !== undefined) {
+    await assertSupplierPaymentSelection(
+      tenantId,
+      input.paymentMethodOptionId !== undefined
+        ? input.paymentMethodOptionId
+        : po.paymentMethodOptionId,
+      input.paymentAccountId !== undefined ? input.paymentAccountId : po.paymentAccountId,
+    );
   }
 
   // Recompute totals from whichever line set will end up persisted, so editing
   // a line and the discount together cannot drift.
-  let linesData: Array<{
-    variantId: string;
-    orderedQty: number;
-    expectedCostPrice: number;
-    productNameSnapshot: string;
-    variantDescriptionSnapshot: string;
-  }> | null = null;
+  let prepared: PreparedPOLines | null = null;
 
-  const effectiveLines = input.lines ?? po.lines.map((line) => ({
-    variantId: line.variantId,
-    orderedQty: line.orderedQty,
-    expectedCostPrice: Number(line.expectedCostPrice),
-  }));
-
-  if (input.lines) {
-    const variantIds = input.lines.map((line) => line.variantId);
-    const variants = await prisma.productVariant.findMany({
-      where: { id: { in: variantIds }, tenantId },
-      include: { product: { select: { name: true } } },
-    });
-    const variantMap = new Map(variants.map((variant) => [variant.id, variant]));
-
-    linesData = input.lines.map((line) => {
-      const variant = variantMap.get(line.variantId);
-      if (!variant) {
-        throw new Error(`Variant not found: ${line.variantId}`);
-      }
-      return {
-        variantId: line.variantId,
-        orderedQty: line.orderedQty,
-        expectedCostPrice: new Decimal(line.expectedCostPrice).toDecimalPlaces(2).toNumber(),
-        productNameSnapshot: variant.product.name,
-        variantDescriptionSnapshot: buildVariantDescription(variant),
-      };
-    });
-  }
+  const effectiveCostingLines = input.lines
+    ? (prepared = await preparePOLines(tenantId, input.lines)).costingLines
+    : [
+        ...po.lines.map((line) => ({
+          orderedQty: line.orderedQty,
+          expectedCostPrice: Number(line.expectedCostPrice),
+        })),
+        ...po.rawMaterialLines.map((line) => ({
+          orderedQty: line.orderedQty.toNumber(),
+          expectedCostPrice: Number(line.expectedCostPrice),
+        })),
+      ];
 
   const discountType = input.discountType !== undefined ? input.discountType : po.discountType;
   const discountValue =
     input.discountValue !== undefined ? input.discountValue : Number(po.discountValue);
 
   const totals = computePurchaseOrderTotals(
-    effectiveLines.map((line) => ({ orderedQty: line.orderedQty, unitCost: line.expectedCostPrice })),
+    effectiveCostingLines.map((line) => ({
+      orderedQty: line.orderedQty,
+      unitCost: line.expectedCostPrice,
+    })),
     { discountType: discountType ?? null, discountValue },
   );
 
@@ -583,14 +821,28 @@ export async function updatePO(
       subtotalAmount: totals.subtotal,
       totalAmount: totals.total,
       ...(input.paymentTermDays !== undefined ? { paymentTermDays: input.paymentTermDays } : {}),
+      ...(input.paymentMethodOptionId !== undefined
+        ? { paymentMethodOptionId: input.paymentMethodOptionId }
+        : {}),
       ...(input.paymentAccountId !== undefined
         ? { paymentAccountId: input.paymentAccountId }
         : {}),
-      ...(linesData
-        ? { lines: { deleteMany: {}, create: linesData } }
+      ...(prepared
+        ? {
+            lines: {
+              deleteMany: {},
+              ...(prepared.productLines.length > 0 ? { create: prepared.productLines } : {}),
+            },
+            rawMaterialLines: {
+              deleteMany: {},
+              ...(prepared.rawMaterialLines.length > 0
+                ? { create: prepared.rawMaterialLines }
+                : {}),
+            },
+          }
         : {}),
     },
-    include: { lines: true, supplier: true },
+    include: { lines: true, rawMaterialLines: true, supplier: true },
   });
 
   await createAuditLog({
@@ -700,19 +952,29 @@ export async function receivePOLines(
   actorId: string,
   actorRole = 'USER',
 ) {
+  const rawStockAudits: Array<{
+    rawMaterialId: string;
+    delta: string;
+    before: string;
+    after: string;
+  }> = [];
+
   const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const po = await tx.purchaseOrder.findFirst({
       where: { id: poId, tenantId },
-      include: { lines: true },
+      include: { lines: true, rawMaterialLines: true },
     });
 
     if (!po) {
       throw new Error('Purchase order not found');
     }
 
-    const lineMap = new Map(po.lines.map((l) => [l.id, l]));
+    const productLineMap = new Map(po.lines.map((l) => [l.id, l]));
+    const rawLineMap = new Map(po.rawMaterialLines.map((l) => [l.id, l]));
     const costPricesChanged: Array<{
-      variantId: string;
+      variantId?: string;
+      rawMaterialId?: string;
+      itemName: string;
       oldCostPrice: string;
       newCostPrice: string;
     }> = [];
@@ -720,49 +982,94 @@ export async function receivePOLines(
     // ─ M16-01 (BUG-48): serialize concurrent receipts of the same lines.
     // Lock every requested row with SELECT ... FOR UPDATE (sorted by id — a
     // stable order, so two overlapping multi-line receipts can never deadlock)
-    // and then re-read the *committed* quantities. The old code compared
-    // against the transaction-start snapshot, which let two concurrent full
-    // receipts both read 0 and both report success. Only ids that actually
-    // belong to this PO are locked, so a hostile payload cannot lock foreign
-    // rows; unknown ids still fail the per-line check below.
-    const requestedLineIds = Array.from(
-      new Set(input.receivedLines.map((l) => l.lineId)),
-    )
-      .filter((lineId) => lineMap.has(lineId))
+    // and then re-read the *committed* quantities.
+    const requestedIds = Array.from(new Set(input.receivedLines.map((l) => l.lineId)));
+    const requestedProductIds = requestedIds
+      .filter((lineId) => productLineMap.has(lineId))
       .sort();
-    for (const lineId of requestedLineIds) {
+    const requestedRawIds = requestedIds
+      .filter((lineId) => rawLineMap.has(lineId))
+      .sort();
+
+    for (const lineId of requestedProductIds) {
       await lockForUpdate(tx, 'purchase_order_lines', '"id" = $1', [lineId]);
     }
-    const committedReceivedQty = new Map<string, number>();
-    if (requestedLineIds.length > 0) {
+    for (const lineId of requestedRawIds) {
+      await lockForUpdate(tx, 'purchase_order_raw_material_lines', '"id" = $1', [lineId]);
+    }
+
+    const committedProductReceivedQty = new Map<string, number>();
+    if (requestedProductIds.length > 0) {
       const lockedLines = await tx.purchaseOrderLine.findMany({
-        where: { id: { in: requestedLineIds } },
+        where: { id: { in: requestedProductIds } },
         select: { id: true, receivedQty: true },
       });
       for (const locked of lockedLines) {
-        committedReceivedQty.set(locked.id, locked.receivedQty);
+        committedProductReceivedQty.set(locked.id, locked.receivedQty);
       }
     }
-    /** Post-lock quantity: the committed value when the row exists, else the snapshot. */
-    const alreadyReceivedOf = (lineId: string): number =>
-      committedReceivedQty.get(lineId) ?? lineMap.get(lineId)?.receivedQty ?? 0;
+
+    const committedRawReceivedQty = new Map<string, Decimal>();
+    if (requestedRawIds.length > 0) {
+      const lockedRawLines = await tx.purchaseOrderRawMaterialLine.findMany({
+        where: { id: { in: requestedRawIds } },
+        select: { id: true, receivedQty: true },
+      });
+      for (const locked of lockedRawLines) {
+        committedRawReceivedQty.set(locked.id, new Decimal(locked.receivedQty.toString()));
+      }
+    }
+
+    // Lock the raw-material rows too so a receipt and a manual adjustment (or
+    // two receipts for the same material) cannot clobber each other's stock.
+    const requestedRawMaterialIds = Array.from(
+      new Set(requestedRawIds.map((lineId) => rawLineMap.get(lineId)!.rawMaterialId)),
+    ).sort();
+    for (const rawMaterialId of requestedRawMaterialIds) {
+      await lockForUpdate(tx, 'raw_materials', '"id" = $1 AND "tenantId" = $2', [
+        rawMaterialId,
+        tenantId,
+      ]);
+    }
+    const rawMaterials =
+      requestedRawMaterialIds.length > 0
+        ? await tx.rawMaterial.findMany({
+            where: { id: { in: requestedRawMaterialIds }, tenantId },
+            select: { id: true, name: true, quantity: true, unitCost: true, deletedAt: true },
+          })
+        : [];
+    const rawMaterialMap = new Map(rawMaterials.map((material) => [material.id, material]));
+
+    const alreadyProductReceivedOf = (lineId: string): number =>
+      committedProductReceivedQty.get(lineId) ?? productLineMap.get(lineId)?.receivedQty ?? 0;
+    const alreadyRawReceivedOf = (lineId: string): Decimal =>
+      committedRawReceivedQty.get(lineId) ??
+      new Decimal((rawLineMap.get(lineId)?.receivedQty ?? 0).toString());
 
     if (po.status === POStatus.CANCELLED) {
       throw new Error(`Cannot receive goods for a ${po.status} purchase order`);
     }
 
     if (po.status === POStatus.RECEIVED) {
-      // A concurrent receipt already closed this PO (its commit landed before
-      // this transaction's first read). When the payload adds nothing new —
-      // every requested line is already at/over its ordered qty — this is a
-      // duplicate replay of the same receipt, so it gets the typed 409 rather
-      // than the workflow-boundary 400.
+      // A concurrent receipt already closed this PO. Duplicate replay of the
+      // same payload gets the typed 409 rather than the workflow 400.
       const isDuplicateReplay =
         input.receivedLines.length > 0 &&
         input.receivedLines.every((received) => {
-          const line = lineMap.get(received.lineId);
-          if (!line) return false;
-          return alreadyReceivedOf(line.id) + received.receivedQty > line.orderedQty;
+          const productLine = productLineMap.get(received.lineId);
+          if (productLine) {
+            if (!isValidQuantityForUnit(received.receivedQty, true, { positive: true })) return false;
+            return (
+              new Decimal(alreadyProductReceivedOf(productLine.id))
+                .plus(received.receivedQty)
+                .gt(productLine.orderedQty)
+            );
+          }
+          const rawLine = rawLineMap.get(received.lineId);
+          if (!rawLine) return false;
+          return alreadyRawReceivedOf(rawLine.id)
+            .plus(received.receivedQty)
+            .gt(new Decimal(rawLine.orderedQty.toString()));
         });
       if (isDuplicateReplay) {
         throw new Error(
@@ -772,34 +1079,43 @@ export async function receivePOLines(
       throw new Error(`Cannot receive goods for a ${po.status} purchase order`);
     }
 
-    for (const received of input.receivedLines) {
-      const line = lineMap.get(received.lineId);
-      if (!line) {
-        throw new Error(`Line ${received.lineId} not found in this purchase order`);
-      }
-
+    const processProductLine = async (
+      line: (typeof po.lines)[number],
+      received: ReceiveLineInput,
+    ) => {
       if (received.receivedQty <= 0) {
         throw new Error('Received quantity must be greater than 0');
       }
+      const productVariant = await tx.productVariant.findUnique({
+        where: { id: line.variantId },
+        select: { unit: true },
+      });
+      const allowDecimal = resolveRawMaterialUnitLabels(
+        await getTenantVariantUnitCatalog(tenantId),
+        productVariant?.unit ?? 'UNITS',
+      ).allowDecimal;
+      if (!isValidQuantityForUnit(received.receivedQty, allowDecimal, { positive: true })) {
+        throw new Error(
+          `Cannot receive quantity for product line ${line.id}: ${quantityValidationMessage(
+            allowDecimal,
+          )}`,
+        );
+      }
+      const receivedQty = roundQuantity(received.receivedQty);
 
-      // The locked re-read is authoritative; `line.receivedQty` is only the
-      // transaction-start snapshot (kept for the 400 prose branch below).
-      const alreadyReceived = alreadyReceivedOf(line.id);
-      const totalReceived = alreadyReceived + received.receivedQty;
-      if (totalReceived > line.orderedQty) {
+      const alreadyReceived = roundQuantity(alreadyProductReceivedOf(line.id));
+      const totalReceived = roundQuantity(alreadyReceived + receivedQty);
+      if (totalReceived > roundQuantity(line.orderedQty)) {
         if (alreadyReceived !== line.receivedQty) {
-          // Another receipt committed while this one waited on the row lock —
-          // this caller lost the race. Typed sentinel → 409 (INF-02).
           throw new Error(
             `OVER_RECEIPT: line ${line.id} would exceed ordered qty (${line.orderedQty}, already received ${alreadyReceived})`,
           );
         }
         throw new Error(
-          `Cannot receive ${received.receivedQty} for line ${received.lineId}: would exceed ordered qty (${line.orderedQty}, already received ${alreadyReceived})`,
+          `Cannot receive ${receivedQty} for line ${received.lineId}: would exceed ordered qty (${line.orderedQty}, already received ${alreadyReceived})`,
         );
       }
 
-      // Capture / accumulate batch record when a batch number is supplied.
       let batchId: string | undefined;
       if (received.batchNumber) {
         const existing = await tx.batchTracking.findFirst({
@@ -808,7 +1124,7 @@ export async function receivePOLines(
         if (existing) {
           await tx.batchTracking.update({
             where: { id: existing.id },
-            data: { quantity: existing.quantity + received.receivedQty },
+            data: { quantity: roundQuantity(existing.quantity + receivedQty) },
           });
           batchId = existing.id;
         } else {
@@ -818,7 +1134,7 @@ export async function receivePOLines(
               variantId: line.variantId,
               batchNumber: received.batchNumber,
               expiryDate: received.expiryDate ? new Date(received.expiryDate) : null,
-              quantity: received.receivedQty,
+              quantity: receivedQty,
               source: 'PURCHASE',
             },
           });
@@ -826,16 +1142,14 @@ export async function receivePOLines(
         }
       }
 
-      // Adjust stock
       await adjustStockInTx(tx, tenantId, line.variantId, actorId, {
-        quantityDelta: received.receivedQty,
+        quantityDelta: receivedQty,
         reason: StockMovementReason.PURCHASE_RECEIVED,
         purchaseOrderId: poId,
         batchId,
       });
 
-      // Update line
-      const isFullyReceived = totalReceived === line.orderedQty;
+      const isFullyReceived = totalReceived === roundQuantity(line.orderedQty);
       const updateData: Record<string, unknown> = {
         receivedQty: totalReceived,
         isFullyReceived,
@@ -856,8 +1170,8 @@ export async function receivePOLines(
         where: { id: received.lineId },
         data: updateData,
       });
+      committedProductReceivedQty.set(line.id, totalReceived);
 
-      // Update variant cost price if actual differs
       if (received.actualCostPrice !== undefined) {
         const actualCost = new Decimal(received.actualCostPrice);
         const variant = await tx.productVariant.findUnique({
@@ -873,21 +1187,119 @@ export async function receivePOLines(
             });
             costPricesChanged.push({
               variantId: line.variantId,
+              itemName: line.productNameSnapshot,
               oldCostPrice: currentCost.toFixed(2),
               newCostPrice: actualCost.toFixed(2),
             });
           }
         }
       }
+    };
+
+    const processRawMaterialLine = async (
+      line: (typeof po.rawMaterialLines)[number],
+      received: ReceiveLineInput,
+    ) => {
+      const receivedDecimal = roundRawMaterialQuantity(new Decimal(received.receivedQty));
+      if (receivedDecimal.lte(0)) {
+        throw new Error('Received quantity must be greater than 0');
+      }
+      const ordered = new Decimal(line.orderedQty.toString());
+      const alreadyReceived = alreadyRawReceivedOf(line.id);
+      const totalReceived = alreadyReceived.plus(receivedDecimal);
+
+      if (totalReceived.gt(ordered)) {
+        if (!alreadyReceived.eq(new Decimal(line.receivedQty.toString()))) {
+          throw new Error(
+            `OVER_RECEIPT: line ${line.id} would exceed ordered qty (${ordered.toFixed(4)}, already received ${alreadyReceived.toFixed(4)})`,
+          );
+        }
+        throw new Error(
+          `Cannot receive ${receivedDecimal.toFixed(4)} for line ${received.lineId}: would exceed ordered qty (${ordered.toFixed(4)}, already received ${alreadyReceived.toFixed(4)})`,
+        );
+      }
+
+      const material = rawMaterialMap.get(line.rawMaterialId);
+      if (!material || material.deletedAt) {
+        throw new Error(`Cannot receive: raw material ${line.rawMaterialNameSnapshot} was not found`);
+      }
+
+      const currentQuantity = roundRawMaterialQuantity(material.quantity);
+      const newQuantity = applyQuantityDeltaDecimal(currentQuantity, receivedDecimal);
+      const rawUpdate: {
+        quantity: Decimal;
+        unitCost?: Decimal;
+      } = { quantity: newQuantity };
+
+      if (received.actualCostPrice !== undefined) {
+        const actualCost = new Decimal(received.actualCostPrice).toDecimalPlaces(4);
+        const currentCost = new Decimal(material.unitCost.toString());
+        rawUpdate.unitCost = actualCost;
+        if (!actualCost.equals(currentCost)) {
+          costPricesChanged.push({
+            rawMaterialId: line.rawMaterialId,
+            itemName: line.rawMaterialNameSnapshot,
+            oldCostPrice: currentCost.toFixed(2),
+            newCostPrice: actualCost.toFixed(2),
+          });
+        }
+      }
+
+      const updatedMaterial = await tx.rawMaterial.update({
+        where: { id: line.rawMaterialId },
+        data: rawUpdate,
+      });
+      rawMaterialMap.set(line.rawMaterialId, updatedMaterial);
+
+      const isFullyReceived = totalReceived.eq(ordered);
+      const updateData: Record<string, unknown> = {
+        receivedQty: totalReceived,
+        isFullyReceived,
+      };
+      if (received.actualCostPrice !== undefined) {
+        updateData.actualCostPrice = new Decimal(received.actualCostPrice)
+          .toDecimalPlaces(2)
+          .toNumber();
+      }
+
+      await tx.purchaseOrderRawMaterialLine.update({
+        where: { id: received.lineId },
+        data: updateData,
+      });
+      committedRawReceivedQty.set(line.id, totalReceived);
+
+      rawStockAudits.push({
+        rawMaterialId: line.rawMaterialId,
+        delta: receivedDecimal.toFixed(4),
+        before: currentQuantity.toFixed(4),
+        after: newQuantity.toFixed(4),
+      });
+    };
+
+    for (const received of input.receivedLines) {
+      const productLine = productLineMap.get(received.lineId);
+      const rawLine = rawLineMap.get(received.lineId);
+      if (!productLine && !rawLine) {
+        throw new Error(`Line ${received.lineId} not found in this purchase order`);
+      }
+      if (productLine) {
+        await processProductLine(productLine, received);
+      } else if (rawLine) {
+        await processRawMaterialLine(rawLine, received);
+      }
     }
 
-    // Determine new PO status
-    const updatedLines = await tx.purchaseOrderLine.findMany({
-      where: { purchaseOrderId: poId },
-    });
+    const [updatedProductLines, updatedRawLines] = await Promise.all([
+      tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: poId } }),
+      tx.purchaseOrderRawMaterialLine.findMany({ where: { purchaseOrderId: poId } }),
+    ]);
 
-    const allFullyReceived = updatedLines.every((l) => l.isFullyReceived);
-    const anyReceived = updatedLines.some((l) => l.receivedQty > 0);
+    const allFullyReceived =
+      updatedProductLines.every((l) => l.isFullyReceived) &&
+      updatedRawLines.every((l) => l.isFullyReceived);
+    const anyReceived =
+      updatedProductLines.some((l) => l.receivedQty > 0) ||
+      updatedRawLines.some((l) => !new Decimal(l.receivedQty.toString()).isZero());
 
     let newStatus: POStatus = po.status;
     if (allFullyReceived) {
@@ -896,10 +1308,11 @@ export async function receivePOLines(
       newStatus = POStatus.PARTIALLY_RECEIVED;
     }
 
-    // The received value is now the payable (ARGUS #225). Re-sync the "paid"
-    // flag so a previously settled order that just received a higher invoice
-    // becomes unpaid again instead of claiming "Paid in full".
-    const costing = computePurchaseOrderPayable(updatedLines, po.discountAmount, po.totalAmount);
+    const costing = computePurchaseOrderPayable(
+      [...updatedProductLines, ...updatedRawLines.map(rawMaterialLineCosting)],
+      po.discountAmount,
+      po.totalAmount,
+    );
     const paidAggregate = await tx.purchaseOrderPayment.aggregate({
       where: { tenantId, purchaseOrderId: poId },
       _sum: { amount: true },
@@ -915,6 +1328,7 @@ export async function receivePOLines(
       },
       include: {
         lines: true,
+        rawMaterialLines: true,
         supplier: true,
       },
     });
@@ -952,10 +1366,29 @@ export async function receivePOLines(
     },
   });
 
+  for (const audit of rawStockAudits) {
+    void createAuditLog({
+      tenantId,
+      actorId,
+      actorRole,
+      entityType: 'RawMaterial',
+      entityId: audit.rawMaterialId,
+      action: AUDIT_ACTIONS.RAW_MATERIAL_STOCK_ADJUSTED,
+      before: { quantity: audit.before },
+      after: {
+        quantityDelta: audit.delta,
+        quantityBefore: audit.before,
+        quantityAfter: audit.after,
+        reason: 'purchase',
+        purchaseOrderId: poId,
+      },
+    }).catch(() => {});
+  }
+
   return response;
 }
 
-// ── Format PO for WhatsApp ───────────────────────────────────────────────────
+// ?? Format PO for WhatsApp ???????????????????????????????????????????????????
 
 export function formatPOForWhatsApp(po: Awaited<ReturnType<typeof getPOById>>): string {
   const sep = '──────────────────────';
@@ -972,9 +1405,15 @@ export function formatPOForWhatsApp(po: Awaited<ReturnType<typeof getPOById>>): 
   const lines = po.lines.map((line, i) => {
     const name = line.productNameSnapshot;
     const desc = line.variantDescriptionSnapshot;
-    const label = desc !== 'Default' ? `${name} - ${desc}` : name;
+    const isRawMaterial = line.lineType === 'RAW_MATERIAL';
+    const label = isRawMaterial
+      ? `${name} (Raw Material)`
+      : desc !== 'Default'
+        ? `${name} - ${desc}`
+        : name;
+    const qty = isRawMaterial && desc ? `${line.orderedQty} ${desc}` : `${line.orderedQty}`;
     const cost = new Decimal(line.expectedCostPrice.toString()).toFixed(2);
-    return `${i + 1}. ${label} | Qty: ${line.orderedQty} | Cost: Rs. ${cost}`;
+    return `${i + 1}. ${label} | Qty: ${qty} | Cost: Rs. ${cost}`;
   });
 
   const total = new Decimal(po.totalAmount.toString()).toFixed(2);

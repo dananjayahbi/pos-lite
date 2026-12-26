@@ -20,6 +20,13 @@ import type {
 } from '@/lib/validators/order.validators';
 import type { WebsiteCheckoutInput } from '@/lib/validators/checkout.validators';
 import type { DeliveryStatus } from '@/generated/prisma/client';
+import {
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+  roundQuantity,
+} from '@/lib/units/quantity.core';
+import { readTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 
 /** Statuses from which an order may be advanced into the dispatch pipeline. */
 const PRE_DISPATCH_STATUSES = ['PLACED', 'HOLD', 'PENDING_DISPATCH'] as const;
@@ -44,6 +51,14 @@ export class OutOfStockError extends Error {
     // Keep the sentinel as the message so INF-02 / route mapping can match it.
     super(message);
     this.name = 'OutOfStockError';
+  }
+}
+
+/** Thrown when a line quantity is not valid for the variant's unit. */
+export class InvalidOrderQuantityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidOrderQuantityError';
   }
 }
 
@@ -103,6 +118,7 @@ export async function createWebsiteOrder(
   }
 
   const requestedLines = input.lines ?? [];
+  const unitCatalog = await readTenantVariantUnitCatalog(tenantId);
 
   const delivery = await prisma.$transaction(
     async (tx) => {
@@ -129,31 +145,56 @@ export async function createWebsiteOrder(
             sku: true,
             retailPrice: true,
             stockQuantity: true,
-            product: { select: { name: true, isArchived: true, deletedAt: true } },
+            unit: true,
+            product: {
+              select: {
+                name: true,
+                isArchived: true,
+                deletedAt: true,
+                showOnWebsite: true,
+              },
+            },
           },
         });
 
-        if (!variant || variant.product.isArchived || variant.product.deletedAt) {
+        if (
+          !variant ||
+          variant.product.isArchived ||
+          variant.product.deletedAt ||
+          !variant.product.showOnWebsite
+        ) {
           throw new OutOfStockError('OUT_OF_STOCK');
         }
+
+        const unitLabels = resolveRawMaterialUnitLabels(unitCatalog, variant.unit);
+        if (
+          !isValidQuantityForUnit(line.quantity, unitLabels.allowDecimal, {
+            positive: true,
+          })
+        ) {
+          throw new InvalidOrderQuantityError(
+            quantityValidationMessage(unitLabels.allowDecimal, 'Order quantity'),
+          );
+        }
+        const quantity = roundQuantity(line.quantity);
 
         // Atomic guarded decrement — concurrent buyers for the last unit cannot
         // both succeed (the loser matches 0 rows and we 409/out-of-stock).
         const decremented = await tx.productVariant.updateMany({
-          where: { id: variant.id, stockQuantity: { gte: line.quantity } },
-          data: { stockQuantity: { decrement: line.quantity } },
+          where: { id: variant.id, stockQuantity: { gte: quantity } },
+          data: { stockQuantity: { decrement: quantity } },
         });
         if (decremented.count === 0) {
           throw new OutOfStockError('OUT_OF_STOCK');
         }
 
         const unitPrice = new Prisma.Decimal(variant.retailPrice.toString());
-        const lineTotal = unitPrice.times(line.quantity);
+        const lineTotal = unitPrice.times(quantity);
         resolvedLines.push({
           variantId: variant.id,
           productName: variant.product.name,
           sku: variant.sku ?? null,
-          quantity: line.quantity,
+          quantity,
           unitPrice,
           lineTotal,
         });
@@ -162,9 +203,9 @@ export async function createWebsiteOrder(
           data: {
             tenantId,
             variantId: variant.id,
-            quantityDelta: -line.quantity,
-            quantityBefore: variant.stockQuantity,
-            quantityAfter: variant.stockQuantity - line.quantity,
+            quantityDelta: -quantity,
+            quantityBefore: roundQuantity(variant.stockQuantity),
+            quantityAfter: roundQuantity(variant.stockQuantity - quantity),
             reason: 'WEBSITE_ORDER' as StockMovementReason,
             note: `Website order reservation`,
             actorId: null,
@@ -177,7 +218,9 @@ export async function createWebsiteOrder(
         (sum, l) => sum.plus(l.lineTotal),
         new Prisma.Decimal(0),
       );
-      const computedItemCount = resolvedLines.reduce((sum, l) => sum + l.quantity, 0);
+      const computedItemCount = roundQuantity(
+        resolvedLines.reduce((sum, l) => sum + l.quantity, 0),
+      );
 
       const created = await tx.delivery.create({
         data: {

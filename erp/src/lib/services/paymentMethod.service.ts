@@ -7,6 +7,7 @@ import {
   type PaymentAccountStatus,
   type PaymentAccountType,
   type PaymentMethodBehavior,
+  type PaymentMethodDirection,
   type PaymentMethodOption,
 } from '@/generated/prisma/client';
 import type {
@@ -14,6 +15,7 @@ import type {
   UpdatePaymentMethodOptionInput,
 } from '@/lib/validators/payment-method.validators';
 import {
+  defaultDirectionForBehavior,
   isAccountTypeAllowedForBehavior,
   PAYMENT_METHOD_ALLOWED_ACCOUNT_LABEL,
 } from '@/lib/payments/payment-method-rules';
@@ -198,6 +200,7 @@ export async function ensureDefaultPaymentMethods(
           code: def.code,
           name: def.name,
           behavior: def.behavior,
+          direction: defaultDirectionForBehavior(def.behavior),
           isSystem: true,
           isActive: true,
           requiresReference: false,
@@ -371,6 +374,7 @@ export async function listPaymentMethodsForManagement(tenantId: string) {
         code: method.code,
         name: method.name,
         behavior: method.behavior,
+        direction: method.direction,
         isSystem: method.isSystem,
         isActive: method.isActive,
         requiresReference: method.requiresReference,
@@ -401,6 +405,7 @@ export interface AvailablePaymentMethod {
   code: string;
   name: string;
   behavior: PaymentMethodBehavior;
+  direction: PaymentMethodDirection;
   isSystem: boolean;
   requiresReference: boolean;
   allowSplit: boolean;
@@ -415,14 +420,25 @@ export interface AvailablePaymentMethod {
   }>;
 }
 
-/** Active methods + selectable accounts for New Sale and POS pickers. */
-export async function listAvailablePaymentMethods(tenantId: string): Promise<{
+/**
+ * Active methods + selectable accounts for a picker.
+ *
+ * - `inbound` (default): New Sale / POS — INBOUND + BOTH methods only.
+ * - `outbound`: Purchase Order supplier payments — OUTBOUND + BOTH only.
+ */
+export async function listAvailablePaymentMethods(
+  tenantId: string,
+  mode: 'inbound' | 'outbound' = 'inbound',
+): Promise<{
   methods: AvailablePaymentMethod[];
 }> {
   await ensureDefaultPaymentMethods(tenantId);
 
+  const directions: PaymentMethodDirection[] =
+    mode === 'outbound' ? ['OUTBOUND', 'BOTH'] : ['INBOUND', 'BOTH'];
+
   const methods = await prisma.paymentMethodOption.findMany({
-    where: { tenantId, isActive: true },
+    where: { tenantId, isActive: true, direction: { in: directions } },
     include: {
       accounts: {
         include: {
@@ -460,6 +476,7 @@ export async function listAvailablePaymentMethods(tenantId: string): Promise<{
       code: method.code,
       name: method.name,
       behavior: method.behavior,
+      direction: method.direction,
       isSystem: method.isSystem,
       requiresReference: method.requiresReference,
       allowSplit: method.allowSplit,
@@ -491,7 +508,7 @@ export async function resolveSalePaymentMethod(
   const method = await client.paymentMethodOption.findFirst({
     where: { id: methodId, tenantId },
   });
-  if (!method || !method.isActive) {
+  if (!method || !method.isActive || method.direction === 'OUTBOUND') {
     throw new ApiError(
       422,
       'PAYMENT_METHOD_UNAVAILABLE',
@@ -702,6 +719,7 @@ export async function createPaymentMethodOption(
         code,
         name: input.name.trim(),
         behavior: input.behavior,
+        direction: input.direction ?? defaultDirectionForBehavior(input.behavior),
         isSystem: false,
         isActive: input.isActive,
         requiresReference: input.requiresReference,
@@ -755,6 +773,7 @@ async function getPaymentMethodOption(tenantId: string, id: string, client: DbCl
     code: method.code,
     name: method.name,
     behavior: method.behavior,
+    direction: method.direction,
     isSystem: method.isSystem,
     isActive: method.isActive,
     requiresReference: method.requiresReference,
@@ -842,6 +861,7 @@ export async function updatePaymentMethodOption(
       data: {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.behavior !== undefined ? { behavior: input.behavior } : {}),
+        ...(input.direction !== undefined ? { direction: input.direction } : {}),
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         ...(input.requiresReference !== undefined
           ? { requiresReference: input.requiresReference }

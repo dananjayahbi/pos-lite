@@ -1,4 +1,5 @@
 import { formatRupee } from '@/lib/format';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import { reprintIdentityNotice } from '@/lib/receipt-identity.core';
 import {
   receiptContactLines,
@@ -23,6 +24,7 @@ export interface ReceiptSale {
     productNameSnapshot: string;
     variantDescriptionSnapshot: string;
     quantity: number;
+    variant?: { unitShortLabel?: string | null } | null;
     unitPrice: { toString(): string } | number;
     discountPercent: { toString(): string } | number;
     discountAmount: { toString(): string } | number;
@@ -120,7 +122,7 @@ export function buildThermalReceiptHtml(
   for (const line of sale.lines) {
     const name = esc(truncate(line.productNameSnapshot, 24));
     const variant = esc(line.variantDescriptionSnapshot);
-    const qty = line.quantity;
+    const qty = formatQuantityWithUnit(line.quantity, line.variant?.unitShortLabel);
     const price = formatRupee(n(line.unitPrice));
     const lineTotal = formatRupee(n(line.lineTotalAfterDiscount));
     const discAmt = n(line.discountAmount);

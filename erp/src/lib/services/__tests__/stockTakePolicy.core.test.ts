@@ -107,10 +107,11 @@ describe('stock-take counted quantity validation (ARGUS #187 / BUG-42)', () => {
     expect(isCountedQuantityValid(undefined)).toBe(true);
     expect(isCountedQuantityValid(0)).toBe(true);
     expect(isCountedQuantityValid(42)).toBe(true);
+    expect(isCountedQuantityValid(2.5)).toBe(true);
   });
 
-  it('rejects negative, fractional, NaN and infinite counts', () => {
-    for (const value of [-1, -0.5, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+  it('rejects negative, over-precision, NaN and infinite counts', () => {
+    for (const value of [-1, -0.5, 1.23456, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(isCountedQuantityValid(value), String(value)).toBe(false);
     }
   });
@@ -121,10 +122,11 @@ describe('stock-take counted quantity validation (ARGUS #187 / BUG-42)', () => {
       { variantId: 'v2', countedQuantity: -3 },
       { variantId: 'v3', countedQuantity: null },
       { variantId: 'v4', countedQuantity: 2.5 },
+      { variantId: 'v5', countedQuantity: 3.12345 },
     ]);
 
-    expect(invalid.map((row) => row.variantId)).toEqual(['v2', 'v4']);
-    expect(invalid.map((row) => row.label)).toEqual(['v2=-3', 'v4=2.5']);
+    expect(invalid.map((row) => row.variantId)).toEqual(['v2', 'v5']);
+    expect(invalid.map((row) => row.label)).toEqual(['v2=-3', 'v5=3.12345']);
   });
 });
 

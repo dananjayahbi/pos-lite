@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidQuantityForUnit, quantityValidationMessage } from '@/lib/units/quantity.core';
 
 /**
  * M13-01 (BUG-42) — Stock-take item count updates.
@@ -18,8 +19,9 @@ export const StockTakeItemUpdateSchema = z.object({
     (value) => (value === '' ? null : value),
     z
       .number()
-      .int('countedQuantity must be a whole number')
-      .min(0, 'countedQuantity cannot be negative')
+      .refine((value) => isValidQuantityForUnit(value, true, { positive: false }), {
+        message: quantityValidationMessage(true, 'countedQuantity'),
+      })
       .nullable()
       .optional(),
   ),

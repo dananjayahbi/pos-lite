@@ -43,7 +43,9 @@ export default function PurchaseOrderReceivePage({
   const queryClient = useQueryClient();
   const [receiptResult, setReceiptResult] = useState<{
     costPricesChanged: Array<{
-      variantId: string;
+      variantId?: string;
+      rawMaterialId?: string;
+      itemName?: string;
       oldCostPrice: string;
       newCostPrice: string;
     }>;
@@ -64,7 +66,9 @@ export default function PurchaseOrderReceivePage({
   const handleSuccess = useCallback(
     (result: {
       costPricesChanged: Array<{
-        variantId: string;
+        variantId?: string;
+        rawMaterialId?: string;
+        itemName?: string;
         oldCostPrice: string;
         newCostPrice: string;
       }>;
@@ -174,14 +178,15 @@ export default function PurchaseOrderReceivePage({
               </div>
               <p className="text-sm text-green-800">
                 {receiptResult.costPriceChangedCount > 0
-                  ? `${receiptResult.costPriceChangedCount} variant cost price${receiptResult.costPriceChangedCount === 1 ? '' : 's'} were updated from the received invoice.`
+                  ? `${receiptResult.costPriceChangedCount} item cost price${receiptResult.costPriceChangedCount === 1 ? '' : 's'} were updated from the received invoice.`
                   : 'No cost price changes were needed for this receipt.'}
               </p>
               {receiptResult.costPricesChanged.length > 0 ? (
                 <ul className="list-disc pl-5 text-sm text-green-900 space-y-1">
-                  {receiptResult.costPricesChanged.map((change) => (
-                    <li key={change.variantId}>
-                      {change.variantId}: Rs. {change.oldCostPrice} → Rs. {change.newCostPrice}
+                  {receiptResult.costPricesChanged.map((change, index) => (
+                    <li key={`${change.variantId ?? change.rawMaterialId ?? 'item'}-${index}`}>
+                      {change.itemName ?? change.variantId ?? change.rawMaterialId}: Rs.{' '}
+                      {change.oldCostPrice} → Rs. {change.newCostPrice}
                     </li>
                   ))}
                 </ul>

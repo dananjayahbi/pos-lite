@@ -28,6 +28,7 @@ import { VariantEditSheet } from '@/components/product/VariantEditSheet';
 import { VariantCreateSheet } from '@/components/product/VariantCreateSheet';
 import { BarcodeLabelDialog, type LabelVariant } from '@/components/inventory/BarcodeLabelDialog';
 import { formatRupee } from '@/lib/format';
+import { formatQuantity, formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import {
   PRODUCT_FORM_LABELS,
   PRODUCT_FORM_ICONS,
@@ -56,6 +57,10 @@ interface Variant {
   barcode: string | null;
   form: string | null;
   packSize: string | null;
+  unit?: string;
+  unitName?: string;
+  unitShortLabel?: string;
+  unitAllowDecimal?: boolean;
   costPrice: string | number;
   retailPrice: string | number;
   wholesalePrice: string | number | null;
@@ -77,9 +82,17 @@ interface VariantsTabProps {
 
 // ── Stock badge ──────────────────────────────────────────────────────────────
 
-function StockBadge({ qty, threshold }: { qty: number; threshold: number }) {
+function StockBadge({
+  qty,
+  threshold,
+  unitShortLabel,
+}: {
+  qty: number;
+  threshold: number;
+  unitShortLabel?: string | undefined;
+}) {
   let bg = '#2D6A4F';
-  if (qty === 0) bg = '#9B2226';
+  if (qty <= 0) bg = '#9B2226';
   else if (qty <= threshold) bg = '#B7791F';
 
   return (
@@ -87,7 +100,7 @@ function StockBadge({ qty, threshold }: { qty: number; threshold: number }) {
       className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium text-pearl"
       style={{ backgroundColor: bg }}
     >
-      {qty}
+      {formatQuantityWithUnit(qty, unitShortLabel)}
     </span>
   );
 }
@@ -249,6 +262,9 @@ export function VariantsTab({ productId, variants, permissions, productName, bra
               </TableHead>
               <TableHead className="font-body text-xs font-semibold uppercase tracking-wider text-espresso/70">
                 Form
+              </TableHead>
+              <TableHead className="font-body text-xs font-semibold uppercase tracking-wider text-espresso/70">
+                Unit
               </TableHead>
               {canViewCost && (
                 <TableHead className="font-body text-xs font-semibold uppercase tracking-wider text-espresso/70">
@@ -456,6 +472,18 @@ function VariantRows({
           '-'
         )}
       </TableCell>
+      <TableCell className="font-body text-sm text-espresso">
+        {variant.unitName || variant.unitShortLabel ? (
+          <span className="inline-flex items-center gap-1">
+            <span>{variant.unitName || variant.unitShortLabel}</span>
+            {variant.unitShortLabel ? (
+              <span className="font-mono text-xs text-mist-ink">({variant.unitShortLabel})</span>
+            ) : null}
+          </span>
+        ) : (
+          'Units (unit)'
+        )}
+      </TableCell>
       {canViewCost && (
         <TableCell className="font-mono text-sm text-espresso">
           {formatPrice(variant.costPrice)}
@@ -468,10 +496,14 @@ function VariantRows({
         {formatPrice(variant.wholesalePrice)}
       </TableCell>
       <TableCell>
-        <StockBadge qty={variant.stockQuantity} threshold={variant.lowStockThreshold} />
+        <StockBadge
+          qty={variant.stockQuantity}
+          threshold={variant.lowStockThreshold}
+          unitShortLabel={variant.unitShortLabel}
+        />
       </TableCell>
       <TableCell className="font-body text-sm text-espresso">
-        {variant.lowStockThreshold}
+        {formatQuantityWithUnit(variant.lowStockThreshold, variant.unitShortLabel)}
       </TableCell>
       {(canEdit || canDelete) && (
         <TableCell className="text-right">
@@ -495,7 +527,7 @@ function VariantRows({
                 disabled={variant.stockQuantity > 0}
                 title={
                   variant.stockQuantity > 0
-                    ? `${variant.stockQuantity} unit${variant.stockQuantity === 1 ? '' : 's'} in stock - adjust to zero before deleting`
+                    ? `${formatQuantity(variant.stockQuantity)} ${variant.unitShortLabel ?? 'unit'} in stock - adjust to zero before deleting`
                     : undefined
                 }
                 aria-label={`Delete variant ${variant.sku}`}

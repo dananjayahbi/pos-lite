@@ -13,6 +13,8 @@ interface POHeaderCardsProps {
   supplierContact?: string | null | undefined;
   expectedDeliveryDate?: string | null | undefined;
   paymentTermDays: number | null;
+  paymentMethodName?: string | null | undefined;
+  paymentAccountName?: string | null | undefined;
   paymentState?: string | undefined;
   orderDate: string;
   createdAt: string;
@@ -24,6 +26,8 @@ export function POHeaderCards({
   supplierContact,
   expectedDeliveryDate,
   paymentTermDays,
+  paymentMethodName,
+  paymentAccountName,
   paymentState,
   orderDate,
   createdAt,
@@ -63,6 +67,12 @@ export function POHeaderCards({
                 ? `Due ${formatPoDate(dueDay)}`
                 : `Due ${paymentTermDays} days after the order date`}
           </p>
+          {paymentMethodName ? (
+            <p className="mt-1 text-xs text-mist-ink">Method: {paymentMethodName}</p>
+          ) : null}
+          {paymentAccountName ? (
+            <p className="text-xs text-mist-ink">Account: {paymentAccountName}</p>
+          ) : null}
           {overdue ? (
             <p className="text-xs font-medium text-amber-700">Overdue</p>
           ) : null}

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidQuantityForUnit, quantityValidationMessage } from '@/lib/units/quantity.core';
 
 const POStatusEnum = {
   DRAFT: 'DRAFT',
@@ -8,11 +9,56 @@ const POStatusEnum = {
   CANCELLED: 'CANCELLED',
 } as const;
 
-export const CreatePOLineSchema = z.object({
-  variantId: z.string().min(1, 'Variant is required'),
-  orderedQty: z.int().min(1, 'Quantity must be at least 1'),
-  expectedCostPrice: z.number().min(0, 'Cost price must be non-negative'),
-});
+export const POLineTypeSchema = z.enum(['PRODUCT', 'RAW_MATERIAL']);
+
+const MAX_PRODUCT_PO_QTY = 2_147_483_647;
+const MAX_RAW_MATERIAL_PO_QTY = 1_000_000_000;
+
+export const CreatePOLineSchema = z
+  .object({
+    lineType: POLineTypeSchema.optional(),
+    variantId: z.string().optional(),
+    rawMaterialId: z.string().optional(),
+    orderedQty: z.number().positive('Quantity must be at least 1'),
+    expectedCostPrice: z.number().min(0, 'Cost price must be non-negative'),
+  })
+  .superRefine((line, ctx) => {
+    if (line.lineType === 'RAW_MATERIAL') {
+      if (!line.rawMaterialId) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['rawMaterialId'],
+          message: 'Raw material is required',
+        });
+      }
+      if (line.orderedQty > MAX_RAW_MATERIAL_PO_QTY) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['orderedQty'],
+          message: 'Quantity is too large',
+        });
+      }
+      return;
+    }
+
+    if (!line.variantId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['variantId'],
+        message: 'Variant is required',
+      });
+    }
+    if (
+      !isValidQuantityForUnit(line.orderedQty, true, { positive: true }) ||
+      line.orderedQty > MAX_PRODUCT_PO_QTY
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['orderedQty'],
+        message: 'Quantity must be greater than 0 with up to 4 decimal places',
+      });
+    }
+  });
 
 /**
  * A date the operator picked, as an ISO string or `yyyy-mm-dd`.
@@ -54,6 +100,7 @@ export const CreatePOSchema = z.object({
   discountValue: z.number().min(0, 'Discount cannot be negative').optional(),
   // 10 / 30 day terms, or null for immediate payment.
   paymentTermDays: z.int().min(0).max(365).nullable().optional(),
+  paymentMethodOptionId: z.string().min(1).nullable().optional(),
   paymentAccountId: z.string().min(1).nullable().optional(),
   // Save-as-draft vs send-immediately.
   status: z.enum(['DRAFT', 'SENT']).optional(),
@@ -69,6 +116,7 @@ export const UpdatePOSchema = z
     discountType: DiscountTypeSchema.nullable().optional(),
     discountValue: z.number().min(0).optional(),
     paymentTermDays: z.int().min(0).max(365).nullable().optional(),
+    paymentMethodOptionId: z.string().min(1).nullable().optional(),
     paymentAccountId: z.string().min(1).nullable().optional(),
     lines: z.array(CreatePOLineSchema).min(1).optional(),
   })
@@ -90,7 +138,14 @@ export const PayPurchaseOrderSchema = z.object({
 
 export const ReceivePOLineSchema = z.object({
   lineId: z.string().min(1, 'Line ID is required'),
-  receivedQty: z.int().min(1, 'Received quantity must be at least 1'),
+  // Raw material quantities are decimal; the service still enforces whole
+  // numbers for product lines after it resolves the line type.
+  receivedQty: z
+    .number()
+    .refine((value) => isValidQuantityForUnit(value, true, { positive: true }), {
+      message: quantityValidationMessage(true, 'Received quantity'),
+    })
+    .max(MAX_RAW_MATERIAL_PO_QTY, 'Received quantity is too large'),
   actualCostPrice: z.number().min(0).optional(),
   batchNumber: z.string().trim().min(1).optional(),
   expiryDate: z.string().datetime().optional(),

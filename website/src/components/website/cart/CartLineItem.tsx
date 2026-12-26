@@ -26,6 +26,8 @@ interface CartLineItemProps {
   price: number;
   quantity: number;
   maxStock: number;
+  unitShortLabel?: string | undefined;
+  unitAllowDecimal?: boolean | undefined;
   /** Called when the user clicks the product link so the drawer can close. */
   onNavigate?: () => void;
 }
@@ -40,6 +42,8 @@ export function CartLineItem({
   price,
   quantity,
   maxStock,
+  unitShortLabel,
+  unitAllowDecimal = false,
   onNavigate,
 }: CartLineItemProps & { productId: string }) {
   const setQuantity = useCartStore((s) => s.setQuantity);
@@ -95,9 +99,11 @@ export function CartLineItem({
         <div className="mt-auto flex items-center justify-between gap-2">
           <QuantityStepper
             value={quantity}
-            min={1}
+            min={unitAllowDecimal ? 0.0001 : 1}
             max={maxStock}
             size="sm"
+            allowDecimal={unitAllowDecimal}
+            unitShortLabel={unitShortLabel}
             onChange={(q) => setQuantity(tenantSlug, variantId, q)}
           />
           <p className="text-sm font-semibold tabular-nums text-white">{formatLKR(lineTotal)}</p>

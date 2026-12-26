@@ -1,10 +1,57 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus, X, Sparkles } from 'lucide-react';
 import { formatRupee } from '@/lib/format';
 import { useCartStore, getLineTotalAfterDiscount } from '@/stores/cartStore';
 import { focusPOSBarcodeInput } from '@/lib/pos/keyboard';
 import type { CartItem } from '@/stores/cartStore';
+import { formatQuantity, formatQuantityWithUnit, roundQuantity } from '@/lib/units/quantity.core';
+
+function EditableQuantityInput({
+  value,
+  max,
+  unitLabel,
+  onChange,
+}: {
+  value: number;
+  max: number | undefined;
+  unitLabel: string;
+  onChange: (next: number) => void;
+}) {
+  const [text, setText] = useState(formatQuantity(value));
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (document.activeElement !== inputRef.current) {
+      setText(formatQuantity(value));
+    }
+  }, [value]);
+
+  return (
+    <input
+      ref={inputRef}
+      type="number"
+      inputMode="decimal"
+      min="0.0001"
+      max={max !== undefined && Number.isFinite(max) ? max : undefined}
+      step="any"
+      value={text}
+      aria-label={`Quantity in ${unitLabel}`}
+      onChange={(event) => {
+        const raw = event.target.value;
+        setText(raw);
+        if (raw === '') return;
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed) || parsed <= 0) return;
+        onChange(parsed);
+      }}
+      onBlur={() => setText(formatQuantity(value))}
+      onClick={(event) => event.stopPropagation()}
+      className="w-16 rounded-md border border-mist bg-white px-1 py-0.5 text-center font-mono text-sm text-espresso focus:border-terracotta focus:outline-none"
+    />
+  );
+}
 
 interface CartLineItemProps {
   item: CartItem;
@@ -30,17 +77,22 @@ export function CartLineItem({ item }: CartLineItemProps) {
 
   const lineTotal = getLineTotalAfterDiscount(item);
   const linePromos = appliedPromotions.filter((p) => p.affectedLines.includes(item.variantId));
+  const allowDecimal = item.unitAllowDecimal === true;
+  const unitLabel = item.unitShortLabel?.trim() || 'unit';
+  const minQty = allowDecimal ? 0.0001 : 1;
   // ARGUS #1126: say why the stepper stopped instead of silently capping.
   const stockCapped =
-    Number.isFinite(item.stockQuantity) && item.quantity >= (item.stockQuantity as number);
+    Number.isFinite(item.stockQuantity) &&
+    roundQuantity(item.quantity) >= roundQuantity(item.stockQuantity as number);
   const stockNoticeId = `cart-stock-${item.variantId}`;
+  const quantityDisplay = formatQuantityWithUnit(item.quantity, item.unitShortLabel);
 
   return (
     <div
       role="button"
       data-cart-line=""
       tabIndex={0}
-      aria-label={`${item.productName}, ${item.variantDescription}, quantity ${item.quantity}, ${formatRupee(lineTotal.toNumber())}`}
+      aria-label={`${item.productName}, ${item.variantDescription}, quantity ${quantityDisplay}, ${formatRupee(lineTotal.toNumber())}`}
       aria-pressed={isActive}
       onClick={() => setActiveLine(item.variantId)}
       onKeyDown={(e) => {
@@ -64,7 +116,7 @@ export function CartLineItem({ item }: CartLineItemProps) {
         }
         if (e.key === '-' || e.key === '_') {
           e.preventDefault();
-          updateQuantity(item.variantId, Math.max(1, item.quantity - 1));
+          updateQuantity(item.variantId, Math.max(minQty, item.quantity - 1));
           return;
         }
         if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -118,13 +170,27 @@ export function CartLineItem({ item }: CartLineItemProps) {
           <button
             type="button"
             onClick={() => updateQuantity(item.variantId, item.quantity - 1)}
-            disabled={item.quantity <= 1}
+            disabled={item.quantity <= minQty}
             className="inline-flex h-10 w-10 items-center justify-center text-terracotta hover:text-espresso disabled:opacity-40 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
             aria-label={`Decrease quantity of ${item.productName}`}
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
-          <span className="font-mono text-sm text-espresso w-6 text-center" aria-live="polite">{item.quantity}</span>
+          {allowDecimal ? (
+            <div className="flex items-center gap-1">
+              <EditableQuantityInput
+                value={item.quantity}
+                max={Number.isFinite(item.stockQuantity) ? item.stockQuantity : undefined}
+                unitLabel={unitLabel}
+                onChange={(next) => updateQuantity(item.variantId, next)}
+              />
+              <span className="font-body text-[11px] text-mist-ink">{unitLabel}</span>
+            </div>
+          ) : (
+            <span className="font-mono text-sm text-espresso w-6 text-center" aria-live="polite">
+              {item.quantity}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => updateQuantity(item.variantId, item.quantity + 1)}
@@ -141,7 +207,7 @@ export function CartLineItem({ item }: CartLineItemProps) {
         </div>
         {stockCapped && (
           <p id={stockNoticeId} className="font-body text-[10px] text-[#9B2226]">
-            Only {item.stockQuantity} in stock
+            Only {formatQuantityWithUnit(item.stockQuantity ?? 0, item.unitShortLabel)} in stock
           </p>
         )}
       </div>

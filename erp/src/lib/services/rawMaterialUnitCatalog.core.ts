@@ -16,6 +16,7 @@ export interface RawMaterialUnitCatalogRow {
   key: string;
   name: string;
   shortLabel: string;
+  allowDecimal?: boolean | undefined;
   isActive: boolean;
   deletedAt?: Date | null | undefined;
 }
@@ -24,6 +25,7 @@ export interface RawMaterialUnitCatalogEntry {
   key: string;
   name: string;
   shortLabel: string;
+  allowDecimal: boolean;
   isActive: boolean;
   isDeleted: boolean;
 }
@@ -45,6 +47,7 @@ export function buildRawMaterialUnitCatalog(
       key: row.key,
       name: row.name,
       shortLabel: row.shortLabel,
+      allowDecimal: row.allowDecimal ?? false,
       isActive: row.isActive,
       isDeleted: row.deletedAt !== null && row.deletedAt !== undefined,
     };
@@ -60,6 +63,7 @@ export function buildRawMaterialUnitCatalog(
 export interface RawMaterialUnitLabels {
   name: string;
   shortLabel: string;
+  allowDecimal: boolean;
 }
 
 /**
@@ -73,9 +77,13 @@ export function resolveRawMaterialUnitLabels(
 ): RawMaterialUnitLabels {
   const entry = catalog?.get(key);
   if (entry) {
-    return { name: entry.name, shortLabel: entry.shortLabel };
+    return {
+      name: entry.name,
+      shortLabel: entry.shortLabel,
+      allowDecimal: entry.allowDecimal,
+    };
   }
-  return { name: humanizeUnitKey(key), shortLabel: key };
+  return { name: humanizeUnitKey(key), shortLabel: key, allowDecimal: false };
 }
 
 export function resolveRawMaterialUnitName(

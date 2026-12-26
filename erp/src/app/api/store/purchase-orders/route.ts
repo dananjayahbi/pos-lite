@@ -152,17 +152,31 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
 
-    if (message === 'Supplier not found' || message.startsWith('Variant not found')) {
+    if (
+      message === 'Supplier not found' ||
+      message.startsWith('Variant not found') ||
+      message.startsWith('Raw material not found')
+    ) {
       return NextResponse.json(
         { success: false, error: { code: 'NOT_FOUND', message } },
         { status: 404 },
       );
     }
 
-    if (message.includes('At least one line')) {
+    if (message.includes('At least one line') || message.startsWith('Raw material quantity')) {
       return NextResponse.json(
         { success: false, error: { code: 'VALIDATION_ERROR', message } },
         { status: 400 },
+      );
+    }
+
+    if (
+      message.startsWith('Payment method cannot') ||
+      message.startsWith('Payment account is not assigned')
+    ) {
+      return NextResponse.json(
+        { success: false, error: { code: 'VALIDATION_ERROR', message } },
+        { status: 422 },
       );
     }
 

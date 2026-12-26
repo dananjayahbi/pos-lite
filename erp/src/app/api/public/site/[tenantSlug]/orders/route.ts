@@ -15,7 +15,7 @@ import {
   jsonWithCors,
 } from '@/lib/api/cors';
 import { isModuleEnabled } from '@/lib/feature-guard';
-import { createWebsiteOrder } from '@/lib/services/order.service';
+import { createWebsiteOrder, InvalidOrderQuantityError } from '@/lib/services/order.service';
 import { buildOrderPayherePayload } from '@/lib/services/order-payment.service';
 import { revalidateTenantStorefront } from '@/lib/revalidate-website';
 import { WebsiteCheckoutSchema } from '@/lib/validators/checkout.validators';
@@ -169,6 +169,9 @@ export async function POST(
     console.error('POST /api/public/site/[tenantSlug]/orders error:', error);
     // M28-01: a line that could not be reserved is a typed 409, not a 500.
     const message = error instanceof Error ? error.message : '';
+    if (error instanceof InvalidOrderQuantityError) {
+      return errorWithCors(request, 400, error.message);
+    }
     if (message === 'OUT_OF_STOCK') {
       return errorWithCors(request, 409, 'One or more items are out of stock');
     }

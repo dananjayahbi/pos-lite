@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
 
     const url = request.nextUrl;
     const rawParams: Record<string, string> = {};
-    for (const key of ['search', 'categoryId', 'brandId', 'isArchived', 'categories', 'brands', 'forms', 'status', 'page', 'limit'] as const) {
+    for (const key of ['search', 'categoryId', 'brandId', 'isArchived', 'showOnPos', 'categories', 'brands', 'forms', 'status', 'page', 'limit'] as const) {
       const val = url.searchParams.get(key);
       if (val !== null) rawParams[key] = val;
     }

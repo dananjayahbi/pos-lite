@@ -75,6 +75,14 @@ export async function payPurchaseOrder(
             actualCostPrice: true,
           },
         },
+        rawMaterialLines: {
+          select: {
+            orderedQty: true,
+            receivedQty: true,
+            expectedCostPrice: true,
+            actualCostPrice: true,
+          },
+        },
       },
     });
 
@@ -121,7 +129,19 @@ export async function payPurchaseOrder(
     // The payable is the received value once goods arrive; before that it is
     // the expected total (ARGUS #225). Paying the expected total after a
     // cheaper/higher actual invoice used to overpay or become impossible.
-    const costing = computePurchaseOrderPayable(po.lines, po.discountAmount, po.totalAmount);
+    const costing = computePurchaseOrderPayable(
+      [
+        ...po.lines,
+        ...po.rawMaterialLines.map((line) => ({
+          orderedQty: line.orderedQty.toNumber(),
+          receivedQty: line.receivedQty.toNumber(),
+          expectedCostPrice: line.expectedCostPrice,
+          actualCostPrice: line.actualCostPrice,
+        })),
+      ],
+      po.discountAmount,
+      po.totalAmount,
+    );
     const payable = costing.payable;
     const paymentCheck = evaluatePurchaseOrderPayment(payable, alreadyPaid, input.amount);
     const requested = paymentCheck.requested;

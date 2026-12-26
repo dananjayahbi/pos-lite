@@ -79,6 +79,7 @@ export async function GET(request: NextRequest) {
       categoryName: string;
       stockQuantity: number;
       lowStockThreshold: number;
+      lowStockAlertsEnabled: boolean;
       costPrice: string;
       stockValue: string;
       lastSaleDate: string | null;
@@ -112,6 +113,7 @@ export async function GET(request: NextRequest) {
         categoryName: v.product.category.name,
         stockQuantity: v.stockQuantity,
         lowStockThreshold: v.lowStockThreshold,
+        lowStockAlertsEnabled: v.product.lowStockAlertsEnabled,
         costPrice: cost.toFixed(2),
         stockValue: value.toFixed(2),
         lastSaleDate: lastSale ? lastSale.toISOString() : null,
@@ -141,7 +143,13 @@ export async function GET(request: NextRequest) {
 
     if (lowStock) {
       // ARGUS #215: threshold 0 disables low-stock alerting everywhere.
-      filtered = filtered.filter((r) => isLowStockVariant(r));
+      filtered = filtered.filter((r) =>
+        isLowStockVariant({
+          stockQuantity: r.stockQuantity,
+          lowStockThreshold: r.lowStockThreshold,
+          lowStockAlertsEnabled: r.lowStockAlertsEnabled,
+        }),
+      );
     }
 
     if (deadStock) {

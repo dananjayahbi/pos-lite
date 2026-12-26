@@ -76,4 +76,33 @@ describe('cart item order', () => {
 
     expect(useCartStore.getState().items[0]?.quantity).toBe(4);
   });
+
+  it('allows decimal kg quantities for decimal-capable units and caps at stock', () => {
+    const result = useCartStore.getState().addItem(
+      item('cream', {
+        quantity: 2.5,
+        stockQuantity: 20,
+        unitShortLabel: 'kg',
+        unitAllowDecimal: true,
+      }),
+    );
+
+    expect(result).toEqual({ added: 2.5, limited: false });
+    expect(useCartStore.getState().items[0]?.quantity).toBe(2.5);
+
+    useCartStore.getState().updateQuantity('cream', 25);
+    expect(useCartStore.getState().items[0]?.quantity).toBe(20);
+
+    useCartStore.getState().updateQuantity('cream', 0.25);
+    expect(useCartStore.getState().items[0]?.quantity).toBe(0.25);
+  });
+
+  it('keeps whole-number products integer-capped', () => {
+    const result = useCartStore.getState().addItem(
+      item('soap', { quantity: 2, stockQuantity: 5, unitAllowDecimal: false }),
+    );
+    expect(result.added).toBe(2);
+    useCartStore.getState().updateQuantity('soap', 2.9);
+    expect(useCartStore.getState().items[0]?.quantity).toBe(2);
+  });
 });

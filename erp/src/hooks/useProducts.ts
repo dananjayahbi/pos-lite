@@ -28,6 +28,9 @@ export interface ProductListItem {
   name: string;
   description: string | null;
   isArchived: boolean;
+  showOnPos?: boolean;
+  showOnWebsite?: boolean;
+  lowStockAlertsEnabled?: boolean;
   tags: string[];
   /** Product tax rule — feeds the POS cart's per-line tax preview. */
   taxRule?: TaxRuleValue | null;
@@ -42,6 +45,10 @@ export interface ProductListItem {
     barcode: string | null;
     form: string | null;
     packSize: string | null;
+    unit?: string | undefined;
+    unitName?: string | undefined;
+    unitShortLabel?: string | undefined;
+    unitAllowDecimal?: boolean | undefined;
     stockQuantity: number;
     lowStockThreshold: number;
     imageUrls: string[];

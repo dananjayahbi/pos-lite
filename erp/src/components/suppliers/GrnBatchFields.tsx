@@ -53,7 +53,7 @@ export function GrnBatchFields({
     // Stacked rather than side-by-side: the worksheet column is narrow, and a
     // native `date` input has an intrinsic minimum width that used to spill
     // over the adjacent column and collide with its label.
-    <div className="w-56 space-y-2">
+    <div className="w-40 space-y-1.5">
       <div className="space-y-1">
         <Label htmlFor={batchInputId} className="text-[11px] font-body text-mist-ink">
           Batch no.
@@ -82,9 +82,7 @@ export function GrnBatchFields({
           onChange={(event) => onExpiryDateChange(event.target.value)}
         />
       </div>
-      <p className="text-[10px] leading-tight text-mist-ink">
-        Leave blank for goods without batch tracking.
-      </p>
+      <p className="text-[10px] leading-tight text-mist-ink">Optional for non-batch goods.</p>
     </div>
   );
 }

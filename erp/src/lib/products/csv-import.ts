@@ -37,6 +37,7 @@ export interface ProductImportRowData {
   tags?: string | undefined;
   form?: string | undefined;
   packSize?: string | undefined;
+  unit?: string | undefined;
   wholesalePrice?: number | undefined;
 }
 
@@ -92,10 +93,12 @@ function parsePositive(text: string): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-function parseNonNegativeInteger(text: string): number | null {
+function parseNonNegativeDecimal(text: string): number | null {
   if (text === '') return null;
   const value = Number(text);
-  return Number.isInteger(value) && value >= 0 ? value : null;
+  return Number.isFinite(value) && value >= 0 && /^\d+(\.\d{1,4})?$/.test(text)
+    ? value
+    : null;
 }
 
 function parseOptionalPositive(text: string): number | null | undefined {
@@ -154,18 +157,18 @@ export function validateProductImportRow(
   const stockText = readText(row, 'initialStock');
   defaults.initialStock = stockText === '';
   const initialStock =
-    stockText === '' ? 0 : parseNonNegativeInteger(stockText);
+    stockText === '' ? 0 : parseNonNegativeDecimal(stockText);
   if (initialStock === null) {
-    errors.push('Initial Stock must be a non-negative integer');
+    errors.push('Initial Stock must be a non-negative number with up to 4 decimal places');
   }
 
   const lowStockText = readText(row, 'lowStockThreshold');
   const lowStockThreshold =
     lowStockText === ''
       ? DEFAULT_IMPORT_LOW_STOCK_THRESHOLD
-      : parseNonNegativeInteger(lowStockText);
+      : parseNonNegativeDecimal(lowStockText);
   if (lowStockThreshold === null) {
-    errors.push('Low Stock Threshold must be a non-negative integer');
+    errors.push('Low Stock Threshold must be a non-negative number with up to 4 decimal places');
   }
 
   const wholesaleText = readText(row, 'wholesalePrice');
@@ -181,6 +184,7 @@ export function validateProductImportRow(
   const tags = readText(row, 'tags');
   const form = readText(row, 'form');
   const packSize = readText(row, 'packSize');
+  const unit = readText(row, 'unit');
 
   if (
     errors.length > 0 ||
@@ -212,6 +216,7 @@ export function validateProductImportRow(
       tags: tags || undefined,
       form: form || undefined,
       packSize: packSize || undefined,
+      unit: unit || undefined,
       wholesalePrice: wholesalePrice ?? undefined,
     },
   };

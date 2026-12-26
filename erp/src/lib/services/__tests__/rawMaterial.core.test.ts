@@ -30,9 +30,9 @@ describe('rawMaterial.core - categories & units', () => {
   it('exposes liters, kilograms and unit-count units', () => {
     expect(UNITS).toEqual(['LITERS', 'KILOGRAMS', 'UNITS']);
     expect(DEFAULT_RAW_MATERIAL_UNITS).toEqual([
-      { key: 'LITERS', name: 'Liters', shortLabel: 'L' },
-      { key: 'KILOGRAMS', name: 'Kilograms', shortLabel: 'kg' },
-      { key: 'UNITS', name: 'Units', shortLabel: 'unit' },
+      { key: 'LITERS', name: 'Liters', shortLabel: 'L', allowDecimal: true },
+      { key: 'KILOGRAMS', name: 'Kilograms', shortLabel: 'kg', allowDecimal: true },
+      { key: 'UNITS', name: 'Units', shortLabel: 'unit', allowDecimal: false },
     ]);
   });
 

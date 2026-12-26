@@ -8,6 +8,7 @@ import { ProductCard } from '@/components/pos/ProductCard';
 import { VariantSelectionModal } from '@/components/pos/VariantSelectionModal';
 import { POSScanInput } from '@/components/pos/POSScanInput';
 import { toast } from 'sonner';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import { usePOSProducts } from '@/hooks/usePOSProducts';
 import { usePOSCategories } from '@/hooks/usePOSCategories';
 import { usePOSShortcuts } from '@/hooks/usePOSShortcuts';
@@ -53,11 +54,15 @@ export function ProductGrid() {
         unitPrice: Number(variant.retailPrice),
         quantity: 1,
         stockQuantity: variant.stockQuantity,
+        unitShortLabel: variant.unitShortLabel,
+        unitAllowDecimal: variant.unitAllowDecimal,
         taxRule: product.taxRule ?? 'STANDARD_VAT',
         ...(product.category?.id ? { categoryId: product.category.id } : {}),
       });
       if (result.limited) {
-        toast.warning(`Only ${variant.stockQuantity} in stock for ${product.name}`);
+        toast.warning(
+          `Only ${formatQuantityWithUnit(variant.stockQuantity, variant.unitShortLabel)} in stock for ${product.name}`,
+        );
       } else {
         toast.success(`Added ${product.name} to cart`);
       }
@@ -90,7 +95,9 @@ export function ProductGrid() {
     async (code: string): Promise<{ product: ProductListItem; variant: ProductVariant } | null> => {
       if (!/^[a-zA-Z0-9._-]{4,40}$/.test(code)) return null;
       try {
-        const res = await fetch(`/api/store/products?search=${encodeURIComponent(code)}&limit=10`);
+        const res = await fetch(
+          `/api/store/products?search=${encodeURIComponent(code)}&showOnPos=true&limit=10`,
+        );
         if (!res.ok) return null;
         const json = await res.json();
         const list: ProductListItem[] = Array.isArray(json?.data) ? json.data : [];

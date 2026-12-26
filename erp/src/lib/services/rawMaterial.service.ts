@@ -6,7 +6,9 @@
 import { prisma } from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma/client';
 import { lockForUpdate } from '@/lib/api/race-guard';
+import { ApiError } from '@/lib/api/errors';
 import type { RawMaterial } from '@/generated/prisma/client';
+import { MAX_QUANTITY } from '@/lib/units/quantity.core';
 import {
   attachAuditActorNames,
   createAuditLog,
@@ -52,6 +54,7 @@ export interface RawMaterialItem {
   unit: string;
   unitName: string;
   unitShortLabel: string;
+  unitAllowDecimal: boolean;
   quantity: number;
   lowStockThreshold: number;
   /** Cost of one base unit (ARGUS #243). */
@@ -81,6 +84,7 @@ export function toRawMaterialItem(
     unit: m.unit,
     unitName: unit?.name ?? m.unit,
     unitShortLabel: unit?.shortLabel ?? m.unit,
+    unitAllowDecimal: unit?.allowDecimal ?? false,
     quantity,
     lowStockThreshold,
     unitCost,
@@ -191,6 +195,37 @@ export interface CreateRawMaterialInput {
   description?: string | undefined;
 }
 
+function assertRawMaterialQuantityForUnit(
+  raw: string | number,
+  unit: RawMaterialUnitOption | undefined,
+  label: string,
+  options: { signed?: boolean; nonZero?: boolean } = {},
+): void {
+  const text = String(raw).trim();
+  const pattern = options.signed ? /^-?\d+(\.\d+)?$/ : /^\d+(\.\d+)?$/;
+  if (!pattern.test(text)) {
+    throw ApiError.validation(`${label} must be a valid non-negative number.`);
+  }
+  const value = new Prisma.Decimal(text);
+  if (!value.isFinite()) {
+    throw ApiError.validation(`${label} must be a finite number.`);
+  }
+  if (value.abs().gt(MAX_QUANTITY)) {
+    throw ApiError.validation(`${label} cannot exceed ${MAX_QUANTITY.toLocaleString('en-GB')}.`);
+  }
+  if (options.nonZero && value.isZero()) {
+    throw ApiError.validation(`${label} cannot be zero.`);
+  }
+  if (!value.isInteger() && value.decimalPlaces() > 4) {
+    throw ApiError.validation(`${label} can have up to 4 decimal places.`);
+  }
+  if (!unit?.allowDecimal && !value.isInteger()) {
+    throw ApiError.validation(
+      `${label} must be a whole number for ${unit?.name ?? 'this unit'}.`,
+    );
+  }
+}
+
 export async function createRawMaterial(
   tenantId: string,
   actorId: string,
@@ -198,6 +233,13 @@ export async function createRawMaterial(
 ) {
   await assertRawMaterialCategoryExists(tenantId, input.category);
   await assertRawMaterialUnitExists(tenantId, input.unit);
+  const unitOption = (await getRawMaterialUnitMap(tenantId)).get(input.unit);
+  assertRawMaterialQuantityForUnit(input.quantity ?? '0', unitOption, 'Opening quantity');
+  assertRawMaterialQuantityForUnit(
+    input.lowStockThreshold ?? '0',
+    unitOption,
+    'Low stock threshold',
+  );
 
   const material = await prisma.rawMaterial.create({
     data: {
@@ -257,6 +299,18 @@ export async function updateRawMaterial(
   if (input.unit !== undefined) {
     await assertRawMaterialUnitExists(tenantId, input.unit);
   }
+  if (input.lowStockThreshold !== undefined) {
+    const existingForUnit = await prisma.rawMaterial.findUnique({
+      where: { id },
+      select: { unit: true, tenantId: true },
+    });
+    if (!existingForUnit || existingForUnit.tenantId !== tenantId) {
+      throw new Error('NOT_FOUND');
+    }
+    const effectiveUnit = input.unit ?? existingForUnit.unit;
+    const unitOption = (await getRawMaterialUnitMap(tenantId)).get(effectiveUnit);
+    assertRawMaterialQuantityForUnit(input.lowStockThreshold, unitOption, 'Low stock threshold');
+  }
 
   return prisma.$transaction(async (tx) => {
     const existing = await findOwnedMaterial(tx, tenantId, id);
@@ -309,7 +363,7 @@ export async function updateRawMaterial(
       }),
       tx.rawMaterialUnit.findFirst({
         where: { tenantId, key: updated.unit },
-        select: { key: true, name: true, shortLabel: true },
+        select: { key: true, name: true, shortLabel: true, allowDecimal: true },
       }),
     ]);
 
@@ -317,7 +371,12 @@ export async function updateRawMaterial(
       updated,
       categoryRow?.name,
       unitRow
-        ? { key: unitRow.key, name: unitRow.name, shortLabel: unitRow.shortLabel }
+        ? {
+            key: unitRow.key,
+            name: unitRow.name,
+            shortLabel: unitRow.shortLabel,
+            allowDecimal: unitRow.allowDecimal,
+          }
         : undefined,
     );
   });
@@ -352,6 +411,11 @@ export async function adjustRawMaterialStock(
       tenantId,
     ]);
     const material = await findOwnedMaterial(tx, tenantId, id);
+    const unitOption = (await getRawMaterialUnitMap(tenantId)).get(material.unit);
+    assertRawMaterialQuantityForUnit(quantityDelta, unitOption, 'Quantity delta', {
+      signed: true,
+      nonZero: true,
+    });
     const currentQuantity = roundRawMaterialQuantity(material.quantity);
     const newQuantity = applyQuantityDeltaDecimal(currentQuantity, delta);
 

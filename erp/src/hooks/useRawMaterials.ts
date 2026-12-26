@@ -23,6 +23,7 @@ export interface RawMaterialItem {
   unitShortLabel: string;
   quantity: number;
   lowStockThreshold: number;
+  unitAllowDecimal: boolean;
   /** Cost of one base unit and quantity x unitCost (ARGUS #243). */
   unitCost: number;
   stockValue: number;

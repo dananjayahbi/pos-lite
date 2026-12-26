@@ -18,6 +18,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { PublicProductVariant } from '@/types/website.types';
+import { isValidQuantityForUnit, roundQuantity } from '@/lib/quantity';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -33,6 +34,10 @@ export interface CartLineSnapshot {
   image: string;
   /** Maximum stock available — quantity stepper clamps to this. */
   maxStock: number;
+  /** Display unit from the ERP variant (e.g. kg, L). */
+  unitShortLabel?: string | undefined;
+  /** True when fractional quantities are allowed for this variant's unit. */
+  unitAllowDecimal?: boolean | undefined;
 }
 
 export interface CartLine extends CartLineSnapshot {
@@ -130,6 +135,11 @@ export const useCartStore = create<CartStore>()(
       addItem: (tenantSlug, variant, product, quantity = 1) => {
         const tenant = ensureTenant(get(), tenantSlug);
         const existing = tenant.lines.find((l) => l.variantId === variant.id);
+        const allowDecimal = variant.unitAllowDecimal === true;
+        const validRequested = isValidQuantityForUnit(quantity, allowDecimal, {
+          positive: true,
+        });
+        const requestedQuantity = validRequested ? roundQuantity(quantity) : 1;
         const snapshot: CartLineSnapshot = {
           variantId: variant.id,
           productId: product.id,
@@ -141,6 +151,8 @@ export const useCartStore = create<CartStore>()(
           // product cards use.
           image: variant.imageUrls?.[0] ?? product.mainImageUrl ?? '',
           maxStock: variant.stockQuantity,
+          unitShortLabel: variant.unitShortLabel,
+          unitAllowDecimal: allowDecimal,
         };
 
         const lines = existing
@@ -152,7 +164,10 @@ export const useCartStore = create<CartStore>()(
                     // the next add instead of keeping stale data forever.
                     ...l,
                     ...snapshot,
-                    quantity: Math.min(existing.quantity + quantity, snapshot.maxStock),
+                    quantity: Math.min(
+                      roundQuantity(existing.quantity + requestedQuantity),
+                      snapshot.maxStock,
+                    ),
                     addedAt: nowIso(),
                   }
                 : l,
@@ -161,7 +176,7 @@ export const useCartStore = create<CartStore>()(
               ...tenant.lines,
               {
                 ...snapshot,
-                quantity: Math.min(quantity, snapshot.maxStock),
+                quantity: Math.min(requestedQuantity, snapshot.maxStock),
                 addedAt: nowIso(),
               },
             ];
@@ -181,16 +196,19 @@ export const useCartStore = create<CartStore>()(
       },
 
       setQuantity: (tenantSlug, variantId, quantity) => {
-        if (quantity <= 0) {
+        const tenant = ensureTenant(get(), tenantSlug);
+        const target = tenant.lines.find((l) => l.variantId === variantId);
+        const allowDecimal = target?.unitAllowDecimal === true;
+        const normalized = allowDecimal ? roundQuantity(quantity) : Math.round(quantity);
+        if (!Number.isFinite(normalized) || normalized <= 0) {
           get().removeItem(tenantSlug, variantId);
           return;
         }
-        const tenant = ensureTenant(get(), tenantSlug);
         const lines = tenant.lines.map((l) =>
           l.variantId === variantId
             ? {
                 ...l,
-                quantity: Math.min(quantity, l.maxStock),
+                quantity: Math.min(normalized, l.maxStock),
                 addedAt: nowIso(),
               }
             : l,
@@ -221,14 +239,14 @@ export const useCartStore = create<CartStore>()(
         const tenant = ensureTenant(get(), tenantSlug);
         const line = tenant.lines.find((l) => l.variantId === variantId);
         if (!line) return;
-        get().setQuantity(tenantSlug, variantId, line.quantity + 1);
+        get().setQuantity(tenantSlug, variantId, roundQuantity(line.quantity + 1));
       },
 
       decrement: (tenantSlug, variantId) => {
         const tenant = ensureTenant(get(), tenantSlug);
         const line = tenant.lines.find((l) => l.variantId === variantId);
         if (!line) return;
-        get().setQuantity(tenantSlug, variantId, line.quantity - 1);
+        get().setQuantity(tenantSlug, variantId, roundQuantity(line.quantity - 1));
       },
 
       clear: (tenantSlug) => {

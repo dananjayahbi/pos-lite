@@ -20,6 +20,7 @@ import { formatRupee } from '@/lib/format';
 import { stockMovementReasonLabel } from '@/lib/constants/stock-movement';
 import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 import { PERMISSIONS } from '@/lib/constants/permissions';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 
 interface StockControlDashboardProps {
   permissions: string[];
@@ -284,7 +285,11 @@ export function StockControlDashboard({ permissions }: StockControlDashboardProp
                             isPositive ? 'text-green-600' : 'text-red-600'
                           }`}
                         >
-                          {isPositive ? `+${m.quantityDelta}` : m.quantityDelta}
+                          {isPositive ? '+' : ''}
+                          {formatQuantityWithUnit(
+                            m.quantityDelta,
+                            m.variant.unitShortLabel,
+                          )}
                         </span>
                       </TableCell>
                       <TableCell className="font-body text-sm text-espresso">

@@ -1,3 +1,5 @@
+import { roundQuantity } from '@/lib/units/quantity.core';
+
 /**
  * Stock-take approval math (ARGUS #138).
  *
@@ -61,7 +63,7 @@ export function computeStockTakeApprovalPlan(
       systemQuantity: item.systemQuantity,
       countedQuantity: item.countedQuantity,
       currentQuantity,
-      quantityDelta: item.countedQuantity - currentQuantity,
+      quantityDelta: roundQuantity(item.countedQuantity - currentQuantity),
     });
   }
 

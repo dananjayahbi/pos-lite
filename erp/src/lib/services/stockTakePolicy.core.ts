@@ -7,6 +7,8 @@
  * rules.
  */
 
+import { isValidQuantityForUnit } from '@/lib/units/quantity.core';
+
 export interface StockTakePolicyInput {
   status: string | null | undefined;
   userId: string;
@@ -79,7 +81,11 @@ export function isCountedQuantityValid(
   countedQuantity: number | null | undefined,
 ): boolean {
   if (countedQuantity === null || countedQuantity === undefined) return true;
-  return Number.isInteger(countedQuantity) && countedQuantity >= 0;
+  return (
+    Number.isFinite(countedQuantity) &&
+    countedQuantity >= 0 &&
+    isValidQuantityForUnit(countedQuantity, true, { positive: false })
+  );
 }
 
 export interface CountedQuantityRow {

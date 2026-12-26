@@ -26,6 +26,23 @@ describe('low-stock predicate', () => {
     expect(isLowStockVariant({ stockQuantity: 3, lowStockThreshold: 0 })).toBe(false);
   });
 
+  it('excludes a product whose low-stock alerts tick is off', () => {
+    expect(
+      isLowStockVariant({
+        stockQuantity: 0,
+        lowStockThreshold: 5,
+        lowStockAlertsEnabled: false,
+      }),
+    ).toBe(false);
+    expect(
+      isLowStockVariant({
+        stockQuantity: 0,
+        lowStockThreshold: 5,
+        lowStockAlertsEnabled: true,
+      }),
+    ).toBe(true);
+  });
+
   it('rejects non-finite values instead of counting them', () => {
     expect(isLowStockVariant({ stockQuantity: Number.NaN, lowStockThreshold: 5 })).toBe(false);
     expect(
@@ -41,5 +58,6 @@ describe('low-stock predicate', () => {
   it('excludes archived and deleted products from every low-stock counter (ARGUS #49)', () => {
     expect(LOW_STOCK_PRODUCT_SCOPE_SQL).toContain('p."isArchived" = false');
     expect(LOW_STOCK_PRODUCT_SCOPE_SQL).toContain('p."deletedAt" IS NULL');
+    expect(LOW_STOCK_PRODUCT_SCOPE_SQL).toContain('p."lowStockAlertsEnabled" = true');
   });
 });

@@ -17,7 +17,9 @@ interface GoodsReceivingModalProps {
   onOpenChange: (open: boolean) => void;
   onSuccess: (result: {
     costPricesChanged: Array<{
-      variantId: string;
+      variantId?: string;
+      rawMaterialId?: string;
+      itemName?: string;
       oldCostPrice: string;
       newCostPrice: string;
     }>;

@@ -29,6 +29,8 @@ interface MovementItem {
   variantId: string;
   variant: {
     sku: string;
+    unitShortLabel?: string;
+    unitAllowDecimal?: boolean;
     form: string | null;
     packSize: string | null;
     lowStockThreshold: number;

@@ -22,7 +22,8 @@ export const variantEditSchema = z.object({
   costPrice: z.number().positive('Cost price must be positive'),
   retailPrice: z.number().positive('Retail price must be positive'),
   wholesalePrice: z.number().positive().nullable().optional(),
-  lowStockThreshold: z.number().int().min(0, 'Must be 0 or greater'),
+  unit: z.string().trim().min(1).max(80).optional(),
+  lowStockThreshold: z.number().min(0, 'Must be 0 or greater'),
   imageUrls: z.array(z.string()).optional(),
   thumbnailImageUrls: z.array(z.string()).optional(),
 });

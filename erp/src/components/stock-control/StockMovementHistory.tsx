@@ -35,6 +35,7 @@ import { useStockActors } from '@/hooks/useStockActors';
 import { stockActorLabel } from '@/lib/stock/actor-label';
 import { resolveStockMovementSource } from '@/lib/stock/movement-source';
 import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import { movementDateRangeError } from '@/lib/stock/movement-date-range';
 import { formatVariantLabel, VARIANT_LABEL_SEPARATOR } from '@/lib/products/variant-label';
 import { staffDisplayName } from '@/lib/utils/staff-name';
@@ -692,12 +693,18 @@ function StockMovementHistoryInner() {
                         </TableCell>
                         <TableCell className="text-right font-mono text-sm">
                           <span className={m.quantityDelta > 0 ? 'text-green-600' : 'text-red-600'}>
-                            {m.quantityDelta > 0 ? `+${m.quantityDelta}` : m.quantityDelta}
+                            {m.quantityDelta > 0 ? '+' : ''}
+                            {formatQuantityWithUnit(
+                              m.quantityDelta,
+                              m.variant.unitShortLabel,
+                            )}
                           </span>
                         </TableCell>
-                        <TableCell className="text-right text-sm text-mist-ink">{m.quantityBefore}</TableCell>
+                        <TableCell className="text-right text-sm text-mist-ink">
+                          {formatQuantityWithUnit(m.quantityBefore, m.variant.unitShortLabel)}
+                        </TableCell>
                         <TableCell className={`text-right text-sm font-medium ${isLow ? 'text-red-600' : 'text-espresso'}`}>
-                          {m.quantityAfter}
+                          {formatQuantityWithUnit(m.quantityAfter, m.variant.unitShortLabel)}
                         </TableCell>
                         <TableCell className="text-sm text-mist-ink">{stockActorLabel(m.actor)}</TableCell>
                         <TableCell className="max-w-50 text-sm text-mist-ink">

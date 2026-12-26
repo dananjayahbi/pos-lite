@@ -78,6 +78,8 @@ export const CreateRawMaterialUnitSchema = z.object({
   name: rawMaterialUnitName,
   // Optional compact suffix shown next to quantities (e.g. "kg", "L").
   shortLabel: z.string().trim().min(1).max(20).optional(),
+  // Fractional quantities allowed (weight/volume); false keeps whole numbers.
+  allowDecimal: z.boolean().optional(),
 });
 
 export const UpdateRawMaterialUnitSchema = z
@@ -86,12 +88,14 @@ export const UpdateRawMaterialUnitSchema = z
     // ARGUS #486: `null` means "clear and derive from the name" instead of the
     // old silent no-op where omitting the field kept the stale label.
     shortLabel: z.string().trim().min(1).max(20).nullable().optional(),
+    allowDecimal: z.boolean().optional(),
     isActive: z.boolean().optional(),
   })
   .refine(
     (value) =>
       value.name !== undefined ||
       value.shortLabel !== undefined ||
+      value.allowDecimal !== undefined ||
       value.isActive !== undefined,
     { message: 'Nothing to update' },
   );

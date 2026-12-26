@@ -37,6 +37,12 @@ interface SaleLine {
   lineTotalAfterDiscount: string | number;
   /** Tax charged on this line at sale time; 0/absent on legacy rows. */
   lineTax?: string | number | null;
+  variant?: {
+    unit?: string;
+    unitName?: string;
+    unitShortLabel?: string;
+    unitAllowDecimal?: boolean;
+  } | null;
   returnedQuantity: number;
   /** Refunded so far on completed returns (ARGUS #104). */
   returnedRefundAmount?: number | string | null;
@@ -77,6 +83,8 @@ interface ReturnLine {
   productName: string;
   variantDesc: string;
   sku: string;
+  unitShortLabel?: string | undefined;
+  unitAllowDecimal?: boolean | undefined;
 }
 
 type RefundOptionMode = 'ACCOUNT' | 'EXCHANGE';
@@ -173,6 +181,8 @@ export function NewReturnSheet({
           productName: l.productNameSnapshot,
           variantDesc: l.variantDescriptionSnapshot,
           sku: l.sku,
+          unitShortLabel: l.variant?.unitShortLabel,
+          unitAllowDecimal: l.variant?.unitAllowDecimal,
         })),
     );
   }, [sale]);
@@ -474,22 +484,33 @@ export function NewReturnSheet({
                     <div className="flex shrink-0 items-center gap-1">
                       <Input
                         type="number"
-                        min="1"
+                        min={line.unitAllowDecimal ? '0.0001' : '1'}
+                        step={line.unitAllowDecimal ? 'any' : 1}
                         max={line.maxQty}
                         value={line.quantity}
                         disabled={!line.enabled}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const parsedVal = Number(e.target.value);
                           setReturnLines((prev) =>
-                            prev.map((l, i) =>
-                              i === idx
-                                ? { ...l, quantity: Math.min(Math.max(1, parseInt(e.target.value) || 1), l.maxQty) }
-                                : l,
-                            ),
-                          )
-                        }
-                        className="h-8 w-16 text-center"
+                            prev.map((l, i) => {
+                              if (i !== idx) return l;
+                              if (!Number.isFinite(parsedVal) || parsedVal <= 0) return l;
+                              const minVal = l.unitAllowDecimal ? 0.0001 : 1;
+                              const nextQty = l.unitAllowDecimal
+                                ? Math.min(
+                                    Math.max(minVal, Number(parsedVal.toFixed(4))),
+                                    l.maxQty,
+                                  )
+                                : Math.min(Math.max(1, Math.floor(parsedVal)), l.maxQty);
+                              return { ...l, quantity: nextQty };
+                            }),
+                          );
+                        }}
+                        className="h-8 w-20 text-center"
                       />
-                      <span className="text-xs text-sand-ink">/ {line.maxQty}</span>
+                      <span className="text-xs text-sand-ink">
+                        / {line.maxQty} {line.unitShortLabel?.trim() ?? ''}
+                      </span>
                     </div>
                   </div>
                 ))}

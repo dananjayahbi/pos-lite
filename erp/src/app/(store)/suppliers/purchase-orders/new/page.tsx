@@ -27,6 +27,12 @@ export default async function NewPurchaseOrderPage() {
   }
 
   const canApprove = hasPermission(session.user, PERMISSIONS.SUPPLIER.approvePurchaseOrder);
+  const canCreateSupplier = hasPermission(session.user, PERMISSIONS.SUPPLIER.createSupplier);
 
-  return <CreatePurchaseOrderClient canApprove={canApprove} />;
+  return (
+    <CreatePurchaseOrderClient
+      canApprove={canApprove}
+      canCreateSupplier={canCreateSupplier}
+    />
+  );
 }

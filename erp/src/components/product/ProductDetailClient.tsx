@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
@@ -87,6 +88,9 @@ const editProductSchema = z.object({
   safetyPrecautions: z.string().max(5000).optional(),
   healthConcerns: z.array(z.string().min(1)).optional(),
   productSource: z.enum(['MANUFACTURED', 'TRADED']),
+  showOnPos: z.boolean(),
+  showOnWebsite: z.boolean(),
+  lowStockAlertsEnabled: z.boolean(),
 });
 
 type EditProductFormData = z.infer<typeof editProductSchema>;
@@ -235,6 +239,9 @@ export function ProductDetailClient({ productId, permissions }: ProductDetailCli
             )}
             <ProductStatusBadge
               isArchived={product.isArchived}
+              showOnPos={product.showOnPos}
+              showOnWebsite={product.showOnWebsite}
+              lowStockAlertsEnabled={product.lowStockAlertsEnabled}
               variants={product.variants ?? []}
             />
           </div>
@@ -407,6 +414,9 @@ function EditProductSheet({ open, onOpenChange, product, productId }: EditProduc
       safetyPrecautions: (product.safetyPrecautions as string) ?? '',
       healthConcerns: (product.healthConcerns as string[] | undefined) ?? [],
       productSource: (product.productSource as EditProductFormData['productSource']) ?? 'MANUFACTURED',
+      showOnPos: (product.showOnPos as boolean | undefined) ?? true,
+      showOnWebsite: (product.showOnWebsite as boolean | undefined) ?? true,
+      lowStockAlertsEnabled: (product.lowStockAlertsEnabled as boolean | undefined) ?? true,
     },
   });
 
@@ -589,6 +599,55 @@ function EditProductSheet({ open, onOpenChange, product, productId }: EditProduc
               Manufactured goods are eligible for Bill of Materials &amp;
               production; traded goods are resold as-is.
             </p>
+          </div>
+
+          {/* Visibility & alerts */}
+          <div className="space-y-3 rounded-lg border border-sand p-3">
+            <Label className="font-body text-sm text-espresso">
+              Visibility &amp; Alerts
+            </Label>
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <Checkbox
+                checked={form.watch('showOnPos')}
+                onCheckedChange={(checked) =>
+                  form.setValue('showOnPos', checked === true, { shouldDirty: true })
+                }
+              />
+              <span className="font-body text-sm text-espresso">
+                Show on POS
+                <span className="block text-xs text-mist-ink">
+                  Available in POS and Record Sale.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <Checkbox
+                checked={form.watch('showOnWebsite')}
+                onCheckedChange={(checked) =>
+                  form.setValue('showOnWebsite', checked === true, { shouldDirty: true })
+                }
+              />
+              <span className="font-body text-sm text-espresso">
+                Show on Website
+                <span className="block text-xs text-mist-ink">
+                  Show this product in the online store.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <Checkbox
+                checked={form.watch('lowStockAlertsEnabled')}
+                onCheckedChange={(checked) =>
+                  form.setValue('lowStockAlertsEnabled', checked === true, { shouldDirty: true })
+                }
+              />
+              <span className="font-body text-sm text-espresso">
+                Include in low-stock alerts
+                <span className="block text-xs text-mist-ink">
+                  Turn off to keep this product out of low-stock counts and notifications.
+                </span>
+              </span>
+            </label>
           </div>
 
           {/* Tags */}

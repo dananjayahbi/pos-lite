@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { stockTakeCategoryLookupWhere } from '@/lib/services/stockTakePolicy.core';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 
 export async function GET(
   _request: Request,
@@ -51,6 +53,7 @@ export async function GET(
                 barcode: true,
                 form: true,
                 packSize: true,
+                unit: true,
                 product: {
                   select: {
                     name: true,
@@ -84,9 +87,22 @@ export async function GET(
         )?.name ?? null
       : null;
 
+    const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
+    const items = stockTakeSession.items.map((item) => {
+      const info = resolveRawMaterialUnitLabels(unitCatalog, item.variant.unit);
+      return {
+        ...item,
+        variant: {
+          ...item.variant,
+          unitShortLabel: info.shortLabel,
+          unitAllowDecimal: info.allowDecimal,
+        },
+      };
+    });
+
     return NextResponse.json({
       success: true,
-      data: { ...stockTakeSession, categoryName },
+      data: { ...stockTakeSession, items, categoryName },
     });
   } catch {
     return NextResponse.json(

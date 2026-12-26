@@ -23,9 +23,12 @@ import { ACCOUNT_TYPE_LABELS } from './paymentAccountLabels';
 import type { PaymentAccount } from './paymentAccountTypes';
 import { DialogSubmitRow } from './DialogSubmitRow';
 import {
+  defaultDirectionForBehavior,
   isAccountTypeAllowedForBehavior,
   PAYMENT_METHOD_ALLOWED_ACCOUNT_LABEL,
   PAYMENT_METHOD_BEHAVIOR_LABELS,
+  PAYMENT_METHOD_DIRECTION_LABELS,
+  type PaymentMethodDirectionKey,
 } from '@/lib/payments/payment-method-rules';
 
 export type PaymentMethodBehavior =
@@ -53,6 +56,7 @@ export interface ManagedPaymentMethod {
   code: string;
   name: string;
   behavior: PaymentMethodBehavior;
+  direction: PaymentMethodDirectionKey;
   isSystem: boolean;
   isActive: boolean;
   requiresReference: boolean;
@@ -68,6 +72,7 @@ type CustomBehavior = 'CARD' | 'BANK_TRANSFER' | 'DIGITAL_GATEWAY' | 'COD';
 export interface PaymentMethodPayload {
   name: string;
   behavior?: CustomBehavior;
+  direction: PaymentMethodDirectionKey;
   isActive: boolean;
   requiresReference: boolean;
   allowSplit: boolean;
@@ -136,6 +141,9 @@ function PaymentMethodForm({
       ? method.behavior
       : 'DIGITAL_GATEWAY',
   );
+  const [direction, setDirection] = useState<PaymentMethodDirectionKey>(
+    method?.direction ?? defaultDirectionForBehavior('DIGITAL_GATEWAY'),
+  );
   const [isActive, setIsActive] = useState(method?.isActive ?? true);
   const [requiresReference, setRequiresReference] = useState(
     method?.requiresReference ?? false,
@@ -196,6 +204,7 @@ function PaymentMethodForm({
 
   function changeBehavior(next: CustomBehavior) {
     setBehavior(next);
+    setDirection(defaultDirectionForBehavior(next));
     const allowedIds = new Set(
       accounts
         .filter(
@@ -220,6 +229,7 @@ function PaymentMethodForm({
     const selectedDefault = effectiveDefaultAccountId;
     const payload: PaymentMethodPayload = {
       name: trimmedName,
+      direction,
       isActive,
       requiresReference,
       allowSplit,
@@ -327,6 +337,34 @@ function PaymentMethodForm({
               disabled={isSubmitting}
             />
           </div>
+        </div>
+
+        <div>
+          <Label htmlFor="payment-method-direction" className="font-body">
+            Payment direction
+          </Label>
+          <Select
+            value={direction}
+            onValueChange={(value) => setDirection(value as PaymentMethodDirectionKey)}
+            disabled={isSubmitting}
+          >
+            <SelectTrigger id="payment-method-direction" className="mt-1.5 w-full border-mist">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(PAYMENT_METHOD_DIRECTION_LABELS) as PaymentMethodDirectionKey[]).map(
+                (option) => (
+                  <SelectItem key={option} value={option}>
+                    {PAYMENT_METHOD_DIRECTION_LABELS[option]}
+                  </SelectItem>
+                ),
+              )}
+            </SelectContent>
+          </Select>
+          <p className="text-sand-ink mt-1 font-body text-[11px]">
+            Incoming = customer payments (New Sale / POS). Outgoing = supplier purchase-order
+            payments. Both = available in both places.
+          </p>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">

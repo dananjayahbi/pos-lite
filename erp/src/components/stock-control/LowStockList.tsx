@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/table';
 import { useLowStockVariants } from '@/hooks/useLowStockVariants';
 import { formatRupee } from '@/lib/format';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import {
   lowStockBadgeLabel,
   lowStockErrorMessage,
@@ -177,8 +178,8 @@ export function LowStockList({ permissions }: LowStockListProps) {
               type="number"
               min={0}
               max={LOW_STOCK_OVERRIDE_MAX}
-              step={1}
-              inputMode="numeric"
+              step="any"
+              inputMode="decimal"
               aria-label="Low stock threshold override"
               value={thresholdOverrideInput}
               onChange={(e) => {
@@ -306,11 +307,15 @@ export function LowStockList({ permissions }: LowStockListProps) {
                               : 'bg-amber-100 text-amber-800 hover:bg-amber-100'
                           }
                         >
-                          {v.stock_quantity}
+                          {formatQuantityWithUnit(
+                            Number(v.stock_quantity),
+                            v.unit_short_label,
+                          )}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-center font-body text-sm text-espresso">
                         {lowStockThresholdCellLabel(v.low_stock_threshold, threshold)}
+                        {v.unit_short_label ? ` ${v.unit_short_label}` : ''}
                       </TableCell>
                       <TableCell className="text-center">
                         <span
@@ -318,7 +323,9 @@ export function LowStockList({ permissions }: LowStockListProps) {
                             shortfall.amount === 0 ? 'text-amber-600' : 'text-red-600'
                           }`}
                         >
-                          {shortfall.label}
+                          {shortfall.amount > 0
+                            ? `${formatQuantityWithUnit(shortfall.amount, v.unit_short_label)} short`
+                            : shortfall.label}
                         </span>
                       </TableCell>
                       <TableCell className="text-right font-body text-sm text-espresso">

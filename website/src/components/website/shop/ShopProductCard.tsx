@@ -65,7 +65,14 @@ export function ShopProductCard({ product, tenantSlug, categoryName }: ShopProdu
           {product.categoryId && categoryName ? (
             <p className="shop-card-category">{categoryName}</p>
           ) : null}
-          <p className="shop-card-price">{formatLKR(price)}</p>
+          <p className="shop-card-price">
+            {formatLKR(price)}
+            {variant?.unitShortLabel ? (
+              <span className="ml-1 text-[10px] font-normal text-[#94a3b8]">
+                / {variant.unitShortLabel}
+              </span>
+            ) : null}
+          </p>
         </div>
       </Link>
 

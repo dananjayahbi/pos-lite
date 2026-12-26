@@ -18,6 +18,14 @@ import { createLowStockAlerts, selectLowStockAlerts } from '@/lib/notifications/
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { revalidateTenantStorefront } from '@/lib/revalidate-website';
 import { stockAdjustmentRevalidationOptions } from '@/lib/website/storefront-revalidation.core';
+import {
+  applyQuantityDelta,
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+  roundQuantity,
+} from '@/lib/units/quantity.core';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 
 export async function POST(request: NextRequest) {
   try {
@@ -94,6 +102,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
+
     const result = await prisma.$transaction(async (tx) => {
       // ARGUS #192: lock the variant before reading its stock. The route keeps
       // its own low-stock notification transaction instead of delegating to
@@ -106,27 +116,36 @@ export async function POST(request: NextRequest) {
 
       const variant = await tx.productVariant.findFirst({
         where: { id: variantId, tenantId, deletedAt: null },
-        include: { product: { select: { id: true, name: true } } },
+        include: {
+          product: { select: { id: true, name: true, lowStockAlertsEnabled: true } },
+        },
       });
 
       if (!variant) {
         throw new Error('NOT_FOUND');
       }
 
-      const newQty = variant.stockQuantity + quantityDelta;
-      if (newQty < 0) {
+      const allowDecimal = resolveRawMaterialUnitLabels(unitCatalog, variant.unit).allowDecimal;
+      if (!isValidQuantityForUnit(Math.abs(quantityDelta), allowDecimal, { positive: true })) {
+        throw new Error(`INVALID_QUANTITY:${quantityValidationMessage(allowDecimal, 'Quantity')}`);
+      }
+      const roundedDelta = roundQuantity(quantityDelta);
+      const beforeQty = roundQuantity(variant.stockQuantity);
+      let newQty: number;
+      try {
+        newQty = applyQuantityDelta(beforeQty, roundedDelta);
+      } catch {
         throw new Error('BELOW_ZERO');
       }
       // M09-02 (BUG-41): the schema caps the raw delta, but keep the stored
-      // total bounded here too (defense in depth) so the int4 increment can
-      // never reach Postgres and fail as an unhandled 500.
+      // total bounded here too (defense in depth).
       if (newQty > MAX_STOCK_QUANTITY) {
         throw new Error('ABOVE_MAX');
       }
 
       await tx.productVariant.update({
         where: { id: variantId },
-        data: { stockQuantity: { increment: quantityDelta } },
+        data: { stockQuantity: newQty },
       });
 
       const movement = await tx.stockMovement.create({
@@ -134,8 +153,8 @@ export async function POST(request: NextRequest) {
           tenantId,
           variantId,
           reason,
-          quantityDelta,
-          quantityBefore: variant.stockQuantity,
+          quantityDelta: roundedDelta,
+          quantityBefore: beforeQty,
           quantityAfter: newQty,
           actorId: session.user.id,
           note: note ?? null,
@@ -148,7 +167,13 @@ export async function POST(request: NextRequest) {
       let productName = '';
       let sku = '';
 
-      if (isLowStockVariant({ stockQuantity: newQty, lowStockThreshold: variant.lowStockThreshold })) {
+      if (
+        isLowStockVariant({
+          stockQuantity: newQty,
+          lowStockThreshold: variant.lowStockThreshold,
+          lowStockAlertsEnabled: variant.product.lowStockAlertsEnabled,
+        })
+      ) {
         productName = variant.product.name;
         sku = variant.sku ?? variant.id;
 
@@ -163,6 +188,7 @@ export async function POST(request: NextRequest) {
             sku,
             stockQuantity: newQty,
             lowStockThreshold: variant.lowStockThreshold,
+            lowStockAlertsEnabled: variant.product.lowStockAlertsEnabled,
             previousQuantity: variant.stockQuantity,
           },
         ];
@@ -234,6 +260,18 @@ export async function POST(request: NextRequest) {
             error: {
               code: 'VALIDATION_ERROR',
               message: 'Adjustment would exceed the maximum stock quantity',
+            },
+          },
+          { status: 400 },
+        );
+      }
+      if (error.message.startsWith('INVALID_QUANTITY:')) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: error.message.slice('INVALID_QUANTITY:'.length),
             },
           },
           { status: 400 },

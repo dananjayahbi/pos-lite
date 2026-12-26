@@ -16,6 +16,10 @@ export interface PrefillVariant {
   barcode: string | null;
   form: string | null;
   packSize: string | null;
+  unit?: string;
+  unitName?: string;
+  unitShortLabel?: string;
+  unitAllowDecimal?: boolean;
   stockQuantity: number;
   lowStockThreshold: number;
 }

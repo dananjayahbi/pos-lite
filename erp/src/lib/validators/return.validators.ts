@@ -1,10 +1,15 @@
 import { z } from 'zod';
 import { ReturnRefundMethod } from '@/generated/prisma/client';
+import { isValidQuantityForUnit, quantityValidationMessage } from '@/lib/units/quantity.core';
 
 const ReturnLineSchema = z.object({
   saleLineId: z.string().min(1),
   variantId: z.string().min(1),
-  quantity: z.int().min(1),
+  quantity: z
+    .number()
+    .refine((value) => isValidQuantityForUnit(value, true, { positive: true }), {
+      message: quantityValidationMessage(true, 'Return quantity'),
+    }),
 });
 
 export const ReturnCreateSchema = z.object({

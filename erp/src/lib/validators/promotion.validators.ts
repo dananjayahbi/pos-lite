@@ -272,7 +272,11 @@ const evaluateMoney = z
 const EvaluateCartLineSchema = z
   .object({
     variantId: z.string().min(1),
-    quantity: z.number().int().min(1).max(MAX_CART_LINE_QUANTITY),
+    quantity: z
+      .number()
+      .refine((v) => Number.isFinite(v) && v > 0 && v <= MAX_CART_LINE_QUANTITY, {
+        message: 'Quantity must be greater than 0',
+      }),
     unitPrice: evaluateMoney,
     manualDiscountAmount: evaluateMoney.optional(),
     categoryId: z.string().optional(),

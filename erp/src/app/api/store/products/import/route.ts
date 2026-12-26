@@ -13,6 +13,7 @@ import {
   type CreateVariantInput,
 } from '@/lib/services/product.service';
 import { revalidateTenantStorefront } from '@/lib/revalidate-website';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
 import {
   summarizeProductImportRows,
   validateProductImportRow,
@@ -74,9 +75,65 @@ export async function POST(req: NextRequest) {
 
   // ARGUS #146: validate EVERY row first. Invalid rows are reported with their
   // CSV row number; they do not silently become 0-cost / STANDARD_VAT rows.
-  const validatedRows = rows.map((row, index) =>
-    validateProductImportRow(row, readRowNumber(row, index + 1)),
+  // Unit-aware pass: resolve the row's Unit column against the tenant catalog
+  // and reject fractional stock for whole-number units (kg/L allow decimals).
+  const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
+  const activeUnits = [...unitCatalog.values()].filter(
+    (unit) => unit.isActive && !unit.isDeleted,
   );
+  const findUnit = (raw: string) => {
+    const needle = raw.trim().toLowerCase();
+    return activeUnits.find(
+      (unit) =>
+        unit.key.toLowerCase() === needle ||
+        unit.name.toLowerCase() === needle ||
+        unit.shortLabel.toLowerCase() === needle,
+    );
+  };
+  const validatedRows = rows.map((row, index) => {
+    const rowNumber = readRowNumber(row, index + 1);
+    const base = validateProductImportRow(row, rowNumber);
+    if (!base.ok || !base.data) return base;
+
+    const rawUnit = base.data.unit?.trim();
+    const matchedUnit = rawUnit ? findUnit(rawUnit) : undefined;
+    if (rawUnit && !matchedUnit) {
+      return {
+        rowNumber,
+        ok: false,
+        errors: [`Unit "${rawUnit}" was not found. Add it in Settings > Units first.`],
+        defaults: base.defaults,
+      };
+    }
+    const unitKey = matchedUnit?.key ?? 'UNITS';
+    const allowDecimal = unitCatalog.get(unitKey)?.allowDecimal ?? false;
+    const unitErrors: string[] = [];
+    if (!allowDecimal) {
+      if (!Number.isInteger(base.data.initialStock)) {
+        unitErrors.push(`Initial Stock must be a whole number for ${matchedUnit?.name ?? 'Units'}`);
+      }
+      if (!Number.isInteger(base.data.lowStockThreshold)) {
+        unitErrors.push(
+          `Low Stock Threshold must be a whole number for ${matchedUnit?.name ?? 'Units'}`,
+        );
+      }
+    }
+    if (unitErrors.length > 0) {
+      return {
+        rowNumber,
+        ok: false,
+        errors: unitErrors,
+        defaults: base.defaults,
+      };
+    }
+    return {
+      ...base,
+      data: {
+        ...base.data,
+        unit: matchedUnit ? unitKey : base.data.unit,
+      },
+    };
+  });
   const validation = summarizeProductImportRows(validatedRows);
 
   const validRows = validatedRows.filter(
@@ -215,6 +272,7 @@ export async function POST(req: NextRequest) {
             lowStockThreshold: data.lowStockThreshold,
             ...(data.form ? { form: data.form } : {}),
             ...(data.packSize ? { packSize: data.packSize } : {}),
+            ...(data.unit ? { unit: data.unit } : {}),
             ...(data.wholesalePrice !== undefined
               ? { wholesalePrice: data.wholesalePrice }
               : {}),

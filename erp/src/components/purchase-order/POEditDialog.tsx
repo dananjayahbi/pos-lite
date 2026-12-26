@@ -18,8 +18,13 @@ import { Label } from '@/components/ui/label';
 import { PODiscountField } from './PODiscountField';
 import { POOrderDateField } from './POOrderDateField';
 import { POPaymentAccountField } from './POPaymentAccountField';
-import { POPaymentTermsField, type PaymentTermValue } from './POPaymentTermsField';
+import { POPaymentTermsField } from './POPaymentTermsField';
 import { POReferenceField } from './POReferenceField';
+import {
+  paymentTermFromDays,
+  resolvePaymentTerm,
+  type PaymentTermValue,
+} from './paymentTerms';
 import { updatePurchaseOrder } from './poApi';
 import { isPurchaseOrderFinanciallyLocked } from '@/lib/services/purchaseOrderPermissions.core';
 import { pinDayToNoonIso, poDeliveryDateError } from './poDates';
@@ -64,11 +69,6 @@ function toDayInput(iso: string | null | undefined): string {
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 10);
 }
 
-function toTermValue(days: number | null): PaymentTermValue {
-  if (days === 30 || days === 10) return days;
-  return null;
-}
-
 export function POEditDialog({ open, onOpenChange, purchaseOrder }: POEditDialogProps) {
   const queryClient = useQueryClient();
 
@@ -78,7 +78,7 @@ export function POEditDialog({ open, onOpenChange, purchaseOrder }: POEditDialog
     toDayInput(purchaseOrder.expectedDeliveryDate),
   );
   const [termDays, setTermDays] = useState<PaymentTermValue>(
-    toTermValue(purchaseOrder.paymentTermDays),
+    paymentTermFromDays(purchaseOrder.paymentTermDays),
   );
   const [discountType, setDiscountType] = useState<PODiscountType | null>(
     purchaseOrder.discountType,
@@ -90,9 +90,14 @@ export function POEditDialog({ open, onOpenChange, purchaseOrder }: POEditDialog
     purchaseOrder.paymentAccountId,
   );
 
+  const termResolution = resolvePaymentTerm(termDays);
+
   const mutation = useMutation({
     mutationFn: () => {
       const parsedDiscount = Number.parseFloat(discountValue);
+      if (!termResolution.ok) {
+        throw new Error(termResolution.error);
+      }
 
       return updatePurchaseOrder(purchaseOrder.id, {
         referenceNo: referenceNo.trim(),
@@ -102,7 +107,7 @@ export function POEditDialog({ open, onOpenChange, purchaseOrder }: POEditDialog
           : null,
         discountType,
         discountValue: Number.isFinite(parsedDiscount) && parsedDiscount > 0 ? parsedDiscount : 0,
-        paymentTermDays: termDays,
+        paymentTermDays: termResolution.days,
         paymentAccountId,
       });
     },
@@ -200,7 +205,15 @@ export function POEditDialog({ open, onOpenChange, purchaseOrder }: POEditDialog
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
             Cancel
           </Button>
-          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending || Boolean(referenceError) || Boolean(deliveryError)}>
+          <Button
+            onClick={() => mutation.mutate()}
+            disabled={
+              mutation.isPending ||
+              Boolean(referenceError) ||
+              Boolean(deliveryError) ||
+              !termResolution.ok
+            }
+          >
             {mutation.isPending ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

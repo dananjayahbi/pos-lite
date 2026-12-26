@@ -116,10 +116,12 @@ export const DEFAULT_RAW_MATERIAL_UNITS: ReadonlyArray<{
   key: string;
   name: string;
   shortLabel: string;
+  allowDecimal: boolean;
 }> = UNITS.map((key) => ({
   key,
   name: UNIT_LABELS[key]!,
   shortLabel: UNIT_SHORT_LABELS[key]!,
+  allowDecimal: key === 'KILOGRAMS' || key === 'LITERS',
 }));
 
 /**

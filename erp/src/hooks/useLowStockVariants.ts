@@ -21,6 +21,8 @@ interface LowStockVariant {
   product_name: string;
   category_name: string;
   shortfall: number;
+  unit?: string;
+  unit_short_label?: string;
 }
 
 interface LowStockResponse {

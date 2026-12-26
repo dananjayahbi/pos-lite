@@ -95,7 +95,14 @@ export function ProductCard({
               {categoryName}
             </p>
           ) : null}
-          <p className="text-[13px] font-semibold text-[#97c93e]">{formatLKR(price)}</p>
+          <p className="text-[13px] font-semibold text-[#97c93e]">
+            {formatLKR(price)}
+            {variant?.unitShortLabel ? (
+              <span className="ml-1 text-[10px] font-normal text-[#94a3b8]">
+                / {variant.unitShortLabel}
+              </span>
+            ) : null}
+          </p>
         </div>
       </Link>
       <div className="px-3 pb-3">

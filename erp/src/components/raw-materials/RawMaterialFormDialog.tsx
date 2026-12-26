@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Settings2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -24,10 +24,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { RawMaterialItem } from '@/hooks/useRawMaterials';
-import { RawMaterialCategoryManagerDialog } from '@/components/raw-materials/RawMaterialCategoryManagerDialog';
 import { invalidateRawMaterialSurfaces } from '@/lib/factory/factoryQueries';
 import { dedupeLabeledOptions } from '@/lib/services/rawMaterial.core';
 import { formatRupee } from '@/lib/format';
+import { isValidQuantityForUnit } from '@/lib/units/quantity.core';
 import {
   useCreateRawMaterialCategory,
   useRawMaterialCategories,
@@ -94,10 +94,11 @@ export function RawMaterialFormDialog({
 
   const [form, setForm] = useState<FormState>(EMPTY);
   const [error, setError] = useState<string | null>(null);
-  const [managerOpen, setManagerOpen] = useState(false);
-  const [addingCategory, setAddingCategory] = useState(false);
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [categoryDialogError, setCategoryDialogError] = useState<string | null>(null);
   const [newCategoryName, setNewCategoryName] = useState('');
-  const [addingUnit, setAddingUnit] = useState(false);
+  const [unitDialogOpen, setUnitDialogOpen] = useState(false);
+  const [unitDialogError, setUnitDialogError] = useState<string | null>(null);
   const [newUnitName, setNewUnitName] = useState('');
   const [newUnitShortLabel, setNewUnitShortLabel] = useState('');
   const isEdit = material !== null;
@@ -126,6 +127,9 @@ export function RawMaterialFormDialog({
       : categories.some((category) => category.key === form.category)
         ? form.category
         : (categories[0]?.key ?? form.category);
+  const selectedCategoryLabel = categoryOptions.find(
+    (category) => category.key === selectedCategory,
+  )?.name;
 
   // Same fallback contract as categories: keep an edit form valid even if the
   // tenant removed the material's unit, and default new materials to the first
@@ -140,6 +144,7 @@ export function RawMaterialFormDialog({
             key: form.unit,
             name: material?.unitName ?? form.unit,
             shortLabel: material?.unitShortLabel ?? form.unit,
+            allowDecimal: material?.unitAllowDecimal ?? false,
           },
           ...units,
         ]
@@ -152,14 +157,30 @@ export function RawMaterialFormDialog({
       : units.some((unit) => unit.key === form.unit)
         ? form.unit
         : (units[0]?.key ?? form.unit);
+  const selectedUnitOption = unitOptions.find((unit) => unit.key === selectedUnit);
+  const selectedUnitLabel = selectedUnitOption
+    ? `${selectedUnitOption.name}${
+        selectedUnitOption.shortLabel && selectedUnitOption.shortLabel !== selectedUnitOption.name
+          ? ` (${selectedUnitOption.shortLabel})`
+          : ''
+      }`
+    : undefined;
+  const selectedUnitShortLabel =
+    selectedUnitOption?.shortLabel ?? material?.unitShortLabel ?? form.unit;
+  const unitAllowDecimal =
+    selectedUnitOption?.allowDecimal ?? material?.unitAllowDecimal ?? false;
 
   useEffect(() => {
     if (open) {
+      // Reset the form from the selected material each time the dialog opens.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setForm(toFormState(material));
       setError(null);
-      setAddingCategory(false);
+      setCategoryDialogOpen(false);
+      setCategoryDialogError(null);
       setNewCategoryName('');
-      setAddingUnit(false);
+      setUnitDialogOpen(false);
+      setUnitDialogError(null);
       setNewUnitName('');
       setNewUnitShortLabel('');
     }
@@ -168,25 +189,30 @@ export function RawMaterialFormDialog({
   const handleCreateCategory = () => {
     const name = newCategoryName.trim();
     if (!name) return;
-    setError(null);
+    setCategoryDialogError(null);
     createCategoryMutation
       .mutateAsync(name)
       .then((json: { data?: { key?: string } } | null) => {
         const key = json?.data?.key;
-        if (key) {
-          setForm((prev) => ({ ...prev, category: key }));
-        }
         setNewCategoryName('');
-        setAddingCategory(false);
+        setCategoryDialogOpen(false);
         toast.success('Category added');
+        if (key) {
+          // Let the new option mount (and register with Radix's native select)
+          // before switching the value, otherwise the hidden select can reset
+          // the category back to an empty value.
+          window.setTimeout(() => {
+            setForm((prev) => ({ ...prev, category: key }));
+          }, 0);
+        }
       })
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => setCategoryDialogError(err.message));
   };
 
   const handleCreateUnit = () => {
     const name = newUnitName.trim();
     if (!name) return;
-    setError(null);
+    setUnitDialogError(null);
     createUnitMutation
       .mutateAsync({
         name,
@@ -194,15 +220,20 @@ export function RawMaterialFormDialog({
       })
       .then((json: { data?: { key?: string } } | null) => {
         const key = json?.data?.key;
-        if (key) {
-          setForm((prev) => ({ ...prev, unit: key }));
-        }
         setNewUnitName('');
         setNewUnitShortLabel('');
-        setAddingUnit(false);
+        setUnitDialogOpen(false);
         toast.success('Unit added');
+        if (key) {
+          // Let the new option mount (and register with Radix's native select)
+          // before switching the value, otherwise the hidden select can reset
+          // the unit back to an empty value.
+          window.setTimeout(() => {
+            setForm((prev) => ({ ...prev, unit: key }));
+          }, 0);
+        }
       })
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => setUnitDialogError(err.message));
   };
 
   const mutation = useMutation({
@@ -245,6 +276,30 @@ export function RawMaterialFormDialog({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const qty = Number((form.quantity || '0').trim());
+    const threshold = Number((form.lowStockThreshold || '0').trim());
+    const validQty =
+      /^\d+(\.\d+)?$/.test((form.quantity || '0').trim()) &&
+      isValidQuantityForUnit(qty, unitAllowDecimal, { positive: false });
+    if (!validQty) {
+      setError(
+        unitAllowDecimal
+          ? 'Opening quantity must be 0 or more with up to 4 decimal places.'
+          : `Opening quantity must be a whole number for ${selectedUnitShortLabel}.`,
+      );
+      return;
+    }
+    const validThreshold =
+      /^\d+(\.\d+)?$/.test((form.lowStockThreshold || '0').trim()) &&
+      isValidQuantityForUnit(threshold, unitAllowDecimal, { positive: false });
+    if (!validThreshold) {
+      setError(
+        unitAllowDecimal
+          ? 'Low stock threshold must be 0 or more with up to 4 decimal places.'
+          : `Low stock threshold must be a whole number for ${selectedUnitShortLabel}.`,
+      );
+      return;
+    }
     mutation.mutate();
   };
 
@@ -275,34 +330,24 @@ export function RawMaterialFormDialog({
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="rm-category">Category</Label>
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 px-1 text-xs"
-                    onClick={() => setAddingCategory((prev) => !prev)}
-                  >
-                    <Plus className="mr-1 h-3 w-3" /> New
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6"
-                    title="Manage categories"
-                    onClick={() => setManagerOpen(true)}
-                  >
-                    <Settings2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-1 text-xs text-terracotta hover:text-terracotta hover:underline"
+                  onClick={() => setCategoryDialogOpen(true)}
+                >
+                  <Plus className="mr-1 h-3 w-3" /> New
+                </Button>
               </div>
               <Select
                 value={selectedCategory}
                 onValueChange={(value) => setForm({ ...form, category: value })}
               >
                 <SelectTrigger id="rm-category">
-                  <SelectValue placeholder="Select category" />
+                  <SelectValue placeholder="Select category">
+                    {selectedCategoryLabel}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {categoryOptions.map((category) => (
@@ -312,30 +357,6 @@ export function RawMaterialFormDialog({
                   ))}
                 </SelectContent>
               </Select>
-              {addingCategory ? (
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={newCategoryName}
-                    onChange={(e) => setNewCategoryName(e.target.value)}
-                    placeholder="New category name"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleCreateCategory();
-                      }
-                    }}
-                    autoFocus
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleCreateCategory}
-                    disabled={createCategoryMutation.isPending || !newCategoryName.trim()}
-                  >
-                    Add
-                  </Button>
-                </div>
-              ) : null}
             </div>
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -344,19 +365,24 @@ export function RawMaterialFormDialog({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-6 px-1 text-xs"
-                  onClick={() => setAddingUnit((prev) => !prev)}
+                  className="h-6 px-1 text-xs text-terracotta hover:text-terracotta hover:underline"
+                  onClick={() => setUnitDialogOpen(true)}
+                  disabled={unitLocked}
+                  title={unitLocked ? 'Adjust stock to zero to add or change the unit' : undefined}
                 >
                   <Plus className="mr-1 h-3 w-3" /> New
                 </Button>
               </div>
               <Select
                 value={selectedUnit}
-                onValueChange={(value) => setForm({ ...form, unit: value })}
+                onValueChange={(value) => {
+                  setError(null);
+                  setForm({ ...form, unit: value });
+                }}
                 disabled={unitLocked}
               >
                 <SelectTrigger id="rm-unit">
-                  <SelectValue placeholder="Select unit" />
+                  <SelectValue placeholder="Select unit">{selectedUnitLabel}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {unitOptions.map((unit) => (
@@ -375,44 +401,6 @@ export function RawMaterialFormDialog({
                   {material?.unitShortLabel}). Adjust the stock to zero to change it.
                 </p>
               ) : null}
-              {addingUnit ? (
-                <div className="space-y-2">
-                  <Input
-                    value={newUnitName}
-                    onChange={(e) => setNewUnitName(e.target.value)}
-                    placeholder="New unit name"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleCreateUnit();
-                      }
-                    }}
-                    autoFocus
-                  />
-                  <div className="flex items-center gap-2">
-                    <Input
-                      value={newUnitShortLabel}
-                      onChange={(e) => setNewUnitShortLabel(e.target.value)}
-                      placeholder="Short label (kg)"
-                      maxLength={20}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleCreateUnit();
-                        }
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={handleCreateUnit}
-                      disabled={createUnitMutation.isPending || !newUnitName.trim()}
-                    >
-                      Add
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
             </div>
           </div>
 
@@ -430,28 +418,37 @@ export function RawMaterialFormDialog({
                 </>
               ) : (
                 <>
-                  <Label htmlFor="rm-quantity">Opening quantity</Label>
+                  <Label htmlFor="rm-quantity">
+                    Opening quantity ({selectedUnitShortLabel})
+                  </Label>
                   <Input
                     id="rm-quantity"
                     inputMode="decimal"
                     value={form.quantity}
                     onChange={(e) => setForm({ ...form, quantity: e.target.value })}
-                    placeholder="0"
+                    placeholder={unitAllowDecimal ? 'e.g. 2.5' : '0'}
                   />
                 </>
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="rm-threshold">Low stock threshold</Label>
+              <Label htmlFor="rm-threshold">
+                Low stock threshold ({selectedUnitShortLabel})
+              </Label>
               <Input
                 id="rm-threshold"
                 inputMode="decimal"
                 value={form.lowStockThreshold}
                 onChange={(e) => setForm({ ...form, lowStockThreshold: e.target.value })}
-                placeholder="0"
+                placeholder={unitAllowDecimal ? 'e.g. 5.5' : '0'}
               />
             </div>
           </div>
+          <p className="text-xs text-mist-ink">
+            {unitAllowDecimal
+              ? `${selectedUnitLabel ?? selectedUnitShortLabel} allows decimal quantities (up to 4 decimal places).`
+              : `${selectedUnitLabel ?? selectedUnitShortLabel} allows whole numbers only.`}
+          </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -505,7 +502,133 @@ export function RawMaterialFormDialog({
           </DialogFooter>
         </form>
       </DialogContent>
-      <RawMaterialCategoryManagerDialog open={managerOpen} onOpenChange={setManagerOpen} />
+
+      {/* Add new category popup — auto-selects the created category. */}
+      <Dialog
+        open={categoryDialogOpen}
+        onOpenChange={(nextOpen) => {
+          setCategoryDialogOpen(nextOpen);
+          if (!nextOpen) {
+            setCategoryDialogError(null);
+            setNewCategoryName('');
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="font-display">New Category</DialogTitle>
+            <DialogDescription>
+              Add a category and select it for this raw material.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleCreateCategory();
+            }}
+            className="space-y-4 pt-2"
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="new-rm-category">Category name</Label>
+              <Input
+                id="new-rm-category"
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                placeholder="e.g. Bottles & Caps"
+                autoFocus
+              />
+            </div>
+            {categoryDialogError ? (
+              <p className="text-sm text-red-600">{categoryDialogError}</p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCategoryDialogOpen(false)}
+                disabled={createCategoryMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={createCategoryMutation.isPending || !newCategoryName.trim()}
+                className="bg-espresso text-pearl hover:bg-espresso/90"
+              >
+                {createCategoryMutation.isPending ? 'Saving…' : 'Save Category'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add new unit popup — auto-selects the created unit. */}
+      <Dialog
+        open={unitDialogOpen}
+        onOpenChange={(nextOpen) => {
+          setUnitDialogOpen(nextOpen);
+          if (!nextOpen) {
+            setUnitDialogError(null);
+            setNewUnitName('');
+            setNewUnitShortLabel('');
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="font-display">New Unit</DialogTitle>
+            <DialogDescription>
+              Add a unit and select it for this raw material.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleCreateUnit();
+            }}
+            className="space-y-4 pt-2"
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="new-rm-unit">Unit name</Label>
+              <Input
+                id="new-rm-unit"
+                value={newUnitName}
+                onChange={(e) => setNewUnitName(e.target.value)}
+                placeholder="e.g. Bottles"
+                autoFocus
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-rm-unit-short">Short label (optional)</Label>
+              <Input
+                id="new-rm-unit-short"
+                value={newUnitShortLabel}
+                onChange={(e) => setNewUnitShortLabel(e.target.value)}
+                placeholder="e.g. btl"
+                maxLength={20}
+              />
+            </div>
+            {unitDialogError ? <p className="text-sm text-red-600">{unitDialogError}</p> : null}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setUnitDialogOpen(false)}
+                disabled={createUnitMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={createUnitMutation.isPending || !newUnitName.trim()}
+                className="bg-espresso text-pearl hover:bg-espresso/90"
+              >
+                {createUnitMutation.isPending ? 'Saving…' : 'Save Unit'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

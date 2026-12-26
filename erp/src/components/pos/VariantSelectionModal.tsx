@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { formatRupee } from '@/lib/format';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import { useCartStore } from '@/stores/cartStore';
 import { PRODUCT_FORM_LABELS, PRODUCT_FORM_ICONS } from '@/lib/constants/product-options';
 import type { ProductListItem } from '@/hooks/useProducts';
@@ -110,6 +111,11 @@ export function VariantSelectionModal({
                   {displayVariant && (
                     <p className="font-mono text-lg text-terracotta">
                       {formatRupee(displayVariant.retailPrice)}
+                      {displayVariant.unitShortLabel ? (
+                        <span className="ml-1 font-body text-xs text-mist-ink">
+                          / {displayVariant.unitShortLabel}
+                        </span>
+                      ) : null}
                     </p>
                   )}
                 </div>
@@ -126,14 +132,37 @@ export function VariantSelectionModal({
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="flex h-8 w-8 items-center justify-center font-mono text-sm text-espresso">
-                    {quantity}
-                  </span>
+                  {displayVariant?.unitAllowDecimal ? (
+                    <div className="flex h-8 items-center gap-1 px-1">
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min="0.0001"
+                        step="any"
+                        value={quantity}
+                        aria-label={`Quantity in ${displayVariant.unitShortLabel ?? 'unit'}`}
+                        onChange={(event) => {
+                          const parsed = Number(event.target.value);
+                          if (Number.isFinite(parsed) && parsed > 0) {
+                            setQuantity(parsed);
+                          }
+                        }}
+                        className="w-16 rounded border border-mist px-1 text-center font-mono text-sm text-espresso focus:border-terracotta focus:outline-none"
+                      />
+                      <span className="font-body text-[11px] text-mist-ink">
+                        {displayVariant.unitShortLabel ?? 'unit'}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="flex h-8 w-8 items-center justify-center font-mono text-sm text-espresso">
+                      {quantity}
+                    </span>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setQuantity((q) => Math.min(99, q + 1))}
+                    onClick={() => setQuantity((q) => Math.min(999, q + 1))}
                     className="flex h-8 w-8 items-center justify-center text-espresso hover:bg-sand disabled:opacity-50"
-                    disabled={quantity >= 99}
+                    disabled={quantity >= 999}
                     aria-label="Increase quantity"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -230,8 +259,8 @@ export function VariantSelectionModal({
                         )}
                         {label}
                         {lowStock && !isSelected && (
-                          <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-white text-[10px] font-mono text-[#B7791F] border border-[#B7791F]">
-                            {variant.stockQuantity}
+                          <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[10px] font-mono text-[#B7791F] border border-[#B7791F]">
+                            {formatQuantityWithUnit(variant.stockQuantity, variant.unitShortLabel)}
                           </span>
                         )}
                       </button>
@@ -245,7 +274,10 @@ export function VariantSelectionModal({
             {displayVariant && (
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] mt-1">
                 <span className="font-mono text-terracotta/60">SKU: {displayVariant.sku}</span>
-                <StockLabel stockQuantity={displayVariant.stockQuantity} />
+                <StockLabel
+                  stockQuantity={displayVariant.stockQuantity}
+                  unitShortLabel={displayVariant.unitShortLabel}
+                />
               </div>
             )}
 
@@ -266,12 +298,14 @@ export function VariantSelectionModal({
                   unitPrice: Number(selectedVariant.retailPrice),
                   quantity,
                   stockQuantity: selectedVariant.stockQuantity,
+                  unitShortLabel: selectedVariant.unitShortLabel,
+                  unitAllowDecimal: selectedVariant.unitAllowDecimal,
                   taxRule: product.taxRule ?? 'STANDARD_VAT',
                   ...(product.category?.id ? { categoryId: product.category.id } : {}),
                 });
                 if (result.limited) {
                   toast.warning(
-                    `Only ${selectedVariant.stockQuantity} in stock - added ${result.added} to cart`,
+                    `Only ${formatQuantityWithUnit(selectedVariant.stockQuantity, selectedVariant.unitShortLabel)} in stock - added ${formatQuantityWithUnit(result.added, selectedVariant.unitShortLabel)} to cart`,
                   );
                 } else {
                   toast.success(`Added ${quantity}× ${product.name} ${desc} to cart`);
@@ -349,15 +383,23 @@ function VariantCell({
       )}
       {lowStock && !isSelected && inStock && (
         <span className="absolute top-0.5 left-1 text-[9px] font-mono text-[#B7791F]">
-          {variant.stockQuantity}
+          {formatQuantityWithUnit(variant.stockQuantity, variant.unitShortLabel)}
         </span>
       )}
     </button>
   );
 }
 
-function StockLabel({ stockQuantity }: { stockQuantity: number }) {
-  if (stockQuantity === 0) return <span className="font-body text-[#9B2226]">Out of stock</span>;
-  if (stockQuantity <= 10) return <span className="font-body text-[#B7791F]">{stockQuantity} left</span>;
-  return <span className="font-body text-terracotta/60">{stockQuantity} in stock</span>;
+function StockLabel({
+  stockQuantity,
+  unitShortLabel,
+}: {
+  stockQuantity: number;
+  unitShortLabel?: string | undefined;
+}) {
+  const unit = unitShortLabel?.trim() || 'unit';
+  const qty = formatQuantityWithUnit(stockQuantity, unit);
+  if (stockQuantity <= 0) return <span className="font-body text-[#9B2226]">Out of stock</span>;
+  if (stockQuantity <= 10) return <span className="font-body text-[#B7791F]">{qty} left</span>;
+  return <span className="font-body text-terracotta/60">{qty} in stock</span>;
 }

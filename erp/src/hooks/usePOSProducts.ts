@@ -18,7 +18,12 @@ interface UsePOSProductsOptions {
 const PAGE_SIZE = 24;
 
 export function usePOSProducts({ categoryId, search, page }: UsePOSProductsOptions) {
-  const params = new URLSearchParams({ status: 'active', limit: String(PAGE_SIZE), page: String(page) });
+  const params = new URLSearchParams({
+    status: 'active',
+    showOnPos: 'true',
+    limit: String(PAGE_SIZE),
+    page: String(page),
+  });
   if (categoryId) params.set('categoryId', categoryId);
   if (search.trim()) params.set('search', search.trim());
 

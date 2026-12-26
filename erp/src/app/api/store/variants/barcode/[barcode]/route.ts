@@ -43,7 +43,12 @@ export async function GET(
 
     const elapsed = Math.round(performance.now() - startTime);
 
-    if (!variant) {
+    if (
+      !variant ||
+      !variant.product.showOnPos ||
+      variant.product.isArchived ||
+      variant.product.deletedAt
+    ) {
       console.log(`[barcode-lookup] barcode=${barcode} result=miss elapsed=${elapsed}ms`);
       return NextResponse.json(
         { success: false, error: { code: 'BARCODE_NOT_FOUND', message: 'The scanned barcode does not match any product in the system' } },

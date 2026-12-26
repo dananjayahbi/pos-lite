@@ -33,6 +33,7 @@ import {
 } from '@/lib/validators/variant-edit.validators';
 import { barcodeEditError, generateBarcode, isValidEan13 } from '@/lib/barcode';
 import { useVariantMutation } from '@/hooks/useVariantMutation';
+import { useRawMaterialUnits } from '@/hooks/useRawMaterialUnits';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -42,6 +43,10 @@ interface VariantData {
   barcode: string | null;
   form: string | null;
   packSize: string | null;
+  unit?: string;
+  unitName?: string;
+  unitShortLabel?: string;
+  unitAllowDecimal?: boolean;
   costPrice: string | number;
   retailPrice: string | number;
   wholesalePrice: string | number | null;
@@ -84,6 +89,8 @@ export function VariantEditSheet({
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const mutation = useVariantMutation();
   const canViewCost = permissions.includes('product:view_cost_price');
+  const { data: unitsData } = useRawMaterialUnits();
+  const units = (unitsData?.data ?? []).filter((unit) => unit.isActive);
 
   const {
     register,
@@ -106,6 +113,7 @@ export function VariantEditSheet({
         barcode: variant.barcode,
         form: variant.form ?? '',
         packSize: variant.packSize ?? '',
+        unit: variant.unit ?? 'UNITS',
         costPrice: toNum(variant.costPrice),
         retailPrice: toNum(variant.retailPrice),
         wholesalePrice: variant.wholesalePrice != null ? toNum(variant.wholesalePrice) : null,
@@ -122,6 +130,9 @@ export function VariantEditSheet({
     watch('thumbnailImageUrls') ?? variant?.thumbnailImageUrls ?? [];
   const watchedRetail = watch('retailPrice');
   const watchedCost = watch('costPrice');
+  const watchedUnit = watch('unit');
+  const selectedUnit = units.find((unit) => unit.key === watchedUnit);
+  const allowDecimal = selectedUnit?.allowDecimal ?? variant?.unitAllowDecimal ?? false;
   const retailBelowCost =
     canViewCost &&
     typeof watchedRetail === 'number' &&
@@ -287,6 +298,33 @@ export function VariantEditSheet({
             />
           </div>
 
+          {/* Unit */}
+          <div className="space-y-1.5">
+            <Label htmlFor="variant-unit" className="font-body text-sm text-espresso">
+              Unit
+            </Label>
+            <Select
+              value={watch('unit') || 'UNITS'}
+              onValueChange={(value) =>
+                setValue('unit', value, { shouldDirty: true, shouldValidate: true })
+              }
+            >
+              <SelectTrigger id="variant-unit" className="border-sand">
+                <SelectValue placeholder="Select unit" />
+              </SelectTrigger>
+              <SelectContent>
+                {units.map((unit) => (
+                  <SelectItem key={unit.key} value={unit.key}>
+                    {unit.name} ({unit.shortLabel})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-mist-ink">
+              {allowDecimal ? 'Decimal quantities allowed (e.g. 2.5 kg)' : 'Whole quantities only'}
+            </p>
+          </div>
+
           {/* Cost Price */}
           {canViewCost && (
             <div className="space-y-1.5">
@@ -369,6 +407,7 @@ export function VariantEditSheet({
               id="lowStockThreshold"
               type="number"
               min="0"
+              step={allowDecimal ? 'any' : '1'}
               {...register('lowStockThreshold', { valueAsNumber: true })}
             />
             {errors.lowStockThreshold && (

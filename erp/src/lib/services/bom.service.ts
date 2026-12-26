@@ -39,6 +39,11 @@ import {
   readProductionBatchNumber,
   scaleProductionConsumption,
 } from '@/lib/services/productionHistory.core';
+import { ApiError } from '@/lib/api/errors';
+import {
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+} from '@/lib/units/quantity.core';
 
 // ── Public list item shape ──────────────────────────────────────────────────
 
@@ -141,6 +146,7 @@ const bomInclude = {
     select: {
       id: true,
       sku: true,
+      unit: true,
       deletedAt: true,
       product: { select: { name: true, productSource: true, deletedAt: true } },
     },
@@ -281,7 +287,16 @@ export async function listBomEligibleVariants(
 
 export async function getBomById(tenantId: string, id: string) {
   const bom = await findOwnedBom(prisma, tenantId, id);
-  return toBomDetailView(bom);
+  const detail = toBomDetailView(bom);
+  const unitCatalog = await listRawMaterialUnitCatalog(tenantId);
+  const labels = resolveRawMaterialUnitLabels(unitCatalog, bom.variant.unit);
+  return {
+    ...detail,
+    variantUnit: bom.variant.unit,
+    variantUnitName: labels.name,
+    variantUnitShortLabel: labels.shortLabel,
+    variantAllowDecimal: labels.allowDecimal,
+  };
 }
 
 // ── Create ───────────────────────────────────────────────────────────────────
@@ -537,6 +552,8 @@ export type ProductionPlanConsumptionLine = ConsumptionLine & {
 export interface ProductionPlanView {
   bomId: string;
   variantId: string;
+  variantUnitShortLabel?: string;
+  variantAllowDecimal?: boolean;
   quantity: number;
   consumption: ProductionPlanConsumptionLine[];
   sufficient: boolean;
@@ -553,6 +570,14 @@ export async function planProduction(tenantId: string, bomId: string, quantity: 
     Promise.resolve(bom.items.map(toBomIngredient)),
     listRawMaterialUnitCatalog(tenantId),
   ]);
+  const variantLabels = resolveRawMaterialUnitLabels(unitCatalog, bom.variant.unit);
+  if (
+    !isValidQuantityForUnit(quantity, variantLabels.allowDecimal, { positive: true })
+  ) {
+    throw ApiError.validation(
+      quantityValidationMessage(variantLabels.allowDecimal, 'Quantity produced'),
+    );
+  }
   const consumption = computeConsumptionPlan(ingredients, quantity).map((line) => {
     const labels = resolveRawMaterialUnitLabels(unitCatalog, line.unit);
     return { ...line, unitName: labels.name, unitShortLabel: labels.shortLabel };
@@ -562,6 +587,8 @@ export async function planProduction(tenantId: string, bomId: string, quantity: 
     variantId: bom.variantId,
     variantSku: bom.variant.sku,
     variantName: bom.variant.product.name,
+    variantUnitShortLabel: variantLabels.shortLabel,
+    variantAllowDecimal: variantLabels.allowDecimal,
     quantity,
     consumption,
     sufficient: !hasInsufficientIngredients(consumption),
@@ -584,6 +611,15 @@ export async function produceGoods(
     if (!bom.isActive) throw new Error('BOM_INACTIVE');
     if (!isSourceEligibleForProduction(bom.variant.product.productSource)) {
       throw new Error('TRADED_NOT_MANUFACTURED');
+    }
+    const unitCatalog = await listRawMaterialUnitCatalog(tenantId);
+    const variantLabels = resolveRawMaterialUnitLabels(unitCatalog, bom.variant.unit);
+    if (
+      !isValidQuantityForUnit(quantity, variantLabels.allowDecimal, { positive: true })
+    ) {
+      throw ApiError.validation(
+        quantityValidationMessage(variantLabels.allowDecimal, 'Quantity produced'),
+      );
     }
 
     const ingredients = bom.items.map(toBomIngredient);

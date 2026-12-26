@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidQuantityForUnit, quantityValidationMessage } from '@/lib/units/quantity.core';
 import {
   findDuplicateRawMaterialIds,
   INGREDIENT_DUPLICATE_MESSAGE,
@@ -59,7 +60,11 @@ export const UpdateBomSchema = z.object({
 
 export const ProduceGoodsSchema = z.object({
   bomId: z.string().min(1, 'BOM is required'),
-  quantity: z.number().int().positive('Quantity must be a positive integer'),
+  quantity: z
+    .number()
+    .refine((value) => isValidQuantityForUnit(value, true, { positive: true }), {
+      message: quantityValidationMessage(true, 'Quantity produced'),
+    }),
   note: z.string().trim().max(500).optional(),
 });
 

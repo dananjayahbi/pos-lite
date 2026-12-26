@@ -10,12 +10,19 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ACCOUNT_TYPE_LABELS } from './paymentAccountLabels';
 import type { PaymentAccount } from './paymentAccountTypes';
 import { getJson, readEnvelope, sendJson } from './paymentAccountApi';
+import type { PaymentMethodDirectionKey } from '@/lib/payments/payment-method-rules';
 import {
   PaymentMethodDialog,
   type ManagedPaymentMethod,
   type PaymentMethodBehavior,
   type PaymentMethodPayload,
 } from './PaymentMethodDialog';
+
+const DIRECTION_BADGE_LABELS: Record<PaymentMethodDirectionKey, string> = {
+  INBOUND: 'Incoming only',
+  OUTBOUND: 'Outgoing only',
+  BOTH: 'Incoming + Outgoing',
+};
 
 const BEHAVIOR_LABELS: Record<PaymentMethodBehavior, string> = {
   CASH: 'Cash',
@@ -111,7 +118,8 @@ export function PaymentMethodsPanel({ accounts }: { accounts: PaymentAccount[] }
           <h2 className="font-display text-espresso text-lg font-semibold">Payment Methods</h2>
           <p className="text-sand-ink font-body mt-0.5 text-sm">
             Default methods (Cash, Card, Bank Transfer, LankaQR, COD) and your own gateways such as
-            KOKO or Helapay. Assign accounts here and they appear in New Sale / POS.
+            KOKO or Helapay. Assign accounts and choose whether each method is used for customer
+            payments, supplier purchase orders, or both.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -176,13 +184,25 @@ export function PaymentMethodsPanel({ accounts }: { accounts: PaymentAccount[] }
                         {method.isSystem ? 'Default' : 'Custom'}
                       </span>
                       <span
+                        className="bg-terracotta/10 text-terracotta rounded px-1.5 py-0.5 font-body text-[10px] font-medium"
+                        title="Where this payment method can be selected"
+                      >
+                        {DIRECTION_BADGE_LABELS[method.direction]}
+                      </span>
+                      <span
                         className={`rounded px-1.5 py-0.5 font-body text-[10px] font-medium ${
                           method.isActive
                             ? 'bg-[#2D6A4F]/10 text-[#2D6A4F]'
                             : 'bg-mist/50 text-sand-ink'
                         }`}
                       >
-                        {method.isActive ? 'Shown in New Sale' : 'Hidden'}
+                        {!method.isActive
+                          ? 'Hidden'
+                          : method.direction === 'OUTBOUND'
+                            ? 'Shown in Supplier POs'
+                            : method.direction === 'BOTH'
+                              ? 'Shown in New Sale + Supplier POs'
+                              : 'Shown in New Sale'}
                       </span>
                       {method.requiresReference && (
                         <span className="bg-linen text-espresso rounded px-1.5 py-0.5 font-body text-[10px]">

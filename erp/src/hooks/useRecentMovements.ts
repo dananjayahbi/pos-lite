@@ -7,7 +7,7 @@ interface StockMovementItem {
   createdAt: string;
   reason: string;
   quantityDelta: number;
-  variant: { sku: string };
+  variant: { sku: string; unitShortLabel?: string; unitAllowDecimal?: boolean };
   /**
    * Nullable in the database: automated movements (storefront checkout
    * reservations, courier syncs) have no acting user. Consumers must go

@@ -16,6 +16,7 @@ import { dispatchWebhooks } from '@/lib/webhooks/dispatch';
 import { lockForUpdate } from '@/lib/api/race-guard';
 import { manualAdjustmentSideEffectSummary } from '@/lib/services/manualAdjustment.core';
 import { invalidCountedQuantityRows } from '@/lib/services/stockTakePolicy.core';
+import { applyQuantityDelta, formatQuantity, roundQuantity } from '@/lib/units/quantity.core';
 
 // ── Transaction Client Type ──────────────────────────────────────────────────
 
@@ -108,15 +109,17 @@ export async function adjustStockInTx(
     throw new Error('Authorization error: variant does not belong to this tenant');
   }
 
-  const currentQty = variant.stockQuantity;
-  const newQuantity = currentQty + options.quantityDelta;
-
-  if (newQuantity < 0) {
+  const currentQty = roundQuantity(variant.stockQuantity);
+  let newQuantity: number;
+  try {
+    newQuantity = applyQuantityDelta(currentQty, options.quantityDelta);
+  } catch {
     throw new Error(
-      `Insufficient stock: attempting to reduce by ${Math.abs(options.quantityDelta)} but only ${currentQty} units available`,
+      `Insufficient stock: attempting to reduce by ${formatQuantity(Math.abs(options.quantityDelta))} but only ${formatQuantity(currentQty)} available`,
     );
   }
 
+  const roundedDelta = roundQuantity(options.quantityDelta);
   const updated = await tx.productVariant.update({
     where: { id: variantId },
     data: { stockQuantity: newQuantity },
@@ -127,7 +130,7 @@ export async function adjustStockInTx(
       tenantId,
       variantId,
       reason: options.reason,
-      quantityDelta: options.quantityDelta,
+      quantityDelta: roundedDelta,
       quantityBefore: currentQty,
       quantityAfter: newQuantity,
       actorId,
@@ -421,11 +424,17 @@ export async function updateStockTakeItem(
   }
 
   const discrepancy =
-    countedQuantity === null ? null : countedQuantity - item.systemQuantity;
+    countedQuantity === null
+      ? null
+      : roundQuantity(countedQuantity) - roundQuantity(item.systemQuantity);
 
   return prisma.stockTakeItem.update({
     where: { id: itemId },
-    data: { countedQuantity, discrepancy, updatedAt: new Date() },
+    data: {
+      countedQuantity: countedQuantity === null ? null : roundQuantity(countedQuantity),
+      discrepancy,
+      updatedAt: new Date(),
+    },
   });
 }
 
@@ -684,6 +693,10 @@ export async function getLowStockVariants(
       JOIN "categories" c ON c."id" = p."categoryId"
       WHERE pv."tenantId" = ${tenantId}
         AND pv."deletedAt" IS NULL
+        AND p."deletedAt" IS NULL
+        AND p."isArchived" = false
+        AND p."lowStockAlertsEnabled" = true
+        AND pv."lowStockThreshold" > 0
         AND pv."stockQuantity" <= pv."lowStockThreshold"
       ORDER BY
         CASE WHEN pv."lowStockThreshold" = 0 THEN 0
@@ -698,8 +711,13 @@ export async function getLowStockVariants(
     Prisma.sql`
       SELECT COUNT(*)::bigint AS "count"
       FROM "product_variants" pv
+      JOIN "products" p ON p."id" = pv."productId"
       WHERE pv."tenantId" = ${tenantId}
         AND pv."deletedAt" IS NULL
+        AND p."deletedAt" IS NULL
+        AND p."isArchived" = false
+        AND p."lowStockAlertsEnabled" = true
+        AND pv."lowStockThreshold" > 0
         AND pv."stockQuantity" <= pv."lowStockThreshold"
     `,
   );

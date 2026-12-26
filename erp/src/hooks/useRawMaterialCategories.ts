@@ -27,7 +27,9 @@ export function useRawMaterialCategories() {
   return useQuery<RawMaterialCategoryListResponse>({
     queryKey: ['raw-material-categories'],
     queryFn: async () => {
-      const res = await fetch('/api/store/raw-material-categories');
+      const res = await fetch('/api/store/raw-material-categories', {
+        cache: 'no-store',
+      });
       return parseJson(res);
     },
     staleTime: 30_000,
@@ -45,8 +47,25 @@ export function useCreateRawMaterialCategory() {
       });
       return parseJson(res);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['raw-material-categories'] });
+    onSuccess: (json: { data?: RawMaterialCategoryItem }) => {
+      const created = json?.data;
+      if (created) {
+        queryClient.setQueryData<RawMaterialCategoryListResponse>(
+          ['raw-material-categories'],
+          (current) => {
+            const existing = current?.data ?? [];
+            if (existing.some((category) => category.key === created.key)) return current;
+            return { success: true, data: [...existing, created] };
+          },
+        );
+      }
+      // Keep the freshly-created category in cache so the form can select it
+      // immediately; mark stale instead of refetching over the optimistic
+      // list (which can briefly return the old list without the new row).
+      queryClient.invalidateQueries({
+        queryKey: ['raw-material-categories'],
+        refetchType: 'none',
+      });
     },
   });
 }

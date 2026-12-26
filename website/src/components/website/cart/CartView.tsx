@@ -16,6 +16,7 @@ import { ROUTES } from '@/config/site';
 import { useCartStore } from '@/stores/cartStore';
 import type { CartLine } from '@/stores/cartStore';
 import { computeCartTotals } from '@/lib/cart';
+import { formatQuantity } from '@/lib/quantity';
 import { CartLineItem } from '@/components/website/cart/CartLineItem';
 import { CartSummary } from '@/components/website/cart/CartSummary';
 
@@ -65,7 +66,7 @@ export function CartView({ tenantSlug }: CartViewProps) {
           className="mb-4 text-2xl font-medium text-white"
           style={{ fontFamily: 'var(--font-serif), serif' }}
         >
-          Your Cart ({totals.itemCount})
+          Your Cart ({formatQuantity(totals.itemCount)})
         </h1>
         <div className="space-y-3 rounded-2xl border border-white/10 bg-[#082017]/70 p-4 backdrop-blur-sm">
           {lines.map((line) => (
@@ -80,6 +81,8 @@ export function CartView({ tenantSlug }: CartViewProps) {
               price={line.price}
               quantity={line.quantity}
               maxStock={line.maxStock}
+              unitShortLabel={line.unitShortLabel}
+              unitAllowDecimal={line.unitAllowDecimal}
             />
           ))}
         </div>

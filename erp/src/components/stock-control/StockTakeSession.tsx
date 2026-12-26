@@ -43,6 +43,7 @@ import { parseStockTakeCountInput } from '@/lib/services/stockTakeCount.core';
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
 import { stockTakeStatusLabel } from '@/components/stock-control/stockTakeLinks';
+import { formatQuantityWithUnit, isValidQuantityForUnit } from '@/lib/units/quantity.core';
 
 interface StockTakeSessionProps {
   sessionId: string;
@@ -455,6 +456,8 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
               const variantInfo = [item.variant.form, item.variant.packSize]
                 .filter(Boolean)
                 .join(' / ');
+              const unitLabel = item.variant.unitShortLabel?.trim() || 'unit';
+              const allowDecimal = item.variant.unitAllowDecimal === true;
               const isHighlighted = highlightedItemId === item.id;
               const isUncountedHighlight =
                 isHighlighted && item.countedQuantity === null;
@@ -484,14 +487,14 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
                     {variantInfo || '-'}
                   </TableCell>
                   <TableCell className="text-center font-mono text-sm text-mist-ink">
-                    {item.systemQuantity}
+                    {formatQuantityWithUnit(item.systemQuantity, item.variant.unitShortLabel)}
                   </TableCell>
                   <TableCell className="text-center">
                     {canCount ? (
                       <Input
                         type="number"
                         min={0}
-                        step={1}
+                        step={allowDecimal ? 'any' : 1}
                         defaultValue={item.countedQuantity ?? ''}
                         onBlur={(e) => {
                           const parsedCount = parseStockTakeCountInput(e.target.value);
@@ -508,6 +511,19 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
                             }
                             return;
                           }
+                          if (
+                            !isValidQuantityForUnit(parsedCount.value, allowDecimal, {
+                              positive: false,
+                            })
+                          ) {
+                            toast.error(
+                              allowDecimal
+                                ? 'Counted quantity must be a non-negative number with up to 4 decimal places'
+                                : `Counted quantity must be a whole number for ${unitLabel}`,
+                            );
+                            e.target.value = String(item.countedQuantity ?? '');
+                            return;
+                          }
                           if (parsedCount.value !== item.countedQuantity) {
                             void handleItemUpdate(item, parsedCount.value);
                           }
@@ -516,7 +532,9 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
                       />
                     ) : (
                       <span className="font-mono text-sm text-espresso">
-                        {item.countedQuantity ?? '-'}
+                        {item.countedQuantity !== null
+                          ? formatQuantityWithUnit(item.countedQuantity, item.variant.unitShortLabel)
+                          : '-'}
                       </span>
                     )}
                   </TableCell>
@@ -526,9 +544,13 @@ export function StockTakeSession({ sessionId, permissions, userId }: StockTakeSe
                     ) : item.discrepancy === 0 ? (
                       <span className="text-green-600">0</span>
                     ) : item.discrepancy > 0 ? (
-                      <span className="text-blue-600">+{item.discrepancy}</span>
+                      <span className="text-blue-600">
+                        +{formatQuantityWithUnit(item.discrepancy, item.variant.unitShortLabel)}
+                      </span>
                     ) : (
-                      <span className="text-red-600">{item.discrepancy}</span>
+                      <span className="text-red-600">
+                        {formatQuantityWithUnit(item.discrepancy, item.variant.unitShortLabel)}
+                      </span>
                     )}
                   </TableCell>
                   {canCount && (

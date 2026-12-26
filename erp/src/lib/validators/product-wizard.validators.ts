@@ -30,6 +30,9 @@ export const productStep1Schema = z.object({
   safetyPrecautions: z.string().max(5000).optional(),
   healthConcerns: z.array(z.string().trim().min(1)).default([]),
   productSource: z.enum(PRODUCT_SOURCES).default('MANUFACTURED'),
+  showOnPos: z.boolean().default(true),
+  showOnWebsite: z.boolean().default(true),
+  lowStockAlertsEnabled: z.boolean().default(true),
 });
 
 export type ProductStep1FormData = z.infer<typeof productStep1Schema>;

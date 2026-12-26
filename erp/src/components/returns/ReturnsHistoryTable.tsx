@@ -26,12 +26,14 @@ import {
 import { ReturnDetailModal } from '@/components/pos/ReturnDetailModal';
 import { SaleDetailModal } from '@/components/pos/SaleDetailModal';
 import { Check, Minus, AlertTriangle, Eye, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 
 interface ReturnLine {
   id: string;
   productNameSnapshot: string;
   variantDescriptionSnapshot: string;
   quantity: number;
+  unitShortLabel?: string;
   unitPrice: number | string;
   lineRefundAmount: number | string;
   isRestocked: boolean;
@@ -54,6 +56,7 @@ interface SaleData {
     sku: string;
     unitPrice: number;
     quantity: number;
+    unitShortLabel?: string;
     discountPercent: number;
     discountAmount: number;
     lineTotalBeforeDiscount: number;
@@ -327,6 +330,15 @@ export function ReturnsHistoryTable() {
             <TableBody>
               {returns.map((returnRecord) => {
                 const totalQty = returnRecord.lines.reduce((sum, line) => sum + line.quantity, 0);
+                const itemSummary =
+                  returnRecord.lines.length > 0 &&
+                  returnRecord.lines.every(
+                    (line) => (line.unitShortLabel ?? '') === (returnRecord.lines[0]?.unitShortLabel ?? ''),
+                  )
+                    ? formatQuantityWithUnit(totalQty, returnRecord.lines[0]?.unitShortLabel)
+                    : returnRecord.lines
+                        .map((line) => formatQuantityWithUnit(line.quantity, line.unitShortLabel))
+                        .join(', ');
                 const allRestocked = returnRecord.lines.every((line) => line.isRestocked);
                 const someRestocked = returnRecord.lines.some((line) => line.isRestocked);
 
@@ -351,7 +363,7 @@ export function ReturnsHistoryTable() {
                       {formatDateTime(returnRecord.createdAt)}
                     </TableCell>
                     <TableCell className="text-center font-body text-xs text-espresso">
-                      {totalQty}
+                      {itemSummary || '0'}
                     </TableCell>
                     <TableCell className="text-right font-mono text-xs text-espresso">
                       {formatRupee(returnRecord.refundAmount)}

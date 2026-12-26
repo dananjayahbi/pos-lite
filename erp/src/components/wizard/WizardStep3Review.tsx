@@ -104,6 +104,9 @@ export function WizardStep3Review() {
           (step1Data.healthConcerns as string[] | undefined) ??
           undefined,
         productSource: step1Data.productSource,
+        showOnPos: step1Data.showOnPos,
+        showOnWebsite: step1Data.showOnWebsite,
+        lowStockAlertsEnabled: step1Data.lowStockAlertsEnabled,
         variantDefinitions: step2Data.variants.map((v) => {
           const key = `${v.form ?? ''}|${v.packSize ?? ''}`;
           const imgData = variantImageUrls[key];
@@ -242,6 +245,14 @@ export function WizardStep3Review() {
               {step1Data.productSource === 'MANUFACTURED'
                 ? 'Manufactured'
                 : 'Traded'}
+            </dd>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 py-2.5">
+            <dt className="text-sand-ink">Visibility</dt>
+            <dd className="col-span-2 flex flex-wrap gap-1.5 text-espresso">
+              <span>POS: {step1Data.showOnPos ? 'On' : 'Off'}</span>
+              <span>Website: {step1Data.showOnWebsite ? 'On' : 'Off'}</span>
+              <span>Low-stock alerts: {step1Data.lowStockAlertsEnabled ? 'On' : 'Off'}</span>
             </dd>
           </div>
           {step1Data.tags.length > 0 && (

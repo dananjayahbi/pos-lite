@@ -1,10 +1,17 @@
 import { z } from 'zod';
 import { PaymentMethod, ZeroValueReason } from '@/generated/prisma/client';
 import { SRI_LANKA_PHONE_ERROR, zSriLankaPhone } from '@/lib/validators/shared';
+import { isValidQuantityForUnit, quantityValidationMessage } from '@/lib/units/quantity.core';
+
+const positiveQuantitySchema = z
+  .number()
+  .refine((value) => isValidQuantityForUnit(value, true, { positive: true }), {
+    message: quantityValidationMessage(true, 'Quantity'),
+  });
 
 const CreateSaleLineSchema = z.object({
   variantId: z.string().min(1),
-  quantity: z.int().min(1),
+  quantity: positiveQuantitySchema,
   discountPercent: z.number().min(0).max(100).default(0),
 });
 
@@ -354,7 +361,7 @@ export type UpdateSaleInput = z.infer<typeof UpdateSaleSchema>;
 
 const HoldSaleLineSchema = z.object({
   variantId: z.string().min(1),
-  quantity: z.int().min(1),
+  quantity: positiveQuantitySchema,
   discountPercent: z.number().min(0).max(100).default(0),
   productNameSnapshot: z.string().min(1),
   variantDescriptionSnapshot: z.string().min(1),

@@ -8,6 +8,7 @@ import { createCartPromotionSnapshot } from '@/stores/cartPromotions';
 import type { CartPromotionSnapshot } from '@/stores/cartPromotions';
 import type { TaxRuleValue } from '@/lib/constants/product-options';
 import { resolveTaxRate } from '@/lib/pricing/taxRules.core';
+import { roundQuantity } from '@/lib/units/quantity.core';
 
 export interface CartItem {
   variantId: string;
@@ -21,6 +22,9 @@ export interface CartItem {
   categoryId?: string | undefined;
   /** Available stock when the line was added; caps the cart quantity. */
   stockQuantity?: number | undefined;
+  /** Unit label + whether fractional quantities are allowed (kg/L vs pcs). */
+  unitShortLabel?: string | undefined;
+  unitAllowDecimal?: boolean | undefined;
   /** Product tax rule; drives the per-line VAT/SSCL/exempt preview. */
   taxRule?: TaxRuleValue | undefined;
 }
@@ -174,14 +178,21 @@ export const useCartStore = create<CartState>((set, get) => ({
   addItem: (item) => {
     // Never let the cart exceed the stock known at add time; checkout would
     // fail with Insufficient stock and waste the cashier's time (ARGUS #64).
+    // Weight/volume units (kg/L) allow fractional quantities; whole-unit
+    // products stay integer-capped.
     const existing = get().items.find((i) => i.variantId === item.variantId);
     const currentQty = existing?.quantity ?? 0;
+    const allowDecimal = item.unitAllowDecimal === true || existing?.unitAllowDecimal === true;
     const available = Number.isFinite(item.stockQuantity)
-      ? Math.max(0, Math.floor(item.stockQuantity as number))
+      ? allowDecimal
+        ? roundQuantity(Math.max(0, item.stockQuantity as number))
+        : Math.max(0, Math.floor(item.stockQuantity as number))
       : Number.POSITIVE_INFINITY;
-    const requestedQty = currentQty + item.quantity;
-    const nextQty = Math.min(requestedQty, available);
-    const added = Math.max(0, nextQty - currentQty);
+    const requestedQty = roundQuantity(currentQty + item.quantity);
+    const nextQty = allowDecimal
+      ? roundQuantity(Math.min(requestedQty, available))
+      : Math.min(requestedQty, available);
+    const added = roundQuantity(Math.max(0, nextQty - currentQty));
 
     if (added <= 0) {
       return { added: 0, limited: true };
@@ -198,6 +209,8 @@ export const useCartStore = create<CartState>((set, get) => ({
               ...current,
               quantity: nextQty,
               stockQuantity: item.stockQuantity ?? current.stockQuantity,
+              unitShortLabel: item.unitShortLabel ?? current.unitShortLabel,
+              unitAllowDecimal: allowDecimal,
               ...(item.categoryId !== undefined ? { categoryId: item.categoryId } : {}),
             },
             ...state.items.filter((i) => i.variantId !== item.variantId),
@@ -209,6 +222,7 @@ export const useCartStore = create<CartState>((set, get) => ({
           {
             ...item,
             quantity: nextQty,
+            unitAllowDecimal: allowDecimal,
             discountPercent: 0,
           },
           ...state.items,
@@ -233,10 +247,21 @@ export const useCartStore = create<CartState>((set, get) => ({
     set((state) => ({
       items: state.items.map((item) => {
         if (item.variantId !== variantId) return item;
+        const allowDecimal = item.unitAllowDecimal === true;
         const max = Number.isFinite(item.stockQuantity)
-          ? Math.max(1, Math.floor(item.stockQuantity as number))
+          ? allowDecimal
+            ? roundQuantity(Math.max(0, item.stockQuantity as number))
+            : Math.max(1, Math.floor(item.stockQuantity as number))
           : Number.POSITIVE_INFINITY;
-        return { ...item, quantity: Math.min(Math.max(1, quantity), max) };
+        if (allowDecimal) {
+          const requested = Number.isFinite(quantity) ? roundQuantity(quantity) : item.quantity;
+          return {
+            ...item,
+            quantity: roundQuantity(Math.min(Math.max(0.0001, requested), max)),
+          };
+        }
+        const requested = Number.isFinite(quantity) ? Math.floor(quantity) : item.quantity;
+        return { ...item, quantity: Math.min(Math.max(1, requested), max) };
       }),
     }));
     schedulePromoEval(get);

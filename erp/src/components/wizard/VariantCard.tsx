@@ -8,6 +8,13 @@ import type {
 } from 'react-hook-form';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Wand2, AlertTriangle, ImageIcon } from 'lucide-react';
 import type { VariantFormData } from './WizardStep2Variants';
 import {
@@ -25,6 +32,7 @@ interface VariantCardProps {
   setValue: UseFormSetValue<VariantFormData>;
   watch: UseFormWatch<VariantFormData>;
   control: Control<VariantFormData>;
+  units: Array<{ key: string; name: string; shortLabel: string; allowDecimal: boolean }>;
 }
 
 function getFormLabel(form: string): string {
@@ -52,10 +60,14 @@ export function VariantCard({
   register,
   setValue,
   watch,
+  units,
 }: VariantCardProps) {
   const selected = watch(`variants.${index}.selected`);
   const form = watch(`variants.${index}.form`);
   const packSize = watch(`variants.${index}.packSize`);
+  const unit = watch(`variants.${index}.unit`);
+  const selectedUnit = units.find((entry) => entry.key === unit);
+  const allowDecimal = selectedUnit?.allowDecimal === true;
   const combinationKey = watch(`variants.${index}.combinationKey`);
   const costPrice = watch(`variants.${index}.costPrice`);
   const retailPrice = watch(`variants.${index}.retailPrice`);
@@ -161,19 +173,49 @@ export function VariantCard({
           </div>
         </div>
 
+        {/* Unit */}
+        <div className="space-y-1.5">
+          <label className="font-body text-xs font-medium text-espresso">
+            Unit
+          </label>
+          <Select
+            value={unit || 'UNITS'}
+            onValueChange={(value) =>
+              setValue(`variants.${index}.unit`, value, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+          >
+            <SelectTrigger className="w-full" aria-label="Variant unit">
+              <SelectValue placeholder="Select unit" />
+            </SelectTrigger>
+            <SelectContent>
+              {units.map((entry) => (
+                <SelectItem key={entry.key} value={entry.key}>
+                  {entry.name} ({entry.shortLabel})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-[10px] leading-tight text-mist-ink">
+            {allowDecimal ? 'Decimal quantities allowed' : 'Whole quantities only'}
+          </p>
+        </div>
+
         {/* Initial Stock */}
         <div className="space-y-1.5">
           <label
             htmlFor={`stock-${index}`}
             className="font-body text-xs font-medium text-espresso"
           >
-            Initial Stock
+            Initial Stock {selectedUnit ? `(${selectedUnit.shortLabel})` : ''}
           </label>
           <Input
             id={`stock-${index}`}
             type="number"
             min="0"
-            step="1"
+            step={allowDecimal ? 'any' : '1'}
             {...register(`variants.${index}.initialStock`)}
             className="text-right text-sm"
             placeholder="0"
@@ -265,7 +307,7 @@ export function VariantCard({
             id={`low-${index}`}
             type="number"
             min="0"
-            step="1"
+            step={allowDecimal ? 'any' : '1'}
             {...register(`variants.${index}.lowStockThreshold`, {
               valueAsNumber: true,
             })}

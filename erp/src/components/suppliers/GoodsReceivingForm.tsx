@@ -18,6 +18,9 @@ import { GrnBatchFields } from '@/components/suppliers/GrnBatchFields';
 
 export interface POLine {
   id: string;
+  lineType?: 'PRODUCT' | 'RAW_MATERIAL';
+  variantId?: string | null;
+  rawMaterialId?: string | null;
   productNameSnapshot: string;
   variantDescriptionSnapshot: string;
   orderedQty: number;
@@ -29,11 +32,14 @@ export interface POLine {
     sku: string;
     form?: string | null;
     packSize?: string | null;
+    unitName?: string;
+    unitShortLabel?: string;
+    unitAllowDecimal?: boolean;
     costPrice: string | number;
     stockQuantity: number;
     imageUrls: string[];
     product: { name: string };
-  };
+  } | null;
 }
 
 export interface PurchaseOrderDetail {
@@ -56,6 +62,7 @@ export interface PurchaseOrderDetail {
 
 interface ReceivingEntry {
   thisQty: number;
+  thisQtyInput: string;
   actualCostPrice: string;
   /** M16-02 (BUG-49): optional batch traceability captured on this receipt. */
   batchNumber: string;
@@ -68,7 +75,9 @@ interface GoodsReceivingFormProps {
   onCancel?: () => void;
   onSuccess: (result: {
     costPricesChanged: Array<{
-      variantId: string;
+      variantId?: string;
+      rawMaterialId?: string;
+      itemName?: string;
       oldCostPrice: string;
       newCostPrice: string;
     }>;
@@ -99,6 +108,7 @@ export function GoodsReceivingForm({
       if (!line.isFullyReceived) {
         entries[line.id] = {
           thisQty: 0,
+          thisQtyInput: '0',
           actualCostPrice: String(line.expectedCostPrice),
           batchNumber: '',
           expiryDate: '',
@@ -113,10 +123,14 @@ export function GoodsReceivingForm({
     [po.lines],
   );
 
-  const updateQty = useCallback((lineId: string, qty: number) => {
+  const updateQty = useCallback((lineId: string, qty: number, inputText?: string) => {
     setReceivingEntries((prev) => ({
       ...prev,
-      [lineId]: { ...prev[lineId]!, thisQty: qty },
+      [lineId]: {
+        ...prev[lineId]!,
+        thisQty: qty,
+        thisQtyInput: inputText ?? String(qty),
+      },
     }));
   }, []);
 
@@ -144,7 +158,11 @@ export function GoodsReceivingForm({
   }, []);
 
   const totalItems = useMemo(
-    () => Object.values(receivingEntries).reduce((sum, entry) => sum + entry.thisQty, 0),
+    () =>
+      Object.values(receivingEntries).reduce(
+        (sum, entry) => sum + (Number.isFinite(entry.thisQty) ? entry.thisQty : 0),
+        0,
+      ),
     [receivingEntries],
   );
 
@@ -159,7 +177,7 @@ export function GoodsReceivingForm({
       if (!entry || entry.thisQty === 0) continue;
 
       const remaining = line.orderedQty - line.receivedQty;
-      if (entry.thisQty > remaining) {
+      if (entry.thisQty > remaining + 1e-9) {
         toast.error(`${line.productNameSnapshot}: quantity exceeds remaining (${remaining})`);
         return;
       }
@@ -184,12 +202,11 @@ export function GoodsReceivingForm({
       .map((line) => {
         const entry = receivingEntries[line.id]!;
         const trimmed = entry.actualCostPrice.trim();
+        const isRawMaterial = line.lineType === 'RAW_MATERIAL';
         // M16-02 (BUG-49): send batchNumber/expiryDate only when actually
-        // supplied — an omitted key keeps a non-batch line's receipt byte-for-byte
-        // identical to the pre-change payload (the API treats undefined as
-        // "no batch" and skips the BatchTracking write entirely).
-        const batchNumber = entry.batchNumber.trim();
-        const expiryDate = entry.expiryDate;
+        // supplied. Raw materials are not batch-tracked.
+        const batchNumber = isRawMaterial ? '' : entry.batchNumber.trim();
+        const expiryDate = isRawMaterial ? '' : entry.expiryDate;
         return {
           lineId: line.id,
           receivedQty: entry.thisQty,
@@ -252,17 +269,17 @@ export function GoodsReceivingForm({
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-mist/40 overflow-x-auto">
-        <Table>
+        <Table className="[&_th]:px-1.5 [&_td]:px-1.5">
           <TableHeader>
             <TableRow>
-              <TableHead>Product</TableHead>
+              <TableHead>Item</TableHead>
               <TableHead className="text-center">Ordered</TableHead>
-              <TableHead className="text-center">Prev. Received</TableHead>
+              <TableHead className="text-center">Received</TableHead>
               <TableHead className="text-center">Remaining</TableHead>
               <TableHead className="text-center">This Receiving</TableHead>
               {/* M16-02 (BUG-49): batch/expiry traceability capture point. */}
               <TableHead className="text-left">Batch / Expiry</TableHead>
-              <TableHead className="text-right">Actual Cost Rs.</TableHead>
+              <TableHead className="text-right">Actual Cost</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -270,17 +287,40 @@ export function GoodsReceivingForm({
               const entry = receivingEntries[line.id];
               const remaining = line.orderedQty - line.receivedQty;
               const thisQty = entry?.thisQty ?? 0;
+              const isRawMaterial = line.lineType === 'RAW_MATERIAL';
+              const allowDecimal =
+                isRawMaterial || line.variant?.unitAllowDecimal === true;
+              const unit = isRawMaterial
+                ? line.variantDescriptionSnapshot
+                : line.variant?.unitShortLabel ?? '';
+              const unitSuffix = unit ? ` ${unit}` : '';
+              const remainingDisplay = Number.isInteger(remaining) ? remaining : Number(remaining.toFixed(4));
 
               return (
                 <TableRow key={line.id}>
                   <TableCell>
                     <p className="font-medium text-espresso">{line.productNameSnapshot}</p>
-                    <p className="text-xs text-muted-foreground">{line.variantDescriptionSnapshot}</p>
-                    <p className="text-[11px] font-mono text-mist-ink mt-1">SKU {line.variant.sku}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {isRawMaterial ? 'Raw material' : line.variantDescriptionSnapshot}
+                    </p>
+                    <p className="text-[11px] font-mono text-mist-ink mt-1">
+                      {isRawMaterial
+                        ? `Unit ${unit}`
+                        : `SKU ${line.variant?.sku ?? ''}${unit ? ` · ${unit}` : ''}`}
+                    </p>
                   </TableCell>
-                  <TableCell className="text-center">{line.orderedQty}</TableCell>
-                  <TableCell className="text-center">{line.receivedQty}</TableCell>
-                  <TableCell className="text-center font-medium text-amber-600">{remaining}</TableCell>
+                  <TableCell className="text-center">
+                    {line.orderedQty}
+                    {unitSuffix}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    {line.receivedQty}
+                    {unitSuffix}
+                  </TableCell>
+                  <TableCell className="text-center font-medium text-amber-600">
+                    {remainingDisplay}
+                    {unitSuffix}
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center justify-center gap-1">
                       <Button
@@ -289,35 +329,55 @@ export function GoodsReceivingForm({
                         size="icon"
                         className="h-8 w-8"
                         disabled={thisQty <= 0 || submitting}
-                        onClick={() => updateQty(line.id, thisQty - 1)}
+                        onClick={() => updateQty(line.id, Math.max(0, thisQty - 1))}
                         aria-label="Decrease quantity"
                       >
                         <Minus className="h-3 w-3" />
                       </Button>
-                      <Input
-                        type="number"
-                        className="w-16 text-center h-8 font-mono"
-                        min={0}
-                        max={remaining}
-                        value={thisQty}
-                        disabled={submitting}
-                        onChange={(e) => {
-                          const value = Number.parseInt(e.target.value, 10);
-                          if (Number.isNaN(value)) {
-                            updateQty(line.id, 0);
-                            return;
-                          }
+                      {allowDecimal ? (
+                        <Input
+                          type="number"
+                          inputMode="decimal"
+                          step="any"
+                          className="w-20 text-center h-8 font-mono"
+                          min={0}
+                          max={remaining}
+                          value={entry?.thisQtyInput ?? ''}
+                          disabled={submitting}
+                          onChange={(e) => {
+                            const text = e.target.value;
+                            const value = Number.parseFloat(text);
+                            const parsed = Number.isFinite(value) ? value : 0;
+                            const clamped = Math.max(0, Math.min(remaining, parsed));
+                            updateQty(line.id, clamped, parsed > remaining ? String(remaining) : text);
+                          }}
+                        />
+                      ) : (
+                        <Input
+                          type="number"
+                          className="w-16 text-center h-8 font-mono"
+                          min={0}
+                          max={remaining}
+                          value={thisQty}
+                          disabled={submitting}
+                          onChange={(e) => {
+                            const value = Number.parseInt(e.target.value, 10);
+                            if (Number.isNaN(value)) {
+                              updateQty(line.id, 0);
+                              return;
+                            }
 
-                          updateQty(line.id, Math.max(0, Math.min(remaining, value)));
-                        }}
-                      />
+                            updateQty(line.id, Math.max(0, Math.min(remaining, value)));
+                          }}
+                        />
+                      )}
                       <Button
                         type="button"
                         variant="outline"
                         size="icon"
                         className="h-8 w-8"
                         disabled={thisQty >= remaining || submitting}
-                        onClick={() => updateQty(line.id, thisQty + 1)}
+                        onClick={() => updateQty(line.id, Math.min(remaining, thisQty + 1))}
                         aria-label="Increase quantity"
                       >
                         <Plus className="h-3 w-3" />
@@ -326,20 +386,26 @@ export function GoodsReceivingForm({
                   </TableCell>
                   {/* M16-02 (BUG-49): modular per-line batch/expiry subcomponent. */}
                   <TableCell className="align-top pt-3">
-                    <GrnBatchFields
-                      lineId={line.id}
-                      batchNumber={entry?.batchNumber ?? ''}
-                      expiryDate={entry?.expiryDate ?? ''}
-                      disabled={submitting}
-                      onBatchNumberChange={(value) => updateBatchNumber(line.id, value)}
-                      onExpiryDateChange={(value) => updateExpiryDate(line.id, value)}
-                    />
+                    {isRawMaterial ? (
+                      <span className="font-body text-xs text-mist-ink">
+                        Not tracked for raw materials
+                      </span>
+                    ) : (
+                      <GrnBatchFields
+                        lineId={line.id}
+                        batchNumber={entry?.batchNumber ?? ''}
+                        expiryDate={entry?.expiryDate ?? ''}
+                        disabled={submitting}
+                        onBatchNumberChange={(value) => updateBatchNumber(line.id, value)}
+                        onExpiryDateChange={(value) => updateExpiryDate(line.id, value)}
+                      />
+                    )}
                   </TableCell>
                   <TableCell className="text-right align-top pt-3">
                     <Input
                       type="text"
                       inputMode="decimal"
-                      className="w-28 text-right h-8 font-mono ml-auto"
+                      className="w-24 text-right h-8 font-mono ml-auto"
                       value={entry?.actualCostPrice ?? ''}
                       disabled={submitting}
                       onChange={(e) => updateCostPrice(line.id, e.target.value)}
@@ -355,8 +421,8 @@ export function GoodsReceivingForm({
       <div className="flex flex-col gap-3 rounded-lg border border-mist/40 bg-linen/50 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-medium text-espresso">
-            {totalItems > 0
-              ? `Receiving ${totalItems} item(s) across ${lineCount} line(s)`
+            {lineCount > 0
+              ? `Receiving ${lineCount} line${lineCount === 1 ? '' : 's'}`
               : 'Enter quantities to receive'}
           </p>
           <p className="text-xs text-mist-ink mt-1">
@@ -373,7 +439,7 @@ export function GoodsReceivingForm({
           ) : null}
           <Button onClick={handleSubmit} disabled={totalItems === 0 || submitting}>
             {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Confirm Receipt ({totalItems} items)
+            Confirm Receipt{lineCount > 0 ? ` (${lineCount} line${lineCount === 1 ? '' : 's'})` : ''}
           </Button>
         </div>
       </div>

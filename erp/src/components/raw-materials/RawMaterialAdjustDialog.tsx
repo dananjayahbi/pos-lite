@@ -27,6 +27,7 @@ import {
 } from '@/lib/services/rawMaterialAdjustment.core';
 import type { RawMaterialItem } from '@/hooks/useRawMaterials';
 import { invalidateRawMaterialSurfaces } from '@/lib/factory/factoryQueries';
+import { formatQuantityWithUnit, isValidQuantityForUnit } from '@/lib/units/quantity.core';
 
 interface RawMaterialAdjustDialogProps {
   open: boolean;
@@ -80,6 +81,21 @@ export function RawMaterialAdjustDialog({
       setError('Select an adjustment reason');
       return;
     }
+    const trimmed = delta.trim();
+    if (!/^-?\d+(\.\d+)?$/.test(trimmed)) {
+      setError('Enter a valid quantity (e.g. 5 or -3.5)');
+      return;
+    }
+    const numeric = Number(trimmed);
+    const allowDecimal = material?.unitAllowDecimal === true;
+    if (!isValidQuantityForUnit(Math.abs(numeric), allowDecimal, { positive: true })) {
+      setError(
+        allowDecimal
+          ? 'Quantity must be a non-zero number with up to 4 decimal places.'
+          : `This unit (${material?.unitShortLabel ?? 'unit'}) allows whole numbers only.`,
+      );
+      return;
+    }
     mutation.mutate();
   };
 
@@ -91,19 +107,27 @@ export function RawMaterialAdjustDialog({
         <DialogHeader>
           <DialogTitle>Adjust stock - {material.name}</DialogTitle>
           <DialogDescription>
-            Current quantity: {material.quantity} {material.unitShortLabel}. Enter a
-            positive value to add stock or a negative value to consume stock.
+            Current quantity:{' '}
+            {formatQuantityWithUnit(material.quantity, material.unitShortLabel)}. Enter a
+            positive value to add stock or a negative value to consume stock
+            {material.unitAllowDecimal ? ' (decimals allowed).' : ' (whole numbers only).'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="rm-adjust">Quantity delta</Label>
+            <Label htmlFor="rm-adjust">
+              Quantity delta ({material.unitShortLabel})
+            </Label>
             <Input
               id="rm-adjust"
-              inputMode="decimal"
+              inputMode={material.unitAllowDecimal ? 'decimal' : 'numeric'}
               value={delta}
               onChange={(e) => setDelta(e.target.value)}
-              placeholder="e.g. 5 or -3.5"
+              placeholder={
+                material.unitAllowDecimal
+                  ? 'e.g. 5 or -3.5'
+                  : 'e.g. 5 or -3'
+              }
               required
             />
           </div>

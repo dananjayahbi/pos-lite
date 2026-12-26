@@ -35,8 +35,8 @@ export function computeIngredientRequirement(
   if (!Number.isFinite(quantityPerUnit) || quantityPerUnit < 0) {
     throw new Error('quantityPerUnit must be a non-negative finite number');
   }
-  if (!Number.isInteger(unitsToProduce) || unitsToProduce <= 0) {
-    throw new Error('unitsToProduce must be a positive integer');
+  if (!Number.isFinite(unitsToProduce) || unitsToProduce <= 0) {
+    throw new Error('unitsToProduce must be a positive number');
   }
   // ARGUS #245: Decimal multiplication at the shared quantity scale, so
   // 0.1 x 3 stores 0.3 rather than 0.30000000000000004.

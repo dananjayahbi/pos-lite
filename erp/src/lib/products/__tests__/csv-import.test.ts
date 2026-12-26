@@ -95,10 +95,13 @@ describe('validateProductImportRow', () => {
     expect(explicitZero.defaults.initialStock).toBe(false);
   });
 
-  it('rejects negative or fractional initial stock', () => {
+  it('rejects negative or over-precise initial stock and keeps decimals for decimal units', () => {
     expect(validateProductImportRow(row({ initialStock: '-1' }), 1).ok).toBe(false);
-    expect(validateProductImportRow(row({ initialStock: '1.5' }), 1).ok).toBe(false);
+    expect(validateProductImportRow(row({ initialStock: '1.23456' }), 1).ok).toBe(false);
     expect(validateProductImportRow(row({ initialStock: 'ten' }), 1).ok).toBe(false);
+    const decimal = validateProductImportRow(row({ initialStock: '1.5' }), 1);
+    expect(decimal.ok).toBe(true);
+    expect(decimal.data?.initialStock).toBe(1.5);
   });
 
   it('validates optional wholesale price when supplied', () => {

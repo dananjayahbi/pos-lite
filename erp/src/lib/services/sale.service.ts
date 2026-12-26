@@ -46,6 +46,14 @@ import {
 import { reconcileCommissionForSale } from '@/lib/services/commission.service';
 import { resolveTaxRate } from '@/lib/pricing/taxRules.core';
 import {
+  isQuantitySufficient,
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+  roundQuantity,
+} from '@/lib/units/quantity.core';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
+import {
   resolveSaleMethodAccount,
   resolveSalePaymentMethod,
   type ResolvedSaleMethodAccount,
@@ -85,6 +93,9 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
   // Filled inside the transaction from the committed stock adjustments, used
   // after commit for the low-stock inbox alert (ARGUS #55).
   const lowStockCandidates: LowStockAlertCandidate[] = [];
+  // Unit rules (decimal allowed for kg/L, whole numbers for pieces) are looked
+  // up once for the lines in this sale.
+  const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
 
   const result = await prisma.$transaction(async (tx: TxClient) => {
     // POS sales must belong to an open shift owned by the cashier recording the
@@ -232,6 +243,7 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
       lineTotalAfterDiscount: Decimal;
       lineTax: Decimal;
       taxRule: TaxRule;
+      lowStockAlertsEnabled: boolean;
     }> = [];
 
     for (const line of input.lines) {
@@ -243,14 +255,38 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         throw new Error(`Variant ${line.variantId} not found`);
       }
 
-      if (variant.stockQuantity < line.quantity) {
+      if (!variant.product.showOnPos) {
+        throw new ApiError(
+          422,
+          'PRODUCT_NOT_ON_POS',
+          `${variant.product.name} is not available on POS`,
+          { path: ['lines'] },
+        );
+      }
+
+      const unitAllowDecimal = resolveRawMaterialUnitLabels(
+        unitCatalog,
+        variant.unit,
+      ).allowDecimal;
+      if (!isValidQuantityForUnit(line.quantity, unitAllowDecimal, { positive: true })) {
+        throw new ApiError(
+          422,
+          'INVALID_QUANTITY',
+          `${variant.product.name} (${variant.sku}): ${quantityValidationMessage(
+            unitAllowDecimal,
+          )}`,
+          { path: ['lines'] },
+        );
+      }
+      if (!isQuantitySufficient(variant.stockQuantity, line.quantity)) {
         throw new Error(
-          `Insufficient stock for ${variant.product.name} (${variant.sku}): available ${variant.stockQuantity}, requested ${line.quantity}`,
+          `Insufficient stock for ${variant.product.name} (${variant.sku}): available ${roundQuantity(variant.stockQuantity)}, requested ${roundQuantity(line.quantity)}`,
         );
       }
 
       const unitPrice = new Decimal(variant.retailPrice.toString());
-      const quantity = new Decimal(line.quantity);
+      const normalizedQuantity = roundQuantity(line.quantity);
+      const quantity = new Decimal(normalizedQuantity);
       const discountPercent = new Decimal(line.discountPercent);
 
       const lineTotalBeforeDiscount = unitPrice
@@ -271,7 +307,7 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         sku: variant.sku,
         unitPrice,
         costPriceSnapshot: new Decimal(variant.costPrice.toString()),
-        quantity: line.quantity,
+        quantity: normalizedQuantity,
         discountPercent,
         discountAmount,
         lineTotalBeforeDiscount,
@@ -280,6 +316,7 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         // then each line is taxed on what the customer actually pays for it.
         lineTax: new Decimal(0),
         taxRule: variant.product.taxRule,
+        lowStockAlertsEnabled: variant.product.lowStockAlertsEnabled,
       });
     }
 
@@ -870,9 +907,10 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         sku: updatedVariant.sku ?? l.sku,
         stockQuantity: updatedVariant.stockQuantity,
         lowStockThreshold: updatedVariant.lowStockThreshold,
+        lowStockAlertsEnabled: l.lowStockAlertsEnabled,
         // Crossing only: a sale that leaves an already-low variant low must not
         // add another alert on every transaction.
-        previousQuantity: updatedVariant.stockQuantity + l.quantity,
+        previousQuantity: roundQuantity(updatedVariant.stockQuantity + l.quantity),
       });
     }
 
@@ -1060,7 +1098,7 @@ export async function createSale(tenantId: string, input: CreateSaleInput & { ca
         ...(input.deliveryWeightKg !== undefined
           ? { totalWeightKg: input.deliveryWeightKg }
           : {}),
-        itemCount: lineData.reduce((sum, line) => sum + line.quantity, 0),
+        itemCount: roundQuantity(lineData.reduce((sum, line) => sum + line.quantity, 0)),
         lines: lineData.map((line, index) => ({
           variantId: line.variantId,
           productNameSnapshot: line.productNameSnapshot,
@@ -1253,22 +1291,41 @@ export async function getSaleById(tenantId: string, saleId: string) {
     throw new Error('Sale not found');
   }
 
+  const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
+
   return {
     ...sale,
-    lines: sale.lines.map((line) => ({
-      ...line,
-      returnedQuantity: line.returnLines.reduce((sum, rl) => sum + rl.quantity, 0),
-      // Amounts already refunded, so the return preview also works from the
-      // remaining balance on a repeat partial return (ARGUS #104).
-      returnedRefundAmount: line.returnLines.reduce(
-        (sum, rl) => sum + Number(rl.lineRefundAmount.toString()),
-        0,
-      ),
-      returnedTaxAmount: line.returnLines.reduce(
-        (sum, rl) => sum + Number(rl.lineTaxAmount.toString()),
-        0,
-      ),
-    })),
+    lines: sale.lines.map((line) => {
+      const unitInfo = line.variant
+        ? resolveRawMaterialUnitLabels(unitCatalog, line.variant.unit)
+        : null;
+      const baseVariant = line.variant;
+      return {
+        ...line,
+        variant: baseVariant
+          ? {
+              ...baseVariant,
+              unit: baseVariant.unit,
+              unitName: unitInfo?.name ?? baseVariant.unit,
+              unitShortLabel: unitInfo?.shortLabel ?? baseVariant.unit,
+              unitAllowDecimal: unitInfo?.allowDecimal ?? false,
+            }
+          : baseVariant,
+        returnedQuantity: roundQuantity(
+          line.returnLines.reduce((sum, rl) => sum + rl.quantity, 0),
+        ),
+        // Amounts already refunded, so the return preview also works from the
+        // remaining balance on a repeat partial return (ARGUS #104).
+        returnedRefundAmount: line.returnLines.reduce(
+          (sum, rl) => sum + Number(rl.lineRefundAmount.toString()),
+          0,
+        ),
+        returnedTaxAmount: line.returnLines.reduce(
+          (sum, rl) => sum + Number(rl.lineTaxAmount.toString()),
+          0,
+        ),
+      };
+    }),
   };
 }
 

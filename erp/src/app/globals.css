@@ -246,3 +246,107 @@ body {
 [data-sonner-toast].cn-toast-passive {
   pointer-events: none;
 }
+
+/* Toast notifications styled to the AyurPOS warm system palette: cream card,
+   espresso text, sand border and a soft tinted icon circle per result. */
+[data-sonner-toaster][data-theme] [data-sonner-toast].cn-toast {
+  width: 100%;
+  padding: 12px 14px !important;
+  gap: 10px !important;
+  border-radius: 14px !important;
+  border: 1px solid color-mix(in srgb, var(--color-sand) 70%, transparent) !important;
+  background: #FBF8F4 !important;
+  color: var(--color-espresso) !important;
+  font-family: var(--font-body);
+  box-shadow:
+    0 14px 34px -16px rgba(58, 45, 40, 0.38),
+    0 3px 8px rgba(58, 45, 40, 0.06) !important;
+}
+
+[data-sonner-toast].cn-toast [data-icon] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--color-linen);
+  color: var(--color-espresso);
+}
+
+[data-sonner-toast].cn-toast[data-type='success'] [data-icon] {
+  background: rgba(45, 106, 79, 0.12);
+  color: #2D6A4F;
+}
+
+[data-sonner-toast].cn-toast[data-type='error'] [data-icon] {
+  background: rgba(180, 35, 24, 0.1);
+  color: #B42318;
+}
+
+[data-sonner-toast].cn-toast[data-type='warning'] [data-icon] {
+  background: rgba(180, 83, 9, 0.12);
+  color: #B45309;
+}
+
+[data-sonner-toast].cn-toast[data-type='info'] [data-icon] {
+  background: rgba(29, 78, 137, 0.1);
+  color: #1D4E89;
+}
+
+[data-sonner-toast].cn-toast[data-type='loading'] [data-icon] {
+  background: var(--color-linen);
+  color: var(--color-terracotta);
+}
+
+[data-sonner-toast].cn-toast .cn-toast-title,
+[data-sonner-toast].cn-toast [data-title] {
+  color: var(--color-espresso);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+[data-sonner-toast].cn-toast .cn-toast-description,
+[data-sonner-toast].cn-toast [data-description] {
+  color: var(--color-mist-ink);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+[data-sonner-toast].cn-toast [data-button] {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--color-espresso);
+  color: var(--color-pearl);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+[data-sonner-toast].cn-toast [data-button]:hover {
+  background: color-mix(in srgb, var(--color-espresso) 88%, #000);
+}
+
+[data-sonner-toast].cn-toast [data-cancel-button] {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-sand);
+  background: transparent;
+  color: var(--color-espresso);
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+[data-sonner-toast].cn-toast [data-close-button] {
+  border-color: var(--color-sand);
+  background: var(--color-pearl);
+  color: var(--color-mist-ink);
+}

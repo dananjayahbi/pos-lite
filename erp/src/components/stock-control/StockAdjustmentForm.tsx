@@ -37,6 +37,12 @@ import {
 } from '@/components/ui/select';
 import { useVariantPrefill } from '@/hooks/useVariantPrefill';
 import { useInvalidateStockQueries } from '@/hooks/useInvalidateStockQueries';
+import {
+  formatQuantityWithUnit,
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+  roundQuantity,
+} from '@/lib/units/quantity.core';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -54,6 +60,10 @@ interface VariantData {
   barcode: string | null;
   form: string | null;
   packSize: string | null;
+  unit?: string;
+  unitName?: string;
+  unitShortLabel?: string;
+  unitAllowDecimal?: boolean;
   stockQuantity: number;
   lowStockThreshold: number;
   costPrice: string;
@@ -77,8 +87,9 @@ const FormSchema = z
     // enforces the same bound instead of only warning above 999.
     quantity: z
       .number()
-      .int()
-      .min(1, { error: 'Min quantity is 1' })
+      .refine((value) => isValidQuantityForUnit(value, true, { positive: true }), {
+        error: quantityValidationMessage(true, 'Quantity'),
+      })
       .max(MAX_STOCK_ADJUSTMENT_DELTA, {
         error: `Max quantity is ${MAX_STOCK_ADJUSTMENT_DELTA.toLocaleString('en-GB')}`,
       }),
@@ -257,15 +268,17 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
 
   // ── Derived state ──────────────────────────────────────────────────────────
 
-  const currentStock = selectedVariant?.stockQuantity ?? 0;
+  const currentStock = roundQuantity(selectedVariant?.stockQuantity ?? 0);
   const delta =
     adjustmentType && quantity
       ? adjustmentType === 'add'
-        ? quantity
-        : -quantity
+        ? roundQuantity(quantity)
+        : -roundQuantity(quantity)
       : 0;
-  const projectedStock = currentStock + delta;
+  const projectedStock = roundQuantity(currentStock + delta);
   const wouldGoNegative = projectedStock < 0;
+  const unitLabel = selectedVariant?.unitShortLabel?.trim() || 'unit';
+  const allowDecimal = selectedVariant?.unitAllowDecimal === true;
 
   // ARGUS #1152: collect the current resolver messages so a rejected submit
   // shows a visible summary instead of appearing to do nothing.
@@ -425,6 +438,14 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
       setSubmitAttempted(true);
       return;
     }
+    if (!isValidQuantityForUnit(values.quantity, allowDecimal, { positive: true })) {
+      form.setError('quantity', {
+        type: 'manual',
+        message: quantityValidationMessage(allowDecimal, 'Quantity'),
+      });
+      setSubmitAttempted(true);
+      return;
+    }
     setSubmitAttempted(false);
     const quantityDelta =
       values.adjustmentType === 'add' ? values.quantity : -values.quantity;
@@ -449,13 +470,13 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
       }
 
       toast.success(
-        `Stock updated from ${json.data.quantityBefore} to ${json.data.quantityAfter} units.`,
+        `Stock updated from ${formatQuantityWithUnit(json.data.quantityBefore, unitLabel)} to ${formatQuantityWithUnit(json.data.quantityAfter, unitLabel)}.`,
       );
 
       // Low stock warning toast
       if (json.data.lowStockTriggered) {
         toast.warning(
-          `${json.data.productName} - ${json.data.sku} is low on stock. Current stock: ${json.data.quantityAfter}`,
+          `${json.data.productName} - ${json.data.sku} is low on stock. Current stock: ${formatQuantityWithUnit(json.data.quantityAfter, unitLabel)}`,
           {
             action: {
               label: 'View Low Stock →',
@@ -747,7 +768,7 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
                   <p className="font-mono text-xs text-espresso">{selectedVariant.sku ?? '-'}</p>
                   <p className="font-body text-xs text-mist-ink">
                     {selectedVariant.form ?? '-'} / {selectedVariant.packSize ?? '-'} · Stock:{' '}
-                    {selectedVariant.stockQuantity}
+                    {formatQuantityWithUnit(selectedVariant.stockQuantity, selectedVariant.unitShortLabel)}
                   </p>
                 </div>
               ) : (
@@ -767,7 +788,7 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
                           - {v.form ?? '-'} / {v.packSize ?? '-'}
                         </span>
                         <span className="ml-1 text-mist-ink">
-                          (Stock: {v.stockQuantity})
+                          (Stock: {formatQuantityWithUnit(v.stockQuantity, v.unitShortLabel)})
                         </span>
                         {v.stockQuantity === 0 && (
                           <span className="ml-1 text-xs text-red-600">Out of stock</span>
@@ -797,7 +818,7 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
                           : 'bg-green-100 text-green-800 hover:bg-green-100'
                     }
                   >
-                    {selectedVariant.stockQuantity} units
+                    {formatQuantityWithUnit(selectedVariant.stockQuantity, selectedVariant.unitShortLabel)}
                   </Badge>
                 </div>
               )}
@@ -861,10 +882,10 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
               </Label>
               <Input
                 type="number"
-                min={1}
+                min={allowDecimal ? 0.0001 : 1}
                 max={MAX_STOCK_ADJUSTMENT_DELTA}
-                step={1}
-                placeholder="Enter quantity"
+                step={allowDecimal ? 'any' : 1}
+                placeholder={allowDecimal ? `Enter quantity (${unitLabel})` : 'Enter quantity'}
                 {...form.register('quantity', { valueAsNumber: true })}
               />
               {form.formState.errors.quantity && (
@@ -891,13 +912,14 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
                           : 'text-green-600'
                     }`}
                   >
-                    {projectedStock} units
+                    {formatQuantityWithUnit(projectedStock, unitLabel)}
                   </span>
                 </div>
               )}
               {wouldGoNegative && (
                 <p className="font-body text-xs text-red-600">
-                  Cannot reduce stock below zero. Current stock is {currentStock}.
+                  Cannot reduce stock below zero. Current stock is{' '}
+                  {formatQuantityWithUnit(currentStock, unitLabel)}.
                 </p>
               )}
             </div>

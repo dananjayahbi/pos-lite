@@ -4,6 +4,8 @@ import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { adjustRawMaterialStock } from '@/lib/services/rawMaterial.service';
 import { AdjustRawMaterialStockSchema } from '@/lib/validators/rawMaterial.validators';
+import { envelopeError } from '@/lib/api/error-envelope';
+import { isApiError } from '@/lib/api/errors';
 
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
@@ -51,6 +53,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     );
     return NextResponse.json({ success: true, data: material });
   } catch (error) {
+    if (isApiError(error)) return envelopeError(error);
     if (error instanceof Error && error.message === 'NOT_FOUND') {
       return NextResponse.json(
         { success: false, error: { code: 'NOT_FOUND', message: 'Raw material not found' } },

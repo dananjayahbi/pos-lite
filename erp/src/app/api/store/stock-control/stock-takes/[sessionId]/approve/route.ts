@@ -50,7 +50,7 @@ export async function POST(
                 sku: true,
                 lowStockThreshold: true,
                 // ARGUS #210: storefront product tags/paths for revalidation.
-                product: { select: { id: true } },
+                product: { select: { id: true, lowStockAlertsEnabled: true } },
               },
             },
           },
@@ -137,6 +137,7 @@ export async function POST(
       const lowStockAdjustments = countedItems.filter((adjustment) => {
         const item = itemByVariant.get(adjustment.variantId);
         if (!item || item.variant.lowStockThreshold <= 0) return false;
+        if (!item.variant.product.lowStockAlertsEnabled) return false;
         return adjustment.countedQuantity >= 0 && adjustment.countedQuantity <= item.variant.lowStockThreshold;
       });
 

@@ -290,29 +290,37 @@ export default function SuppliersPage() {
               suppliers.map((s) => (
                 <TableRow key={s.id}>
                   <TableCell>
-                    <div className="flex items-center gap-2">
+                    <div className="flex max-w-[260px] items-center gap-2">
                       {canEdit ? (
                         <button
                           type="button"
                           onClick={() => openEdit(s)}
-                          className="font-medium text-espresso hover:text-terracotta hover:underline"
+                          title={s.name}
+                          className="min-w-0 truncate text-left font-medium text-espresso hover:text-terracotta hover:underline"
                         >
                           {s.name}
                         </button>
                       ) : (
                         // ARGUS #1178: read-only roles get plain text, not a
                         // focusable button that does nothing.
-                        <span className="font-medium text-espresso">{s.name}</span>
+                        <span
+                          className="min-w-0 truncate font-medium text-espresso"
+                          title={s.name}
+                        >
+                          {s.name}
+                        </span>
                       )}
                       {!s.isActive && (
-                        <Badge variant="secondary" className="text-muted-foreground">
+                        <Badge variant="secondary" className="shrink-0 text-muted-foreground">
                           Archived
                         </Badge>
                       )}
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {s.contactName ?? '-'}
+                    <div className="max-w-[180px] truncate" title={s.contactName ?? undefined}>
+                      {s.contactName ?? '-'}
+                    </div>
                   </TableCell>
                   <TableCell className="font-mono text-sm">{s.phone}</TableCell>
                   <TableCell className="text-sm">

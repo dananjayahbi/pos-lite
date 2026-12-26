@@ -43,10 +43,15 @@ describe('bom.core - computeIngredientRequirement', () => {
     expect(computeIngredientRequirement(2, 3)).toBe(6);
   });
 
-  it('throws on zero/negative/float units', () => {
+  it('throws on zero/negative/non-finite units', () => {
     expect(() => computeIngredientRequirement(1, 0)).toThrow();
     expect(() => computeIngredientRequirement(1, -2)).toThrow();
-    expect(() => computeIngredientRequirement(1, 2.5)).toThrow();
+    expect(() => computeIngredientRequirement(1, Number.NaN)).toThrow();
+  });
+
+  it('supports decimal produced quantities for kg/L finished goods', () => {
+    expect(computeIngredientRequirement(0.5, 1.5)).toBe(0.75);
+    expect(computeIngredientRequirement(0.1, 2.5)).toBe(0.25);
   });
 
   it('throws on negative quantity per unit', () => {

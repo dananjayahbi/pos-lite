@@ -19,12 +19,21 @@ import { pinDayToNoonIso, poDeliveryDateError, todayIso } from './poDates';
 import { PODiscountField } from './PODiscountField';
 import { POLinesEditor } from './POLinesEditor';
 import { POOrderDateField } from './POOrderDateField';
-import { POPaymentAccountField } from './POPaymentAccountField';
-import { POPaymentTermsField, type PaymentTermValue } from './POPaymentTermsField';
+import {
+  POPaymentMethodFields,
+  resolvePaymentSelection,
+  useAvailablePaymentMethods,
+} from './POPaymentMethodFields';
+import { POPaymentTermsField } from './POPaymentTermsField';
 import { POReferenceField } from './POReferenceField';
 import { POSummaryPanel } from './POSummaryPanel';
 import { POSupplierField } from './POSupplierField';
-import type { PODiscountType, POLineDraft } from './poTypes';
+import {
+  DEFAULT_PAYMENT_TERM,
+  resolvePaymentTerm,
+  type PaymentTermValue,
+} from './paymentTerms';
+import { isLineDraftIncomplete, type PODiscountType, type POLineDraft } from './poTypes';
 import { useNextPOReference } from './useNextPOReference';
 
 /**
@@ -45,24 +54,32 @@ interface PODraft {
   discountType: PODiscountType | null;
   discountValue: string;
   paymentTermDays: PaymentTermValue;
+  paymentMethodId: string | null;
   paymentAccountId: string | null;
   lines: POLineDraft[];
 }
 
 type FieldErrors = Record<string, string>;
 
-export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean }) {
+export function CreatePurchaseOrderClient({
+  canApprove,
+  canCreateSupplier,
+}: {
+  canApprove: boolean;
+  canCreateSupplier: boolean;
+}) {
   const router = useRouter();
 
   const [draft, setDraft] = useState<PODraft>({
     supplierId: '',
     referenceNo: '',
     orderDate: todayIso(),
-    expectedDeliveryDate: '',
+    expectedDeliveryDate: todayIso(),
     notes: '',
     discountType: null,
     discountValue: '',
-    paymentTermDays: 30,
+    paymentTermDays: DEFAULT_PAYMENT_TERM,
+    paymentMethodId: null,
     paymentAccountId: null,
     lines: [],
   });
@@ -70,6 +87,15 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
   const [submittingStatus, setSubmittingStatus] = useState<'DRAFT' | 'SENT' | null>(null);
 
   const suggestedReference = useNextPOReference(draft.orderDate);
+  const { data: availablePaymentMethods = [], isLoading: paymentMethodsLoading } =
+    useAvailablePaymentMethods();
+  const paymentSelection = resolvePaymentSelection(
+    availablePaymentMethods,
+    draft.paymentMethodId,
+    draft.paymentAccountId,
+  );
+  const selectedPaymentMethodId = paymentSelection.method?.id ?? null;
+  const selectedPaymentAccountId = paymentSelection.account?.id ?? null;
 
   const patch = useCallback((next: Partial<PODraft>) => {
     setDraft((current) => ({ ...current, ...next }));
@@ -95,9 +121,20 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
     }
 
     draft.lines.forEach((line, index) => {
-      if (!line.variantId) next[`lines.${index}.variantId`] = 'Pick a product for this line';
-      if (!Number.isInteger(line.orderedQty) || line.orderedQty < 1) {
-        next[`lines.${index}.orderedQty`] = 'Quantity must be at least 1';
+      if (line.lineType === 'RAW_MATERIAL') {
+        if (!line.rawMaterialId) {
+          next[`lines.${index}.rawMaterialId`] = 'Pick a raw material for this line';
+        }
+        if (!Number.isFinite(line.orderedQty) || line.orderedQty <= 0 || line.orderedQty > 1_000_000_000) {
+          next[`lines.${index}.orderedQty`] = 'Quantity must be greater than 0';
+        }
+      } else {
+        if (!line.variantId) next[`lines.${index}.variantId`] = 'Pick a product for this line';
+        if (!Number.isFinite(line.orderedQty) || line.orderedQty <= 0) {
+          next[`lines.${index}.orderedQty`] = 'Quantity must be greater than 0';
+        } else if (line.unitAllowDecimal === false && !Number.isInteger(line.orderedQty)) {
+          next[`lines.${index}.orderedQty`] = 'Quantity must be a whole number for this unit';
+        }
       }
       if (!Number.isFinite(line.expectedCostPrice) || line.expectedCostPrice < 0) {
         next[`lines.${index}.expectedCostPrice`] = 'Cost price must be 0 or more';
@@ -128,6 +165,9 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
       }
     }
 
+    const paymentTerm = resolvePaymentTerm(draft.paymentTermDays);
+    if (!paymentTerm.ok) next['paymentTermDays'] = paymentTerm.error;
+
     return next;
   }, [draft]);
 
@@ -135,6 +175,10 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
     async (status: 'DRAFT' | 'SENT') => {
       if (status === 'SENT' && !canApprove) {
         toast.error('Sending a purchase order requires approval permission');
+        return;
+      }
+      if (isLineDraftIncomplete(draft.lines[draft.lines.length - 1])) {
+        toast.error('Complete or remove the last order line before saving');
         return;
       }
       const found = validate();
@@ -150,16 +194,31 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
         const deliveryIso = pinDayToNoonIso(draft.expectedDeliveryDate);
         const discountValue = Number.parseFloat(draft.discountValue);
         const reference = draft.referenceNo.trim();
+        const paymentTerm = resolvePaymentTerm(draft.paymentTermDays);
+        if (!paymentTerm.ok) {
+          toast.error(paymentTerm.error);
+          return;
+        }
 
         const body: Record<string, unknown> = {
           supplierId: draft.supplierId,
-          lines: draft.lines.map((line) => ({
-            variantId: line.variantId,
-            orderedQty: line.orderedQty,
-            expectedCostPrice: line.expectedCostPrice,
-          })),
+          lines: draft.lines.map((line) =>
+            line.lineType === 'RAW_MATERIAL'
+              ? {
+                  lineType: 'RAW_MATERIAL',
+                  rawMaterialId: line.rawMaterialId,
+                  orderedQty: line.orderedQty,
+                  expectedCostPrice: line.expectedCostPrice,
+                }
+              : {
+                  lineType: 'PRODUCT',
+                  variantId: line.variantId,
+                  orderedQty: line.orderedQty,
+                  expectedCostPrice: line.expectedCostPrice,
+                },
+          ),
           status,
-          paymentTermDays: draft.paymentTermDays,
+          paymentTermDays: paymentTerm.days,
         };
 
         if (reference) body['referenceNo'] = reference;
@@ -170,7 +229,10 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
           body['discountType'] = draft.discountType;
           body['discountValue'] = Number.isFinite(discountValue) ? discountValue : 0;
         }
-        if (draft.paymentAccountId) body['paymentAccountId'] = draft.paymentAccountId;
+        const paymentMethodId = selectedPaymentMethodId ?? draft.paymentMethodId;
+        const paymentAccountId = selectedPaymentAccountId ?? draft.paymentAccountId;
+        if (paymentMethodId) body['paymentMethodOptionId'] = paymentMethodId;
+        if (paymentAccountId) body['paymentAccountId'] = paymentAccountId;
 
         const response = await fetch('/api/store/purchase-orders', {
           method: 'POST',
@@ -200,10 +262,19 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
         setSubmittingStatus(null);
       }
     },
-    [canApprove, draft, router, validate],
+    [
+      canApprove,
+      draft,
+      router,
+      selectedPaymentAccountId,
+      selectedPaymentMethodId,
+      validate,
+    ],
   );
 
   const busy = submittingStatus !== null;
+  const resolvedPaymentTerm = resolvePaymentTerm(draft.paymentTermDays);
+  const lastLineIncomplete = isLineDraftIncomplete(draft.lines[draft.lines.length - 1]);
 
   return (
     <div className="space-y-6 p-6 md:p-8">
@@ -226,9 +297,18 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
             <CardContent className="space-y-4">
               <POSupplierField
                 value={draft.supplierId}
-                onChange={(supplierId) => patch({ supplierId })}
+                onChange={(supplierId) => {
+                  patch({ supplierId });
+                  setErrors((current) => {
+                    if (!current['supplierId']) return current;
+                    const next = { ...current };
+                    delete next['supplierId'];
+                    return next;
+                  });
+                }}
                 error={errors['supplierId']}
                 disabled={busy}
+                canCreateSupplier={canCreateSupplier}
               />
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -286,11 +366,6 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
                 error={errors['discountValue']}
                 disabled={busy}
               />
-              <POPaymentAccountField
-                value={draft.paymentAccountId}
-                onChange={(paymentAccountId) => patch({ paymentAccountId })}
-                disabled={busy}
-              />
               <div className="space-y-1.5">
                 <Label htmlFor="po-notes">Notes</Label>
                 <Textarea
@@ -321,14 +396,27 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
             discountType={draft.discountType}
             discountValue={draft.discountValue}
             orderDate={draft.orderDate}
-            paymentTermDays={draft.paymentTermDays}
+            paymentTermDays={resolvedPaymentTerm.ok ? resolvedPaymentTerm.days : undefined}
             footer={
-              <div className="space-y-2 pt-2">
+              <div className="space-y-3 pt-2">
+                <POPaymentMethodFields
+                  methods={availablePaymentMethods}
+                  method={paymentSelection.method}
+                  account={paymentSelection.account}
+                  onMethodChange={(paymentMethodId) =>
+                    patch({ paymentMethodId, paymentAccountId: null })
+                  }
+                  onAccountChange={(paymentAccountId) => patch({ paymentAccountId })}
+                  disabled={busy}
+                  isLoading={paymentMethodsLoading}
+                />
+                <div className="space-y-2">
                 {canApprove ? (
                   <Button
                     type="button"
                     className="w-full"
-                    disabled={busy}
+                    disabled={busy || lastLineIncomplete}
+                    title={lastLineIncomplete ? 'Complete or remove the last order line first' : undefined}
                     onClick={() => void submit('SENT')}
                   >
                     {submittingStatus === 'SENT' ? (
@@ -343,7 +431,8 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
                   type="button"
                   variant={canApprove ? 'outline' : 'default'}
                   className="w-full"
-                  disabled={busy}
+                  disabled={busy || lastLineIncomplete}
+                  title={lastLineIncomplete ? 'Complete or remove the last order line first' : undefined}
                   onClick={() => void submit('DRAFT')}
                 >
                   {submittingStatus === 'DRAFT' ? (
@@ -363,12 +452,18 @@ export function CreatePurchaseOrderClient({ canApprove }: { canApprove: boolean 
                   <XCircle className="mr-2 h-4 w-4" />
                   Cancel PO
                 </Button>
+                {lastLineIncomplete ? (
+                  <p className="pt-1 text-center text-xs text-amber-700">
+                    Complete or remove the last order line before saving this purchase order.
+                  </p>
+                ) : null}
                 <p className="pt-1 text-center text-xs text-mist-ink">
                   {canApprove
                     ? 'Drafts stay editable; created orders are marked Sent so goods can be received.'
                     : 'This order will be saved as a draft; a manager with approval permission sends it.'}{' '}
                   Cancel PO discards this unsaved order.
                 </p>
+                </div>
               </div>
             }
           />

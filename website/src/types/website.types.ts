@@ -432,6 +432,10 @@ export interface PublicProductVariant {
   imageUrls: string[];
   stockQuantity: number;
   productId: string;
+  unit?: string;
+  unitName?: string;
+  unitShortLabel?: string;
+  unitAllowDecimal?: boolean;
 }
 
 export interface PublicProduct {

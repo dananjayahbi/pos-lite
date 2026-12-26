@@ -1,31 +1,31 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 import { addDays, formatPoDate } from './poDates';
+import {
+  resolvePaymentTerm,
+  type PaymentTermUnit,
+  type PaymentTermValue,
+} from './paymentTerms';
 
 /**
  * Payment terms for a purchase order.
  *
- * Stored as `paymentTermDays` (30 / 10 / `null` for immediate). The due date is
- * derived from the order date so the operator sees when the money is actually
- * owed before saving.
+ * Enter a whole number and pick Days or Months; "Immediate" keeps the old
+ * due-on-receipt option. The parent resolves the same `PaymentTermValue`
+ * before submit/edit, so the due date preview and saved `paymentTermDays`
+ * always agree.
  */
-
-export type PaymentTermValue = 30 | 10 | null;
-
-interface TermOption {
-  value: PaymentTermValue;
-  label: string;
-  hint: string;
-}
-
-const TERM_OPTIONS: TermOption[] = [
-  { value: 30, label: '1 month', hint: '30 days' },
-  { value: 10, label: '10 days', hint: '10 days' },
-  { value: null, label: 'Immediate', hint: 'due on receipt' },
-];
 
 interface POPaymentTermsFieldProps {
   value: PaymentTermValue;
@@ -41,40 +41,89 @@ export function POPaymentTermsField({
   orderDate,
   disabled,
 }: POPaymentTermsFieldProps) {
-  const dueDay = orderDate && value !== null ? addDays(orderDate, value) : undefined;
+  const resolution = resolvePaymentTerm(value);
+  const days = resolution.ok ? resolution.days : undefined;
+  const dueDay = orderDate && days !== null && days !== undefined ? addDays(orderDate, days) : undefined;
+  const unit: PaymentTermUnit = value.unit;
+  const isMonths = unit === 'months';
 
   return (
     <div className="space-y-1.5">
-      <Label>Payment Terms</Label>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Payment terms">
-        {TERM_OPTIONS.map((option) => {
-          const active = option.value === value;
-          return (
-            <Button
-              key={String(option.value)}
-              type="button"
-              size="sm"
-              variant={active ? 'default' : 'outline'}
-              aria-pressed={active}
-              className="h-auto flex-col items-start gap-0 px-3 py-1.5"
-              onClick={() => onChange(option.value)}
-              disabled={disabled}
+      <Label htmlFor="po-payment-term-amount">Payment Terms</Label>
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="flex items-center gap-2">
+          <Input
+            id="po-payment-term-amount"
+            type="number"
+            inputMode="numeric"
+            min={isMonths ? 1 : 0}
+            max={isMonths ? 12 : 365}
+            step={1}
+            aria-label="Payment term value"
+            placeholder={isMonths ? 'e.g. 2' : 'e.g. 30'}
+            value={value.immediate ? '' : value.amount}
+            onChange={(event) =>
+              onChange({ immediate: false, amount: event.target.value, unit })
+            }
+            disabled={disabled}
+            className="h-9 w-24 border-sand bg-white"
+          />
+
+          <Select
+            value={unit}
+            onValueChange={(next) => {
+              const nextUnit: PaymentTermUnit = next === 'months' ? 'months' : 'days';
+              onChange({
+                immediate: value.immediate,
+                amount: value.immediate ? '' : value.amount,
+                unit: nextUnit,
+              });
+            }}
+            {...(disabled !== undefined ? { disabled } : {})}
+          >
+            <SelectTrigger
+              id="po-payment-term-unit"
+              aria-label="Payment term unit"
+              className="h-9 w-28 border-sand bg-white"
             >
-              <span className="text-sm font-medium">{option.label}</span>
-              <span className={active ? 'text-[11px] opacity-80' : 'text-[11px] text-mist-ink'}>
-                {option.hint}
-              </span>
-            </Button>
-          );
-        })}
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="days">Days</SelectItem>
+              <SelectItem value="months">Months</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Button
+          type="button"
+          size="sm"
+          variant={value.immediate ? 'default' : 'outline'}
+          aria-pressed={value.immediate}
+          className="h-9 border-sand px-2.5"
+          onClick={() => onChange({ immediate: true, amount: '', unit })}
+          disabled={disabled}
+        >
+          Immediate
+        </Button>
       </div>
-      <p className="text-xs text-mist-ink">
-        {value === null
-          ? 'Due immediately on receipt of goods.'
-          : dueDay
-            ? `Due ${formatPoDate(dueDay)} (${value} days after the order date).`
-            : `Due ${value} days after the order date.`}
-      </p>
+
+      {resolution.ok ? (
+        <p className="text-xs text-mist-ink">
+          {days === null
+            ? 'Due immediately on receipt of goods.'
+            : dueDay
+              ? `Due ${formatPoDate(dueDay)} (${days} days after the order date).`
+              : `Due ${days} days after the order date.`}
+        </p>
+      ) : (
+        <p className="text-xs text-red-600" role="alert">
+          {resolution.error}
+        </p>
+      )}
+      {isMonths && !value.immediate ? (
+        <p className="text-[11px] text-mist-ink">1 month = 30 days</p>
+      ) : null}
     </div>
   );
 }

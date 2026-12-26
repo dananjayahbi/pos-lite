@@ -31,6 +31,7 @@ const EXPECTED_FIELDS = [
   { key: 'initialStock', label: 'Initial Stock', required: false },
   { key: 'form', label: 'Form', required: false },
   { key: 'packSize', label: 'Pack Size', required: false },
+  { key: 'unit', label: 'Unit', required: false },
   { key: 'lowStockThreshold', label: 'Low Stock Threshold', required: false },
   { key: 'wholesalePrice', label: 'Wholesale Price', required: false },
 ] as const;

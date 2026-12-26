@@ -4,8 +4,8 @@ import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { planProduction, produceGoods } from '@/lib/services/bom.service';
 import { ProduceGoodsSchema } from '@/lib/validators/bom.validators';
-import { parseQueryInt } from '@/lib/api/query-params';
-import { toErrorResponse } from '@/lib/api/error-envelope';
+import { envelopeError, toErrorResponse } from '@/lib/api/error-envelope';
+import { isApiError } from '@/lib/api/errors';
 
 export async function POST(request: Request) {
   try {
@@ -52,6 +52,7 @@ export async function POST(request: Request) {
     );
     return NextResponse.json({ success: true, data: result }, { status: 201 });
   } catch (error) {
+    if (isApiError(error)) return envelopeError(error);
     const message = error instanceof Error ? error.message : '';
     if (message.startsWith('INSUFFICIENT_STOCK:')) {
       return NextResponse.json(
@@ -136,17 +137,28 @@ export async function GET(request: NextRequest) {
 
     const searchParams = request.nextUrl.searchParams;
     const bomId = searchParams.get('bomId');
-    // XC-01: malformed quantity now 400 naming the param (was NaN → Prisma 500).
-    const quantity = parseQueryInt(searchParams, 'quantity') ?? 0;
+    const quantityRaw = searchParams.get('quantity') ?? '';
+    const quantity = Number(quantityRaw);
     if (!bomId) {
       return NextResponse.json(
         { success: false, error: { code: 'VALIDATION_ERROR', message: 'bomId is required' } },
         { status: 400 },
       );
     }
-    if (!Number.isInteger(quantity) || quantity <= 0) {
+    if (
+      quantityRaw.trim() === '' ||
+      !/^\d+(\.\d{1,4})?$/.test(quantityRaw.trim()) ||
+      !Number.isFinite(quantity) ||
+      quantity <= 0
+    ) {
       return NextResponse.json(
-        { success: false, error: { code: 'VALIDATION_ERROR', message: 'quantity must be a positive integer' } },
+        {
+          success: false,
+          error: {
+            code: 'VALIDATION_ERROR',
+            message: 'quantity must be a positive number with up to 4 decimal places',
+          },
+        },
         { status: 400 },
       );
     }

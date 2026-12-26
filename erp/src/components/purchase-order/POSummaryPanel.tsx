@@ -106,7 +106,9 @@ export function POSummaryPanel({
         </div>
 
         <div className="rounded-lg bg-linen/60 px-3 py-2 text-xs text-mist-ink">
-          {paymentTermDays === null || paymentTermDays === undefined ? (
+          {paymentTermDays === undefined ? (
+            <span>Payment: enter a valid term</span>
+          ) : paymentTermDays === null ? (
             <span>Payment: immediate</span>
           ) : (
             <span>

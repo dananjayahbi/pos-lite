@@ -161,15 +161,19 @@ export function computeReturnRefund(
     const saleLine = sale.lines.find((line) => line.id === request.saleLineId);
     if (!saleLine || saleLine.quantity <= 0 || request.quantity <= 0) continue;
 
-    const originalQty = saleLine.quantity;
+    const originalQtyDec = toDecimal(saleLine.quantity);
+    const originalQty = originalQtyDec.toNumber();
     const priorQty = Decimal.min(
       Decimal.max(toDecimal(saleLine.returnedQuantity), 0),
-      originalQty,
+      originalQtyDec,
     );
-    const remainingQty = originalQty - priorQty.toNumber();
-    if (remainingQty <= 0) continue;
+    const remainingQtyDec = originalQtyDec.minus(priorQty);
+    if (remainingQtyDec.lessThanOrEqualTo(0)) continue;
 
-    const quantity = Math.min(request.quantity, remainingQty);
+    const quantity = Decimal.min(
+      toDecimal(request.quantity),
+      remainingQtyDec,
+    ).toNumber();
     const lineTax = taxByLine.get(saleLine.id) ?? new Decimal(0);
     const lineTotal = (paidBaseByLine.get(saleLine.id) ?? new Decimal(0)).plus(lineTax);
 
@@ -192,8 +196,10 @@ export function computeReturnRefund(
     const remainingTax = Decimal.max(lineTax.minus(priorTax), 0);
     const remainingGoods = Decimal.max(remainingRefund.minus(remainingTax), 0);
 
-    const isFinal = quantity >= remainingQty;
-    const ratio = isFinal ? new Decimal(1) : new Decimal(quantity).div(remainingQty);
+    const isFinal = toDecimal(quantity).greaterThanOrEqualTo(remainingQtyDec);
+    const ratio = isFinal
+      ? new Decimal(1)
+      : toDecimal(quantity).div(remainingQtyDec);
     const goodsRefund = isFinal
       ? remainingGoods
       : remainingGoods.mul(ratio).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);

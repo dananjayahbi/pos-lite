@@ -25,6 +25,14 @@ import {
 import { staffDisplayName } from '@/lib/utils/staff-name';
 import { revalidateTenantStorefront } from '@/lib/revalidate-website';
 import { stockAdjustmentRevalidationOptions } from '@/lib/website/storefront-revalidation.core';
+import {
+  applyQuantityDelta,
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+  roundQuantity,
+} from '@/lib/units/quantity.core';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 
 const BulkAdjustSchema = z.object({
   adjustments: z
@@ -33,8 +41,11 @@ const BulkAdjustSchema = z.object({
         variantId: z.string().min(1, { error: 'Variant ID is required' }),
         quantityDelta: z
           .number()
-          .int()
-          .refine((v) => v !== 0, { message: 'quantityDelta cannot be zero' })
+          .refine((v) => Number.isFinite(v) && v !== 0, { message: 'quantityDelta cannot be zero' })
+          .refine(
+            (v) => isValidQuantityForUnit(Math.abs(v), true, { positive: true }),
+            { message: quantityValidationMessage(true, 'quantityDelta') },
+          )
           // M09-02 (BUG-41): same business ceiling as StockAdjustmentSchema.
           .refine((v) => Math.abs(v) <= MAX_STOCK_ADJUSTMENT_DELTA, {
             message: `quantityDelta must be between -${MAX_STOCK_ADJUSTMENT_DELTA} and ${MAX_STOCK_ADJUSTMENT_DELTA}`,
@@ -166,6 +177,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
+
     const result = await prisma.$transaction(async (tx) => {
       // ARGUS #192: lock all affected variants before reading their quantities
       // (sorted ids keep a stable lock order so overlapping batches cannot
@@ -194,7 +207,9 @@ export async function POST(request: NextRequest) {
       // Fetch fresh variant state inside transaction
       const freshVariants = await tx.productVariant.findMany({
         where: { id: { in: variantIds }, tenantId, deletedAt: null },
-        include: { product: { select: { id: true, name: true } } },
+        include: {
+          product: { select: { id: true, name: true, lowStockAlertsEnabled: true } },
+        },
       });
       const variantMap = new Map(freshVariants.map((v) => [v.id, v]));
 
@@ -204,24 +219,30 @@ export async function POST(request: NextRequest) {
 
         affectedProductIds.add(variant.product.id);
 
-        const newQty = variant.stockQuantity + adj.quantityDelta;
-        if (newQty < 0) {
+        const allowDecimal = resolveRawMaterialUnitLabels(unitCatalog, variant.unit).allowDecimal;
+        if (!isValidQuantityForUnit(Math.abs(adj.quantityDelta), allowDecimal, { positive: true })) {
           throw new Error(
-            `BELOW_ZERO:${variant.sku}:${variant.stockQuantity}`,
+            `INVALID_QUANTITY:${variant.sku}:${quantityValidationMessage(allowDecimal, 'Quantity')}`,
           );
+        }
+        const roundedDelta = roundQuantity(adj.quantityDelta);
+        const beforeQty = roundQuantity(variant.stockQuantity);
+        let newQty: number;
+        try {
+          newQty = applyQuantityDelta(beforeQty, roundedDelta);
+        } catch {
+          throw new Error(`BELOW_ZERO:${variant.sku}:${beforeQty}`);
         }
         // M09-02 (BUG-41): per-row ceiling check mirrors the below-zero guard
         // so an overflowing batch rolls back with a typed error instead of a
         // Postgres integer-out-of-range 500.
         if (newQty > MAX_STOCK_QUANTITY) {
-          throw new Error(
-            `ABOVE_MAX:${variant.sku}:${variant.stockQuantity}`,
-          );
+          throw new Error(`ABOVE_MAX:${variant.sku}:${beforeQty}`);
         }
 
         await tx.productVariant.update({
           where: { id: adj.variantId },
-          data: { stockQuantity: { increment: adj.quantityDelta } },
+          data: { stockQuantity: newQty },
         });
 
         const movement = await tx.stockMovement.create({
@@ -229,8 +250,8 @@ export async function POST(request: NextRequest) {
             tenantId,
             variantId: adj.variantId,
             reason: adj.reason,
-            quantityDelta: adj.quantityDelta,
-            quantityBefore: variant.stockQuantity,
+            quantityDelta: roundedDelta,
+            quantityBefore: beforeQty,
             quantityAfter: newQty,
             actorId: session.user.id,
             note: adj.note ?? null,
@@ -240,9 +261,9 @@ export async function POST(request: NextRequest) {
         movements.push({
           id: movement.id,
           variantId: adj.variantId,
-          quantityBefore: variant.stockQuantity,
+          quantityBefore: beforeQty,
           quantityAfter: newQty,
-          quantityDelta: adj.quantityDelta,
+          quantityDelta: roundedDelta,
           reason: adj.reason,
           createdAt: movement.createdAt,
         });
@@ -254,6 +275,7 @@ export async function POST(request: NextRequest) {
           isLowStockVariant({
             stockQuantity: newQty,
             lowStockThreshold: variant.lowStockThreshold,
+            lowStockAlertsEnabled: variant.product.lowStockAlertsEnabled,
           })
         ) {
           lowStockCandidates.push({
@@ -262,6 +284,7 @@ export async function POST(request: NextRequest) {
             sku: variant.sku,
             stockQuantity: newQty,
             lowStockThreshold: variant.lowStockThreshold,
+            lowStockAlertsEnabled: variant.product.lowStockAlertsEnabled,
             previousQuantity: variant.stockQuantity,
           });
         }
@@ -341,6 +364,19 @@ export async function POST(request: NextRequest) {
             },
           },
           { status: 422 },
+        );
+      }
+      if (error.message.startsWith('INVALID_QUANTITY:')) {
+        const [, sku, message] = error.message.split(':');
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: `SKU: ${sku}. ${message}`,
+            },
+          },
+          { status: 400 },
         );
       }
       if (error.message.startsWith('ABOVE_MAX:')) {

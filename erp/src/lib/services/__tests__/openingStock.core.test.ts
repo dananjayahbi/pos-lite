@@ -21,9 +21,13 @@ describe('resolveOpeningStockQuantity', () => {
     expect(resolveOpeningStockQuantity({ initialStock: 0 })).toBe(0);
   });
 
-  it('never produces a negative or fractional movement', () => {
+  it('keeps decimal opening stock for weight/volume units', () => {
+    expect(resolveOpeningStockQuantity({ initialStock: 4.9 })).toBe(4.9);
+    expect(resolveOpeningStockQuantity({ initialStock: 20 })).toBe(20);
+  });
+
+  it('never produces a negative movement or non-finite value', () => {
     expect(resolveOpeningStockQuantity({ initialStock: -5 })).toBe(0);
-    expect(resolveOpeningStockQuantity({ initialStock: 4.9 })).toBe(4);
     expect(resolveOpeningStockQuantity({ initialStock: Number.NaN })).toBe(0);
   });
 });

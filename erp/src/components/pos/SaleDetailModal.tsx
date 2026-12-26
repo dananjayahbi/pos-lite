@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Printer } from 'lucide-react';
 import { CopyableText } from '@/components/shared/CopyableText';
 import { saleBreakdown } from '@/lib/pos/saleBreakdown';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import { paymentMethodLabel } from '@/lib/sales/payment-method-label';
 
 interface SaleLine {
@@ -29,6 +30,7 @@ interface SaleLine {
   sku: string;
   unitPrice: number;
   quantity: number;
+  unitShortLabel?: string;
   discountPercent: number;
   discountAmount: number;
   lineTotalBeforeDiscount: number;
@@ -165,7 +167,7 @@ export function SaleDetailModal({
                   {formatRupee(line.unitPrice)}
                 </TableCell>
                 <TableCell className="text-center font-body text-xs">
-                  {line.quantity}
+                  {formatQuantityWithUnit(line.quantity, line.unitShortLabel)}
                 </TableCell>
                 <TableCell className="text-right font-mono text-xs">
                   {line.discountPercent > 0 ? `${line.discountPercent}%` : '-'}

@@ -13,7 +13,7 @@ import {
  */
 describe('raw-material unit catalog', () => {
   const catalog = buildRawMaterialUnitCatalog([
-    { key: 'KILOGRAMS', name: 'Kilograms', shortLabel: 'kg', isActive: true },
+    { key: 'KILOGRAMS', name: 'Kilograms', shortLabel: 'kg', allowDecimal: true, isActive: true },
     { key: 'BOTTLES', name: 'Bottles', shortLabel: 'btl', isActive: false },
     { key: 'SACHETS', name: 'Sachets', shortLabel: 'sach', isActive: false, deletedAt: new Date() },
   ]);
@@ -22,6 +22,7 @@ describe('raw-material unit catalog', () => {
     expect(resolveRawMaterialUnitLabels(catalog, 'KILOGRAMS')).toEqual({
       name: 'Kilograms',
       shortLabel: 'kg',
+      allowDecimal: true,
     });
   });
 
@@ -36,11 +37,12 @@ describe('raw-material unit catalog', () => {
 
   it('applies tenant renames immediately', () => {
     const renamed = buildRawMaterialUnitCatalog([
-      { key: 'KILOGRAMS', name: 'Grams', shortLabel: 'g', isActive: true },
+      { key: 'KILOGRAMS', name: 'Grams', shortLabel: 'g', allowDecimal: true, isActive: true },
     ]);
     expect(resolveRawMaterialUnitLabels(renamed, 'KILOGRAMS')).toEqual({
       name: 'Grams',
       shortLabel: 'g',
+      allowDecimal: true,
     });
   });
 
@@ -56,6 +58,7 @@ describe('raw-material unit catalog', () => {
     expect(resolveRawMaterialUnitLabels(catalog, 'SACHETS_10G')).toEqual({
       name: 'Sachets 10g',
       shortLabel: 'SACHETS_10G',
+      allowDecimal: false,
     });
   });
 
@@ -63,6 +66,7 @@ describe('raw-material unit catalog', () => {
     expect(resolveRawMaterialUnitLabels(undefined, 'BOTTLES')).toEqual({
       name: 'Bottles',
       shortLabel: 'BOTTLES',
+      allowDecimal: false,
     });
   });
 });

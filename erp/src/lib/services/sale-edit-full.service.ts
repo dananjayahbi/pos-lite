@@ -43,6 +43,14 @@ import { evaluatePromotions } from '@/lib/services/promotion.service';
 import { reconcileCommissionForSale } from '@/lib/services/commission.service';
 import { resolveTaxRate } from '@/lib/pricing/taxRules.core';
 import {
+  isQuantitySufficient,
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+  roundQuantity,
+} from '@/lib/units/quantity.core';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
+import {
   resolveSaleMethodAccount,
   resolveSalePaymentMethod,
   type ResolvedSaleMethodAccount,
@@ -174,6 +182,7 @@ export async function updateSaleFull(
   if (!tenant) throw new ApiError(404, 'TENANT_NOT_FOUND', 'Tenant not found');
   const { vatRate, ssclRate } = extractRates(tenant.settings);
 
+  const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
   const oldQtyByVariant = new Map<string, number>();
   for (const line of existing.lines) {
     if (!line.variantId) continue;
@@ -209,16 +218,28 @@ export async function updateSaleFull(
         path: ['lines'],
       });
     }
-    const available = variant.stockQuantity + (oldQtyByVariant.get(variant.id) ?? 0);
-    if (available < line.quantity) {
+    const allowDecimal = resolveRawMaterialUnitLabels(unitCatalog, variant.unit).allowDecimal;
+    if (!isValidQuantityForUnit(line.quantity, allowDecimal, { positive: true })) {
+      throw new ApiError(
+        422,
+        'INVALID_QUANTITY',
+        `${variant.product.name} (${variant.sku}): ${quantityValidationMessage(allowDecimal)}`,
+        { path: ['lines'] },
+      );
+    }
+    const available = roundQuantity(
+      variant.stockQuantity + (oldQtyByVariant.get(variant.id) ?? 0),
+    );
+    if (!isQuantitySufficient(available, line.quantity)) {
       throw new ApiError(
         409,
         'INSUFFICIENT_STOCK',
-        `Insufficient stock for ${variant.product.name} (${variant.sku}): available ${available}, requested ${line.quantity}`,
+        `Insufficient stock for ${variant.product.name} (${variant.sku}): available ${available}, requested ${roundQuantity(line.quantity)}`,
       );
     }
+    const normalizedQuantity = roundQuantity(line.quantity);
     const unitPrice = new Decimal(variant.retailPrice.toString());
-    const quantity = new Decimal(line.quantity);
+    const quantity = new Decimal(normalizedQuantity);
     const discountPercent = new Decimal(line.discountPercent);
     const lineTotalBeforeDiscount = unitPrice
       .mul(quantity)
@@ -237,7 +258,7 @@ export async function updateSaleFull(
       sku: variant.sku,
       unitPrice,
       costPriceSnapshot: new Decimal(variant.costPrice.toString()),
-      quantity: line.quantity,
+      quantity: normalizedQuantity,
       discountPercent,
       discountAmount,
       lineTotalBeforeDiscount,
@@ -777,7 +798,7 @@ export async function updateSaleFull(
           ...(input.deliveryWeightKg !== undefined
             ? { totalWeightKg: input.deliveryWeightKg }
             : {}),
-          itemCount: lineData.reduce((sum, line) => sum + line.quantity, 0),
+          itemCount: roundQuantity(lineData.reduce((sum, line) => sum + line.quantity, 0)),
           lines: lineData.map((line, index) => ({
             variantId: line.variantId,
             productNameSnapshot: line.productNameSnapshot,

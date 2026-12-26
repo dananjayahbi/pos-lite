@@ -14,10 +14,19 @@
 export interface LowStockCandidate {
   stockQuantity: number;
   lowStockThreshold: number;
+  /** Product-level switch; false excludes the product from low-stock alerts. */
+  lowStockAlertsEnabled?: boolean | undefined;
 }
 
-export function isLowStockVariant({ stockQuantity, lowStockThreshold }: LowStockCandidate): boolean {
+export function isLowStockVariant({
+  stockQuantity,
+  lowStockThreshold,
+  lowStockAlertsEnabled,
+}: LowStockCandidate): boolean {
   if (!Number.isFinite(stockQuantity) || !Number.isFinite(lowStockThreshold)) {
+    return false;
+  }
+  if (lowStockAlertsEnabled === false) {
     return false;
   }
   return lowStockThreshold > 0 && stockQuantity <= lowStockThreshold;
@@ -36,4 +45,4 @@ export const LOW_STOCK_SQL_PREDICATE =
  * instead of each carrying their own copy.
  */
 export const LOW_STOCK_PRODUCT_SCOPE_SQL =
-  'p."isArchived" = false AND p."deletedAt" IS NULL';
+  'p."isArchived" = false AND p."deletedAt" IS NULL AND p."lowStockAlertsEnabled" = true';

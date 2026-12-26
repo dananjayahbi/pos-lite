@@ -33,6 +33,13 @@ import {
   saleReturnWindowEnd,
   saleReturnWindowStart,
 } from '@/lib/sales/return-window';
+import {
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+  roundQuantity,
+} from '@/lib/units/quantity.core';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -82,7 +89,7 @@ async function getPriorReturnTotals(
     rows.map((row) => [
       row.originalSaleLineId,
       {
-        quantity: row._sum.quantity ?? 0,
+        quantity: roundQuantity(row._sum.quantity ?? 0),
         refundAmount: new Decimal(row._sum.lineRefundAmount?.toString() ?? '0'),
         taxAmount: new Decimal(row._sum.lineTaxAmount?.toString() ?? '0'),
       },
@@ -106,7 +113,10 @@ export async function validateReturnEligibility(
 ) {
   const sale = await tx.sale.findUnique({
     where: { id: originalSaleId },
-    include: { lines: true, payments: true },
+    include: {
+      lines: { include: { variant: { select: { unit: true } } } },
+      payments: true,
+    },
   });
 
   if (!sale) {
@@ -142,6 +152,8 @@ export async function validateReturnEligibility(
     );
   }
 
+  const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
+
   // Validate each line
   for (const line of lines) {
     const saleLine = sale.lines.find((sl) => sl.id === line.saleLineId);
@@ -163,14 +175,24 @@ export async function validateReturnEligibility(
       throw new Error(`RETURN_QTY_INVALID: line ${line.saleLineId}`);
     }
 
-    const alreadyReturned = await getRemainingReturnableQty(line.saleLineId, tx);
-    const remaining = saleLine.quantity - alreadyReturned;
+    const unitAllowDecimal = resolveRawMaterialUnitLabels(
+      unitCatalog,
+      saleLine.variant?.unit ?? 'UNITS',
+    ).allowDecimal;
+    if (!isValidQuantityForUnit(line.quantity, unitAllowDecimal, { positive: true })) {
+      throw new Error(
+        `RETURN_QTY_INVALID: line ${line.saleLineId}: ${quantityValidationMessage(unitAllowDecimal)}`,
+      );
+    }
 
-    if (line.quantity > remaining) {
+    const alreadyReturned = roundQuantity(await getRemainingReturnableQty(line.saleLineId, tx));
+    const remaining = roundQuantity(saleLine.quantity - alreadyReturned);
+
+    if (new Decimal(line.quantity).greaterThan(remaining)) {
       throw new Error(
         `RETURN_QTY_EXCEEDS_RETURNABLE: line ${line.saleLineId} ` +
-          `(requested ${line.quantity}, remaining ${remaining}, ` +
-          `original ${saleLine.quantity}, already returned ${alreadyReturned})`,
+          `(requested ${roundQuantity(line.quantity)}, remaining ${remaining}, ` +
+          `original ${roundQuantity(saleLine.quantity)}, already returned ${alreadyReturned})`,
       );
     }
   }
@@ -243,7 +265,7 @@ export function computeLineRefundAmounts(
     return {
       saleLineId: line.saleLineId,
       variantId: saleLine.variantId ?? '',
-      quantity: line.quantity,
+      quantity: roundQuantity(line.quantity),
       unitPrice: new Decimal(saleLine.unitPrice.toString()),
       lineRefundAmount: line.lineRefundAmount,
       lineTaxAmount: line.taxRefund,
@@ -619,7 +641,7 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
       );
     }
     const fullyReturned = sale.lines.every(
-      (line) => (returnedByLine.get(line.id) ?? 0) >= line.quantity,
+      (line) => new Decimal(returnedByLine.get(line.id) ?? 0).greaterThanOrEqualTo(line.quantity),
     );
     if (fullyReturned) {
       await cancelSaleDeliveryInTx(
@@ -716,6 +738,47 @@ export async function initiateReturn(tenantId: string, input: InitiateReturnInpu
 
 // ── Get Return By ID ─────────────────────────────────────────────────────────
 
+async function attachReturnLineUnits<T extends { lines: Array<{ variantId: string }> }>(
+  tenantId: string,
+  record: T,
+): Promise<{
+  record: T & {
+    lines: Array<T['lines'][number] & { unitShortLabel: string; unitAllowDecimal: boolean }>;
+  };
+  lineUnits: Map<string, string>;
+}> {
+  const variantIds = [...new Set(record.lines.map((line) => line.variantId).filter(Boolean))];
+  const [variants, unitCatalog] = await Promise.all([
+    variantIds.length > 0
+      ? prisma.productVariant.findMany({
+          where: { id: { in: variantIds } },
+          select: { id: true, unit: true },
+        })
+      : Promise.resolve([]),
+    getTenantVariantUnitCatalog(tenantId),
+  ]);
+  const unitByVariant = new Map(variants.map((variant) => [variant.id, variant.unit]));
+  const lineUnits = new Map<string, string>();
+  const lines = record.lines.map((line) => {
+    const labels = resolveRawMaterialUnitLabels(
+      unitCatalog,
+      unitByVariant.get(line.variantId) ?? 'UNITS',
+    );
+    lineUnits.set(line.variantId, labels.shortLabel);
+    return {
+      ...line,
+      unitShortLabel: labels.shortLabel,
+      unitAllowDecimal: labels.allowDecimal,
+    };
+  });
+  return {
+    record: { ...record, lines } as T & {
+      lines: Array<T['lines'][number] & { unitShortLabel: string; unitAllowDecimal: boolean }>;
+    },
+    lineUnits,
+  };
+}
+
 export async function getReturnById(tenantId: string, returnId: string) {
   const record = await prisma.return.findUnique({
     where: { id: returnId },
@@ -732,7 +795,8 @@ export async function getReturnById(tenantId: string, returnId: string) {
     throw new Error(`Return not found: ${returnId}`);
   }
 
-  return record;
+  const { record: enriched } = await attachReturnLineUnits(tenantId, record);
+  return enriched;
 }
 
 // ── Get Returns (Paginated) ──────────────────────────────────────────────────
@@ -1046,5 +1110,9 @@ export async function getReturns(tenantId: string, filters: GetReturnsFilters = 
     prisma.return.count({ where }),
   ]);
 
-  return { data, total };
+  const enriched = await Promise.all(
+    data.map(async (record) => (await attachReturnLineUnits(tenantId, record)).record),
+  );
+
+  return { data: enriched, total };
 }

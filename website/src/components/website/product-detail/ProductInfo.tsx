@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import type { PublicProduct, PublicProductVariant, WebsiteProductTrustItem } from '@/types/website.types';
 import { formatLKR } from '@/lib/utils';
+import { formatQuantityWithUnit } from '@/lib/quantity';
 import { useCartStore, selectLineQuantity } from '@/stores/cartStore';
 import { AddToCartButton } from '@/components/website/cart/AddToCartButton';
 import { QuantityStepper } from '@/components/website/cart/QuantityStepper';
@@ -47,8 +48,10 @@ export function ProductInfo({
       : () => 0,
   );
   const [qty, setQty] = useState(1);
+  const allowDecimal = selected?.unitAllowDecimal === true;
 
   const handleSelect = (v: PublicProductVariant) => {
+    if (v.id !== selected?.id) setQty(1);
     onVariantChange?.(v);
   };
 
@@ -107,7 +110,10 @@ export function ProductInfo({
       {/* Stock status */}
       <p className={`text-sm ${inStock ? 'text-[#97c93e]' : 'text-red-400'}`}>
         {inStock
-          ? `In stock (${selected?.stockQuantity} available)`
+          ? `In stock (${formatQuantityWithUnit(
+              selected?.stockQuantity ?? 0,
+              selected?.unitShortLabel,
+            )} available)`
           : 'Out of stock'}
       </p>
 
@@ -126,9 +132,11 @@ export function ProductInfo({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <QuantityStepper
             value={qty}
-            min={1}
+            min={allowDecimal ? 0.0001 : 1}
             max={selected.stockQuantity}
             onChange={setQty}
+            allowDecimal={allowDecimal}
+            unitShortLabel={selected.unitShortLabel}
             ariaLabel="Quantity"
           />
           <div className="sm:ml-2">
@@ -154,7 +162,8 @@ export function ProductInfo({
 
       {currentQtyInCart > 0 && (
         <p className="text-xs text-[#94a3b8]">
-          {currentQtyInCart} of this item {currentQtyInCart === 1 ? 'is' : 'are'} already in your cart.
+          {formatQuantityWithUnit(currentQtyInCart, selected?.unitShortLabel)} of this item{' '}
+          {currentQtyInCart === 1 ? 'is' : 'are'} already in your cart.
         </p>
       )}
 

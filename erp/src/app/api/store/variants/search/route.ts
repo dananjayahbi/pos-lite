@@ -3,6 +3,7 @@ import { auth } from '@/lib/auth';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { prisma } from '@/lib/prisma';
+import { attachVariantUnits } from '@/lib/services/productUnit.service';
 
 export async function GET(request: Request) {
   try {
@@ -58,6 +59,7 @@ export async function GET(request: Request) {
         sku: true,
         form: true,
         packSize: true,
+        unit: true,
         costPrice: true,
         stockQuantity: true,
         product: { select: { name: true } },
@@ -66,7 +68,8 @@ export async function GET(request: Request) {
       orderBy: { product: { name: 'asc' } },
     });
 
-    return NextResponse.json({ success: true, data: variants });
+    const enriched = await attachVariantUnits(tenantId, variants);
+    return NextResponse.json({ success: true, data: enriched });
   } catch (error) {
     console.error('GET /api/store/variants/search error:', error);
     return NextResponse.json(

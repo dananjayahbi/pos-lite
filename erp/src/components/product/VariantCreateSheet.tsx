@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { PRODUCT_FORM_OPTIONS } from '@/lib/constants/product-options';
+import { useRawMaterialUnits } from '@/hooks/useRawMaterialUnits';
 
 const variantCreateSchema = z
   .object({
@@ -37,10 +38,12 @@ const variantCreateSchema = z
       .or(z.literal('')),
     form: z.string().max(30).optional().or(z.literal('')),
     packSize: z.string().max(20).optional().or(z.literal('')),
+    unit: z.string().min(1, 'Select a unit'),
+    initialStock: z.number().min(0, 'Must be 0 or greater').optional(),
     costPrice: z.number().positive('Cost price must be positive'),
     retailPrice: z.number().positive('Retail price must be positive'),
     wholesalePrice: z.number().positive().optional().nullable(),
-    lowStockThreshold: z.number().int().min(0, 'Must be 0 or greater'),
+    lowStockThreshold: z.number().min(0, 'Must be 0 or greater'),
   })
   .refine((data) => data.retailPrice >= data.costPrice, {
     message: 'Retail price must be greater than or equal to cost price',
@@ -78,6 +81,8 @@ export function VariantCreateSheet({
 }) {
   const queryClient = useQueryClient();
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const { data: unitsData } = useRawMaterialUnits();
+  const units = (unitsData?.data ?? []).filter((unit) => unit.isActive);
 
   const {
     register,
@@ -93,6 +98,7 @@ export function VariantCreateSheet({
       barcode: '',
       form: '',
       packSize: '',
+      unit: 'UNITS',
       lowStockThreshold: 5,
     },
   });
@@ -104,6 +110,10 @@ export function VariantCreateSheet({
         ...(data.barcode ? { barcode: data.barcode } : {}),
         ...(data.form ? { form: data.form } : {}),
         ...(data.packSize ? { packSize: data.packSize } : {}),
+        unit: data.unit,
+        ...(data.initialStock != null && data.initialStock > 0
+          ? { initialStock: data.initialStock }
+          : {}),
         costPrice: data.costPrice,
         retailPrice: data.retailPrice,
         ...(data.wholesalePrice != null ? { wholesalePrice: data.wholesalePrice } : {}),
@@ -145,6 +155,9 @@ export function VariantCreateSheet({
 
   const costPrice = watch('costPrice');
   const retailPrice = watch('retailPrice');
+  const watchedUnit = watch('unit');
+  const selectedUnit = units.find((unit) => unit.key === watchedUnit);
+  const allowDecimal = selectedUnit?.allowDecimal === true;
   const retailBelowCost =
     typeof costPrice === 'number' && typeof retailPrice === 'number' && retailPrice < costPrice;
 
@@ -218,6 +231,50 @@ export function VariantCreateSheet({
             </div>
           </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="create-unit" className="font-body text-sm text-espresso">Unit</Label>
+              <Select
+                value={watch('unit') || 'UNITS'}
+                onValueChange={(value) =>
+                  setValue('unit', value, { shouldDirty: true, shouldValidate: true })
+                }
+              >
+                <SelectTrigger id="create-unit" className="border-sand">
+                  <SelectValue placeholder="Select unit" />
+                </SelectTrigger>
+                <SelectContent>
+                  {units.map((unit) => (
+                    <SelectItem key={unit.key} value={unit.key}>
+                      {unit.name} ({unit.shortLabel})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {errors.unit && <p className="text-xs text-red-600">{errors.unit.message}</p>}
+              <p className="text-[11px] text-mist-ink">
+                {allowDecimal ? 'Decimal quantities allowed (e.g. 2.5 kg)' : 'Whole quantities only'}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="create-initial-stock" className="font-body text-sm text-espresso">
+                Opening Stock {selectedUnit ? `(${selectedUnit.shortLabel})` : ''}
+              </Label>
+              <Input
+                id="create-initial-stock"
+                type="number"
+                min="0"
+                step={allowDecimal ? 'any' : '1'}
+                {...register('initialStock', {
+                  setValueAs: (value) => (value === '' || value == null ? undefined : Number(value)),
+                })}
+              />
+              {errors.initialStock && (
+                <p className="text-xs text-red-600">{errors.initialStock.message}</p>
+              )}
+            </div>
+          </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="create-cost-price" className="font-body text-sm text-espresso">Cost Price</Label>
             <div className="relative">
@@ -272,6 +329,7 @@ export function VariantCreateSheet({
               id="create-threshold"
               type="number"
               min="0"
+              step={allowDecimal ? 'any' : '1'}
               {...register('lowStockThreshold', { valueAsNumber: true })}
             />
             {errors.lowStockThreshold && <p className="text-xs text-red-600">{errors.lowStockThreshold.message}</p>}

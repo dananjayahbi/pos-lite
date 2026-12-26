@@ -24,6 +24,10 @@ interface BarcodeScanResult {
   barcode: string | null;
   form: string | null;
   packSize: string | null;
+  unit?: string;
+  unitName?: string;
+  unitShortLabel?: string;
+  unitAllowDecimal?: boolean;
   retailPrice: number;
   stockQuantity: number;
   productName: string;
@@ -97,6 +101,8 @@ export function useBarcodeScanToCart(onScan?: (productName: string, variantDescr
           unitPrice: Number(data.retailPrice),
           quantity: 1,
           stockQuantity: data.stockQuantity,
+          unitShortLabel: data.unitShortLabel,
+          unitAllowDecimal: data.unitAllowDecimal,
           taxRule: data.taxRule ?? 'STANDARD_VAT',
           ...(data.categoryId ? { categoryId: data.categoryId } : {}),
         });

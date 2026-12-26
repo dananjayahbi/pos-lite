@@ -153,10 +153,31 @@ export async function PATCH(
       );
     }
 
-    if (message.startsWith('Cannot transition') || message.startsWith('Cannot edit')) {
+    if (
+      message.startsWith('Cannot transition') ||
+      message.startsWith('Cannot edit') ||
+      message.startsWith('Raw material quantity')
+    ) {
       return NextResponse.json(
         { success: false, error: { code: 'BAD_REQUEST', message } },
         { status: 400 },
+      );
+    }
+
+    if (message.startsWith('Raw material not found') || message.startsWith('Variant not found')) {
+      return NextResponse.json(
+        { success: false, error: { code: 'NOT_FOUND', message } },
+        { status: 404 },
+      );
+    }
+
+    if (
+      message.startsWith('Payment method cannot') ||
+      message.startsWith('Payment account is not assigned')
+    ) {
+      return NextResponse.json(
+        { success: false, error: { code: 'VALIDATION_ERROR', message } },
+        { status: 422 },
       );
     }
 

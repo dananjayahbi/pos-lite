@@ -72,11 +72,11 @@ export function parseLowStockOverrideInput(raw: string): LowStockOverrideParseRe
   if (trimmed === '') {
     return { error: 'Enter a threshold - 0 shows out-of-stock variants only' };
   }
-  if (!/^\d+$/.test(trimmed)) {
-    return { error: 'Enter a whole number' };
+  if (!/^\d+(\.\d{1,4})?$/.test(trimmed)) {
+    return { error: 'Enter a number with up to 4 decimal places' };
   }
   const value = Number(trimmed);
-  if (!Number.isSafeInteger(value)) {
+  if (!Number.isFinite(value)) {
     return { error: `Threshold cannot exceed ${LOW_STOCK_OVERRIDE_MAX.toLocaleString('en-GB')}` };
   }
   if (value > LOW_STOCK_OVERRIDE_MAX) {

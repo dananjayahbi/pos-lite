@@ -148,6 +148,8 @@ export async function getBusinessStats(tenantId: string): Promise<BusinessStats 
         AND pv."deletedAt" IS NULL
         AND p."isArchived" = false
         AND p."deletedAt" IS NULL
+        AND p."lowStockAlertsEnabled" = true
+        AND pv."lowStockThreshold" > 0
         AND pv."stockQuantity" <= pv."lowStockThreshold"
     `,
     prisma.shift.count({ where: { tenantId, status: 'OPEN' } }),
@@ -319,6 +321,8 @@ export async function getCombinedBusinessStats(): Promise<{
           AND pv."deletedAt" IS NULL
           AND p."isArchived" = false
           AND p."deletedAt" IS NULL
+          AND p."lowStockAlertsEnabled" = true
+          AND pv."lowStockThreshold" > 0
           AND pv."stockQuantity" <= pv."lowStockThreshold"
       `,
       prisma.return.count({ where: { tenantId: tenant.id } }),

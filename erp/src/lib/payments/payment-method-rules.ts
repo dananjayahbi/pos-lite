@@ -58,6 +58,27 @@ export function isAccountTypeAllowedForBehavior(
   return PAYMENT_METHOD_ALLOWED_ACCOUNT_TYPES[behavior].includes(accountType);
 }
 
+export type PaymentMethodDirectionKey = 'INBOUND' | 'OUTBOUND' | 'BOTH';
+
+export const PAYMENT_METHOD_DIRECTION_LABELS: Readonly<
+  Record<PaymentMethodDirectionKey, string>
+> = {
+  INBOUND: 'Incoming (sales)',
+  OUTBOUND: 'Outgoing (supplier payments)',
+  BOTH: 'Both (sales + supplier payments)',
+};
+
+/**
+ * Default usage direction for a method type. Cash and Bank Transfer can both
+ * receive customer payments and settle supplier purchase orders; Card, QR,
+ * gateway and COD are inbound-only unless explicitly configured otherwise.
+ */
+export function defaultDirectionForBehavior(
+  behavior: PaymentBehaviorRule,
+): PaymentMethodDirectionKey {
+  return behavior === 'CASH' || behavior === 'BANK_TRANSFER' ? 'BOTH' : 'INBOUND';
+}
+
 /** Behavior labels for status/error copy. */
 export const PAYMENT_METHOD_BEHAVIOR_LABELS: Readonly<
   Record<PaymentBehaviorRule, string>

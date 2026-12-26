@@ -68,6 +68,7 @@ export function ProductDetail({ product, tenantSlug, tenantName, trustItems }: P
         onImageChange={handleImageChange}
       />
       <ProductInfo
+        key={selectedVariantId ?? 'initial'}
         product={product}
         tenantSlug={tenantSlug}
         selectedVariantId={selectedVariantId}

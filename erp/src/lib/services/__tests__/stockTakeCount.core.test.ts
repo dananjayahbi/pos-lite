@@ -34,8 +34,14 @@ describe('stock-take count input', () => {
     });
   });
 
-  it('reports fractional, NaN and non-numeric entries', () => {
-    for (const raw of ['1.5', '1e3', 'abc', 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+  it('accepts decimal quantities up to four decimal places', () => {
+    expect(parseStockTakeCountInput('1.5')).toEqual({ kind: 'set', value: 1.5 });
+    expect(parseStockTakeCountInput(' 2.25 ')).toEqual({ kind: 'set', value: 2.25 });
+    expect(parseStockTakeCountInput(1.5)).toEqual({ kind: 'set', value: 1.5 });
+  });
+
+  it('reports over-precision, NaN and non-numeric entries', () => {
+    for (const raw of ['1.23456', '1e3', 'abc', 1.23456, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(parseStockTakeCountInput(raw), String(raw)).toEqual({
         kind: 'invalid',
         message: STOCK_TAKE_COUNT_WHOLE_MESSAGE,

@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma';
 import { hasPermission } from '@/lib/utils/permissions';
 import { PERMISSIONS } from '@/lib/constants/permissions';
 import { QA_FIXTURE_NAME_PREFIX } from '@/lib/products/qaFixtureHygiene.core';
+import { getTenantVariantUnitCatalog } from '@/lib/services/productUnit.service';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
 
 export async function GET() {
   try {
@@ -61,12 +63,25 @@ export async function GET() {
         createdAt: true,
         reason: true,
         quantityDelta: true,
-        variant: { select: { sku: true } },
+        variant: { select: { sku: true, unit: true } },
         actor: { select: { email: true } },
       },
     });
 
-    return NextResponse.json({ success: true, data: movements });
+    const unitCatalog = await getTenantVariantUnitCatalog(tenantId);
+    const enriched = movements.map((movement) => {
+      const labels = resolveRawMaterialUnitLabels(unitCatalog, movement.variant.unit);
+      return {
+        ...movement,
+        variant: {
+          sku: movement.variant.sku,
+          unitShortLabel: labels.shortLabel,
+          unitAllowDecimal: labels.allowDecimal,
+        },
+      };
+    });
+
+    return NextResponse.json({ success: true, data: enriched });
   } catch (error) {
     console.error('Recent movements error:', error);
     return NextResponse.json(

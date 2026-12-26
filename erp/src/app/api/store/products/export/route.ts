@@ -100,6 +100,7 @@ export async function GET(request: NextRequest) {
             barcode: true,
             form: true,
             packSize: true,
+            unit: true,
             costPrice: true,
             retailPrice: true,
             wholesalePrice: true,
@@ -114,7 +115,7 @@ export async function GET(request: NextRequest) {
 
     const headersWithCost = [
       'Product Name', 'Category', 'Brand', 'SKU', 'Barcode',
-      'Form', 'Pack Size', 'Cost Price', 'Tax Rule', 'Retail Price', 'Wholesale Price',
+      'Form', 'Pack Size', 'Unit', 'Cost Price', 'Tax Rule', 'Retail Price', 'Wholesale Price',
       'Stock Quantity', 'Low Stock Threshold', 'Status', 'Tags', 'Description', 'Created At',
     ];
     const headersWithoutCost = headersWithCost.filter((h) => h !== 'Cost Price');
@@ -132,6 +133,7 @@ export async function GET(request: NextRequest) {
           escapeCsv(variant.barcode ?? ''),
           escapeCsv(variant.form ? (PRODUCT_FORM_LABELS[variant.form] ?? variant.form) : ''),
           escapeCsv(variant.packSize ?? ''),
+          escapeCsv(variant.unit ?? ''),
         ];
 
         if (includeCostPrices) {

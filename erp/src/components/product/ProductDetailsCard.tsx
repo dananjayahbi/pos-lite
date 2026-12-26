@@ -28,6 +28,9 @@ interface ProductDetailsCardProps {
     tags: string[];
     taxRule: string;
     productSource: string;
+    showOnPos?: boolean;
+    showOnWebsite?: boolean;
+    lowStockAlertsEnabled?: boolean;
     category: { id: string; name: string } | null;
     brand: { id: string; name: string } | null;
     activeIngredients: string | null;
@@ -37,7 +40,12 @@ interface ProductDetailsCardProps {
     createdAt: string;
     updatedAt: string;
   };
-  variants?: { imageUrls: string[] }[];
+  variants?: {
+    imageUrls: string[];
+    unitName?: string;
+    unitShortLabel?: string;
+    unitAllowDecimal?: boolean;
+  }[];
 }
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -50,6 +58,14 @@ export function ProductDetailsCard({ product, variants = [] }: ProductDetailsCar
 
   // Primary image = imageUrls[0] of the first variant that has images
   const primaryImage = variants.flatMap((v) => v.imageUrls).find(Boolean) ?? null;
+  const unitSummary = Array.from(
+    new Set(
+      variants
+        .map((v) => v.unitName?.trim() || v.unitShortLabel?.trim() || '')
+        .filter(Boolean),
+    ),
+  );
+  const decimalAllowed = variants.some((v) => v.unitAllowDecimal === true);
 
   return (
     <div className="space-y-5">
@@ -140,6 +156,26 @@ export function ProductDetailsCard({ product, variants = [] }: ProductDetailsCar
         <FieldRow
           label="Source"
           value={SOURCE_LABELS[product.productSource] ?? product.productSource}
+        />
+
+        {/* Unit (per variant; summarized when all variants share the same unit) */}
+        <FieldRow
+          label="Unit"
+          value={
+            unitSummary.length === 0
+              ? 'Units (unit)'
+              : unitSummary.length === 1
+                ? `${unitSummary[0]}${decimalAllowed ? ' • decimal quantities allowed' : ' • whole quantities only'}`
+                : `${unitSummary.join(', ')} • per variant`
+          }
+        />
+
+        {/* Visibility */}
+        <FieldRow label="Show on POS" value={product.showOnPos === false ? 'Off' : 'On'} />
+        <FieldRow label="Show on Website" value={product.showOnWebsite === false ? 'Off' : 'On'} />
+        <FieldRow
+          label="Low-stock Alerts"
+          value={product.lowStockAlertsEnabled === false ? 'Off' : 'On'}
         />
 
         {/* Category */}

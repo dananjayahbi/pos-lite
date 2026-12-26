@@ -5,6 +5,7 @@ import { z } from 'zod';
 // the browser: "the chunking context (unknown) does not support external
 // modules (request: node:module)".
 import { TaxRule, StockMovementReason, ProductSource } from '@/generated/prisma/enums';
+import { isValidQuantityForUnit, quantityValidationMessage } from '@/lib/units/quantity.core';
 
 // ── Variant Schemas ──────────────────────────────────────────────────────────
 
@@ -29,7 +30,8 @@ export const CreateVariantInputSchema = z
       .number()
       .positive({ message: 'Retail price must be a positive number' }),
     wholesalePrice: z.number().positive().optional(),
-    lowStockThreshold: z.number().int().min(0).default(5),
+    unit: z.string().trim().min(1).max(80).optional(),
+    lowStockThreshold: z.number().min(0).default(5),
     barcode: z
       .string()
       .min(8)
@@ -42,7 +44,7 @@ export const CreateVariantInputSchema = z
     sku: z.string().max(50).optional(),
     imageUrls: z.array(z.string().url()).max(10).default([]),
     thumbnailImageUrls: z.array(z.string().url()).max(10).default([]),
-    initialStock: z.number().int().min(0).default(0),
+    initialStock: z.number().min(0).default(0),
   })
   .refine((data) => data.retailPrice >= data.costPrice, {
     message: 'Retail price must be greater than or equal to cost price',
@@ -84,7 +86,8 @@ export const UpdateVariantSchema = z
     costPrice: z.number().positive().optional(),
     retailPrice: z.number().positive().optional(),
     wholesalePrice: z.number().positive().nullable().optional(),
-    lowStockThreshold: z.number().int().min(0).optional(),
+    unit: z.string().trim().min(1).max(80).optional(),
+    lowStockThreshold: z.number().min(0).optional(),
     imageUrls: z.array(z.string().url()).optional(),
     thumbnailImageUrls: z.array(z.string().url()).max(10).optional(),
   })
@@ -147,6 +150,9 @@ const CreateProductObject = z
     safetyPrecautions: z.string().max(5000).nullable().optional(),
     healthConcerns: z.array(z.string().trim().min(1)).default([]),
     productSource: z.nativeEnum(ProductSource).default(ProductSource.MANUFACTURED),
+    showOnPos: z.boolean().default(true),
+    showOnWebsite: z.boolean().default(true),
+    lowStockAlertsEnabled: z.boolean().default(true),
     variantDefinitions: z.array(CreateVariantInputSchema).optional(),
   })
   .strict();
@@ -195,6 +201,11 @@ export const ProductListQuerySchema = z.object({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  /** POS switch: when true, only products enabled for POS are returned. */
+  showOnPos: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   page: z
     .string()
     .default('1')
@@ -226,7 +237,10 @@ export const StockAdjustmentSchema = z.object({
   variantId: z.string().cuid(),
   quantityDelta: z
     .number()
-    .int()
+    .refine((v) => Number.isFinite(v) && v !== 0, { message: 'quantityDelta cannot be zero' })
+    .refine((v) => isValidQuantityForUnit(Math.abs(v), true, { positive: true }), {
+      message: quantityValidationMessage(true, 'quantityDelta'),
+    })
     // M09-03 (OBS-19): parity with the bulk-adjust schema — a 0-delta
     // adjustment is a silent no-op that still writes a noise row into the
     // immutable ledger, so reject it up front.

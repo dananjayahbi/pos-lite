@@ -9,6 +9,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ROUTES } from '@/config/site';
 import { cn } from '@/lib/utils';
+import { formatQuantity } from '@/lib/quantity';
 import type { CartTotals } from '@/lib/cart';
 
 interface CartSummaryProps {
@@ -34,7 +35,7 @@ export function CartSummary({
     <div className="border-t border-white/10 pt-4">
       <div className="mb-3 flex items-center justify-between text-sm">
         <span className="text-[#94a3b8]">
-          Subtotal{itemCount > 1 ? ` (${itemCount} items)` : ''}
+          Subtotal{itemCount > 1 ? ` (${formatQuantity(itemCount)} items)` : ''}
         </span>
         <span className="text-base font-semibold tabular-nums text-white">
           {formattedSubtotal}

@@ -51,6 +51,15 @@ describe('selectLowStockAlerts (ARGUS #55)', () => {
     ).toHaveLength(1);
   });
 
+  it('skips a product when low-stock alerts are turned off', () => {
+    expect(
+      selectLowStockAlerts([
+        { ...base, lowStockAlertsEnabled: false, previousQuantity: 7 },
+        base,
+      ]),
+    ).toEqual([base]);
+  });
+
   it('keeps manual adjustments alerting even without a previous quantity', () => {
     expect(selectLowStockAlerts([base])).toHaveLength(1);
   });

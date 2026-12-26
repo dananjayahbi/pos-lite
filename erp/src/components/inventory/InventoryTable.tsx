@@ -267,6 +267,9 @@ export function InventoryTable({
                     <ProductStatusBadge
                       isArchived={product.isArchived}
                       isDeleted={isDeletedView}
+                      showOnPos={product.showOnPos ?? true}
+                      showOnWebsite={product.showOnWebsite ?? true}
+                      lowStockAlertsEnabled={product.lowStockAlertsEnabled ?? true}
                       variants={product.variants ?? []}
                     />
                   </TableCell>

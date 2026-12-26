@@ -17,6 +17,8 @@ export interface LowStockAlertCandidate {
   sku: string;
   stockQuantity: number;
   lowStockThreshold: number;
+  /** Product-level switch; false excludes the product from alerts. */
+  lowStockAlertsEnabled?: boolean | undefined;
   /**
    * Quantity before the movement. When supplied, an alert is emitted only when
    * this movement crosses into low stock; a variant that was already low does
@@ -41,6 +43,7 @@ export function selectLowStockAlerts(
       !isLowStockVariant({
         stockQuantity: candidate.stockQuantity,
         lowStockThreshold: candidate.lowStockThreshold,
+        lowStockAlertsEnabled: candidate.lowStockAlertsEnabled,
       })
     ) {
       continue;

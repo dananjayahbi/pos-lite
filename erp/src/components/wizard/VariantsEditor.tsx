@@ -19,6 +19,7 @@ interface VariantsEditorProps {
   setValue: UseFormSetValue<VariantFormData>;
   watch: import('react-hook-form').UseFormWatch<VariantFormData>;
   canViewCost: boolean;
+  units: Array<{ key: string; name: string; shortLabel: string; allowDecimal: boolean }>;
 }
 
 /**
@@ -33,6 +34,7 @@ export function VariantsEditor({
   setValue,
   watch,
   canViewCost,
+  units,
 }: VariantsEditorProps) {
   const [bulkCost, setBulkCost] = useState('');
   const [bulkRetail, setBulkRetail] = useState('');
@@ -122,6 +124,7 @@ export function VariantsEditor({
             setValue={setValue}
             watch={watch}
             control={control}
+            units={units}
           />
         ))}
       </div>

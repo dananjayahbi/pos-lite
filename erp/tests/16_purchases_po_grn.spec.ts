@@ -353,10 +353,10 @@ test.describe('Module 16 - Purchases, PO Creation & Goods Receipt', () => {
     await login(page);
     await page.goto(`${BASE_URL}/suppliers/purchase-orders/new`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: 'New Purchase Order' })).toBeVisible({ timeout: 45_000 });
-    const addLine = page.getByRole('button', { name: /add line/i });
-    await addLine.waitFor({ state: 'visible', timeout: 20_000 });
-    await expect.poll(() => addLine.evaluate((element) => Object.getOwnPropertyNames(element).some((key) => key.startsWith('__reactProps$')))).toBe(true);
-    await addLine.click();
+    const addProduct = page.getByRole('button', { name: /add product/i });
+    await addProduct.waitFor({ state: 'visible', timeout: 20_000 });
+    await expect.poll(() => addProduct.evaluate((element) => Object.getOwnPropertyNames(element).some((key) => key.startsWith('__reactProps$')))).toBe(true);
+    await addProduct.click();
     const input = page.getByPlaceholder(/search product or sku for line 1/i);
     await input.waitFor({ state: 'visible', timeout: 20_000 });
     await input.pressSequentially(state.fixture.variant.sku, { delay: 5 });

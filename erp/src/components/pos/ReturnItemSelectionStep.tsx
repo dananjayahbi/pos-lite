@@ -1,7 +1,9 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import {
@@ -14,6 +16,52 @@ import {
 } from '@/components/ui/table';
 import { formatRupee } from '@/lib/format';
 import Decimal from 'decimal.js';
+import { formatQuantity, formatQuantityWithUnit, roundQuantity } from '@/lib/units/quantity.core';
+
+function ReturnQtyInput({
+  value,
+  max,
+  unitLabel,
+  onChange,
+}: {
+  value: number;
+  max: number;
+  unitLabel: string;
+  onChange: (next: number) => void;
+}) {
+  const [text, setText] = useState(value > 0 ? formatQuantity(value) : '');
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (document.activeElement !== inputRef.current) {
+      setText(value > 0 ? formatQuantity(value) : '');
+    }
+  }, [value]);
+  return (
+    <Input
+      ref={inputRef}
+      type="number"
+      inputMode="decimal"
+      min="0"
+      max={max}
+      step="any"
+      value={text}
+      aria-label={`Return quantity in ${unitLabel}`}
+      onChange={(event) => {
+        const raw = event.target.value;
+        setText(raw);
+        if (raw.trim() === '') {
+          onChange(0);
+          return;
+        }
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed) || parsed < 0) return;
+        onChange(roundQuantity(Math.min(parsed, max)));
+      }}
+      onBlur={() => setText(value > 0 ? formatQuantity(value) : '')}
+      className="h-7 w-20 text-center font-mono text-sm"
+    />
+  );
+}
 
 interface SaleLineWithReturned {
   id: string;
@@ -24,6 +72,10 @@ interface SaleLineWithReturned {
   quantity: number;
   lineTotalAfterDiscount: number;
   returnedQuantity: number;
+  variant?: {
+    unitShortLabel?: string;
+    unitAllowDecimal?: boolean;
+  } | null;
 }
 
 interface SelectedLine {
@@ -51,16 +103,18 @@ export function ReturnItemSelectionStep({
     return value.find((v) => v.saleLineId === lineId)?.quantity ?? 0;
   };
 
-  const updateQty = (line: SaleLineWithReturned, delta: number) => {
-    const returnable = line.quantity - line.returnedQuantity;
-    const current = getReturnQty(line.id);
-    const next = Math.max(0, Math.min(returnable, current + delta));
-
+  const updateNext = (line: SaleLineWithReturned, nextRaw: number) => {
+    const returnable = roundQuantity(line.quantity - line.returnedQuantity);
+    const next = roundQuantity(Math.max(0, Math.min(returnable, nextRaw)));
     const updated = value.filter((v) => v.saleLineId !== line.id);
     if (next > 0) {
       updated.push({ saleLineId: line.id, variantId: line.variantId!, quantity: next });
     }
     onChange(updated, restockItems);
+  };
+
+  const updateQty = (line: SaleLineWithReturned, delta: number) => {
+    updateNext(line, getReturnQty(line.id) + delta);
   };
 
   // Compute refund preview
@@ -72,9 +126,10 @@ export function ReturnItemSelectionStep({
         .div(new Decimal(line.quantity))
         .mul(new Decimal(line.lineTotalAfterDiscount.toString()))
         .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
-      return { name: line.productNameSnapshot, qty, refund };
+      const unitLabel = line.variant?.unitShortLabel?.trim() || '';
+      return { name: line.productNameSnapshot, qty, refund, unitLabel };
     })
-    .filter(Boolean) as { name: string; qty: number; refund: Decimal }[];
+    .filter(Boolean) as { name: string; qty: number; refund: Decimal; unitLabel: string }[];
 
   const grandTotal = previewLines.reduce(
     (sum, l) => sum.plus(l.refund),
@@ -143,9 +198,23 @@ export function ReturnItemSelectionStep({
                     >
                       <Minus className="h-3 w-3" />
                     </Button>
-                    <span className="w-8 text-center font-mono text-sm text-espresso">
-                      {currentQty}
-                    </span>
+                    {line.variant?.unitAllowDecimal ? (
+                      <div className="flex items-center gap-1">
+                        <ReturnQtyInput
+                          value={currentQty}
+                          max={returnable}
+                          unitLabel={line.variant.unitShortLabel?.trim() || 'unit'}
+                          onChange={(next) => updateNext(line, next)}
+                        />
+                        <span className="font-body text-[11px] text-mist-ink">
+                          {line.variant.unitShortLabel?.trim() || 'unit'}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="w-8 text-center font-mono text-sm text-espresso">
+                        {currentQty}
+                      </span>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -173,7 +242,7 @@ export function ReturnItemSelectionStep({
               className="flex flex-wrap items-center justify-between gap-2 font-body text-sm text-espresso"
             >
               <span>
-                {pl.name} ×{pl.qty}
+                {pl.name} × {formatQuantityWithUnit(pl.qty, pl.unitLabel)}
               </span>
               <span className="font-mono text-xs">
                 {formatRupee(pl.refund.toNumber())}

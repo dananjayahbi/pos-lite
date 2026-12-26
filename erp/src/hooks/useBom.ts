@@ -18,6 +18,10 @@ export interface BomDetailView {
   variantId: string;
   variantSku: string;
   variantName: string;
+  variantUnit?: string;
+  variantUnitName?: string;
+  variantUnitShortLabel?: string;
+  variantAllowDecimal?: boolean;
   name: string;
   isActive: boolean;
   notes: string | null;
@@ -60,6 +64,8 @@ export interface ProductionPlanView {
   variantId: string;
   variantSku: string;
   variantName: string;
+  variantUnitShortLabel?: string;
+  variantAllowDecimal?: boolean;
   quantity: number;
   consumption: ConsumptionLine[];
   sufficient: boolean;

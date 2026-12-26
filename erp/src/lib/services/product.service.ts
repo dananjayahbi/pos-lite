@@ -20,6 +20,17 @@ import { resolveOpeningStockQuantity } from '@/lib/services/openingStock.core';
 import { matchesStockStatusFilter, type StockStateVariant } from '@/lib/inventory/stockState';
 import { generateBarcode } from '@/lib/barcode';
 import {
+  attachVariantUnits,
+  getTenantVariantUnitCatalog,
+} from '@/lib/services/productUnit.service';
+import {
+  formatQuantity,
+  isValidQuantityForUnit,
+  quantityValidationMessage,
+  roundQuantity,
+} from '@/lib/units/quantity.core';
+import { resolveRawMaterialUnitLabels } from '@/lib/services/rawMaterialUnitCatalog.core';
+import {
   brandAuditSnapshot,
   categoryAuditSnapshot,
   changedAuditFields,
@@ -104,6 +115,8 @@ export interface ProductFilters {
   /** Fetch a specific set of products by ID (used to hydrate pickers). */
   ids?: string[] | undefined;
   isArchived?: boolean | undefined;
+  /** When true, return only products enabled for the POS channel. */
+  showOnPos?: boolean | undefined;
   /**
    * M02-03 — opt-in "Deleted" view: when true, return ONLY soft-deleted
    * products (deletedAt != null). The default (false/undefined) keeps the
@@ -129,6 +142,9 @@ export interface CreateProductInput {
   safetyPrecautions?: string | null | undefined;
   healthConcerns?: string[] | undefined;
   productSource?: ProductSource | undefined;
+  showOnPos?: boolean | undefined;
+  showOnWebsite?: boolean | undefined;
+  lowStockAlertsEnabled?: boolean | undefined;
 }
 
 export interface UpdateProductInput {
@@ -147,6 +163,9 @@ export interface UpdateProductInput {
   safetyPrecautions?: string | null | undefined;
   healthConcerns?: string[] | undefined;
   productSource?: ProductSource | undefined;
+  showOnPos?: boolean | undefined;
+  showOnWebsite?: boolean | undefined;
+  lowStockAlertsEnabled?: boolean | undefined;
 }
 
 export interface CreateVariantInput {
@@ -154,6 +173,7 @@ export interface CreateVariantInput {
   barcode?: string | undefined;
   form?: string | undefined;
   packSize?: string | undefined;
+  unit?: string | undefined;
   costPrice: number;
   retailPrice: number;
   wholesalePrice?: number | undefined;
@@ -169,6 +189,7 @@ export interface UpdateVariantInput {
   barcode?: string | null | undefined;
   form?: string | null | undefined;
   packSize?: string | null | undefined;
+  unit?: string | undefined;
   costPrice?: number | undefined;
   retailPrice?: number | undefined;
   wholesalePrice?: number | null | undefined;
@@ -217,7 +238,7 @@ function generateSku(brandName: string | null, form: string | undefined | null, 
 // ── Product Functions ────────────────────────────────────────────────────────
 
 export async function getAllProducts(tenantId: string, filters: ProductFilters = {}) {
-  const { search, categoryId, categoryIds, brandId, brandIds, forms, stockStatus, ids, isArchived, includeDeleted, page = 1, limit = 20 } = filters;
+  const { search, categoryId, categoryIds, brandId, brandIds, forms, stockStatus, ids, isArchived, showOnPos, includeDeleted, page = 1, limit = 20 } = filters;
 
   // M02-03: `includeDeleted` flips the hard filter into the "Deleted" view —
   // ONLY soft-deleted rows. Default behavior (deletedAt: null) is unchanged.
@@ -270,6 +291,10 @@ export async function getAllProducts(tenantId: string, filters: ProductFilters =
 
   if (isArchived !== undefined) {
     where.isArchived = isArchived;
+  }
+
+  if (showOnPos !== undefined) {
+    where.showOnPos = showOnPos;
   }
 
   if (stockStatus) {
@@ -338,6 +363,7 @@ export async function getAllProducts(tenantId: string, filters: ProductFilters =
             barcode: true,
             form: true,
             packSize: true,
+            unit: true,
             stockQuantity: true,
             lowStockThreshold: true,
             imageUrls: true,
@@ -375,7 +401,23 @@ export async function getAllProducts(tenantId: string, filters: ProductFilters =
     }),
   ]);
 
-  return { products, total, variantTotal };
+  const catalog = await getTenantVariantUnitCatalog(tenantId);
+  const mappedProducts = products.map((product) => ({
+    ...product,
+    variants: product.variants.map((variant) => {
+      const unit = variant.unit?.trim() || 'UNITS';
+      const info = resolveRawMaterialUnitLabels(catalog, unit);
+      return {
+        ...variant,
+        unit,
+        unitName: info.name,
+        unitShortLabel: info.shortLabel,
+        unitAllowDecimal: info.allowDecimal,
+      };
+    }),
+  }));
+
+  return { products: mappedProducts, total, variantTotal };
 }
 
 /**
@@ -386,8 +428,10 @@ export async function getAllProducts(tenantId: string, filters: ProductFilters =
 export function omitVariantCostFields<
   T extends { costPrice?: unknown; wholesalePrice?: unknown },
 >(variant: T): Omit<T, 'costPrice' | 'wholesalePrice'> {
-  const { costPrice: _costPrice, wholesalePrice: _wholesalePrice, ...rest } = variant;
-  return rest;
+  const rest: Record<string, unknown> = { ...variant };
+  delete rest.costPrice;
+  delete rest.wholesalePrice;
+  return rest as Omit<T, 'costPrice' | 'wholesalePrice'>;
 }
 
 export async function getProductById(tenantId: string, productId: string) {
@@ -405,7 +449,11 @@ export async function getProductById(tenantId: string, productId: string) {
     throw new Error('Product not found');
   }
 
-  return withHealthConcerns(product);
+  const enriched = {
+    ...withHealthConcerns(product),
+    variants: await attachVariantUnits(tenantId, product.variants),
+  };
+  return enriched as unknown as ReturnType<typeof withHealthConcerns<typeof product>>;
 }
 
 export async function createProduct(tenantId: string, actorId: string, data: CreateProductInput) {
@@ -426,6 +474,9 @@ export async function createProduct(tenantId: string, actorId: string, data: Cre
       healthBenefits: data.healthBenefits ?? null,
       safetyPrecautions: data.safetyPrecautions ?? null,
       productSource: data.productSource ?? 'MANUFACTURED',
+      showOnPos: data.showOnPos ?? true,
+      showOnWebsite: data.showOnWebsite ?? true,
+      lowStockAlertsEnabled: data.lowStockAlertsEnabled ?? true,
       ...(concernIds.length > 0 && {
         healthConcernLinks: {
           create: concernIds.map((concernId) => ({ concernId })),
@@ -468,12 +519,38 @@ export async function createProductVariants(
   }
 
   const brandName = product.brand?.name ?? null;
+  const catalog = await getTenantVariantUnitCatalog(tenantId);
 
-  // Resolve SKUs
-  const resolvedVariants = variants.map((v) => ({
-    ...v,
-    sku: v.sku || generateSku(brandName, v.form, v.packSize),
-  }));
+  // Resolve SKUs + validate the unit / decimal precision before any writes.
+  const resolvedVariants = variants.map((v) => {
+    const unitKey = v.unit?.trim() || 'UNITS';
+    const catalogEntry = catalog.get(unitKey);
+    if (!catalogEntry || catalogEntry.isDeleted || !catalogEntry.isActive) {
+      throw ApiError.validation('Select an active unit from Settings → Units.', {
+        path: ['unit'],
+      });
+    }
+    const allowDecimal = catalogEntry.allowDecimal;
+    const openingStock = resolveOpeningStockQuantity(v);
+    if (!isValidQuantityForUnit(openingStock, allowDecimal, { positive: false })) {
+      throw ApiError.validation(
+        `Opening stock: ${quantityValidationMessage(allowDecimal, 'Opening stock')}`,
+        { path: ['initialStock'] },
+      );
+    }
+    const threshold = v.lowStockThreshold ?? 5;
+    if (!isValidQuantityForUnit(threshold, allowDecimal, { positive: false })) {
+      throw ApiError.validation(
+        quantityValidationMessage(allowDecimal, 'Low stock threshold'),
+        { path: ['lowStockThreshold'] },
+      );
+    }
+    return {
+      ...v,
+      unit: unitKey,
+      sku: v.sku || generateSku(brandName, v.form, v.packSize),
+    };
+  });
 
   // Check for duplicate SKUs within the batch
   const skuSet = new Set<string>();
@@ -529,13 +606,14 @@ export async function createProductVariants(
         barcode: v.barcode,
         form: v.form ?? null,
         packSize: v.packSize ?? null,
+        unit: v.unit,
         costPrice: v.costPrice,
         retailPrice: v.retailPrice,
         wholesalePrice: v.wholesalePrice ?? null,
         // Opening stock is applied below as an INITIAL_STOCK movement so the
         // stock ledger explains the balance (ARGUS #139).
         stockQuantity: 0,
-        lowStockThreshold: v.lowStockThreshold ?? 5,
+        lowStockThreshold: roundQuantity(v.lowStockThreshold ?? 5),
         imageUrls: v.imageUrls ?? [],
         thumbnailImageUrls: v.thumbnailImageUrls ?? [],
       })),
@@ -570,7 +648,7 @@ export async function createProductVariants(
     });
   });
 
-  return created;
+  return attachVariantUnits(tenantId, created);
 }
 
 export async function updateProduct(
@@ -612,6 +690,11 @@ export async function updateProduct(
   if (data.healthBenefits !== undefined) updateData.healthBenefits = data.healthBenefits;
   if (data.safetyPrecautions !== undefined) updateData.safetyPrecautions = data.safetyPrecautions;
   if (data.productSource !== undefined) updateData.productSource = data.productSource;
+  if (data.showOnPos !== undefined) updateData.showOnPos = data.showOnPos;
+  if (data.showOnWebsite !== undefined) updateData.showOnWebsite = data.showOnWebsite;
+  if (data.lowStockAlertsEnabled !== undefined) {
+    updateData.lowStockAlertsEnabled = data.lowStockAlertsEnabled;
+  }
   const concernIds =
     data.healthConcerns !== undefined
       ? await resolveHealthConcernIds(tenantId, data.healthConcerns)
@@ -648,7 +731,15 @@ export async function updateProduct(
     entityType: 'Product',
     entityId: productId,
     action: 'PRODUCT_UPDATED',
-    before: { name: existing.name, categoryId: existing.categoryId, brandId: existing.brandId, isArchived: existing.isArchived } as unknown as Prisma.InputJsonValue,
+    before: {
+      name: existing.name,
+      categoryId: existing.categoryId,
+      brandId: existing.brandId,
+      isArchived: existing.isArchived,
+      showOnPos: existing.showOnPos,
+      showOnWebsite: existing.showOnWebsite,
+      lowStockAlertsEnabled: existing.lowStockAlertsEnabled,
+    } as unknown as Prisma.InputJsonValue,
     after: data as unknown as Prisma.InputJsonValue,
   });
 
@@ -702,11 +793,49 @@ export async function updateProductVariant(
   if (data.barcode !== undefined) updateData.barcode = data.barcode;
   if (data.form !== undefined) updateData.form = data.form;
   if (data.packSize !== undefined) updateData.packSize = data.packSize;
+
+  let effectiveUnit = existing.unit;
+  let allowDecimal = false;
+  if (data.unit !== undefined || data.lowStockThreshold !== undefined) {
+    const catalog = await getTenantVariantUnitCatalog(tenantId);
+    effectiveUnit = data.unit?.trim() || existing.unit || 'UNITS';
+    const unitEntry = catalog.get(effectiveUnit);
+    if (!unitEntry || unitEntry.isDeleted || !unitEntry.isActive) {
+      throw ApiError.validation('Select an active unit from Settings → Units.', {
+        path: ['unit'],
+      });
+    }
+    allowDecimal = unitEntry.allowDecimal;
+    if (!allowDecimal && !Number.isInteger(existing.stockQuantity) && data.unit !== undefined) {
+      throw ApiError.validation(
+        'Adjust the stock to a whole number before switching to a whole-number unit.',
+        { path: ['unit'] },
+      );
+    }
+    if (data.lowStockThreshold !== undefined) {
+      if (!isValidQuantityForUnit(data.lowStockThreshold, allowDecimal, { positive: false })) {
+        throw ApiError.validation(
+          quantityValidationMessage(allowDecimal, 'Low stock threshold'),
+          { path: ['lowStockThreshold'] },
+        );
+      }
+      updateData.lowStockThreshold = roundQuantity(data.lowStockThreshold);
+    }
+  }
+
+  if (data.unit !== undefined) updateData.unit = effectiveUnit;
   if (data.costPrice !== undefined) updateData.costPrice = data.costPrice;
   if (data.retailPrice !== undefined) updateData.retailPrice = data.retailPrice;
   if (data.wholesalePrice !== undefined) updateData.wholesalePrice = data.wholesalePrice;
-  if (data.stockQuantity !== undefined) updateData.stockQuantity = data.stockQuantity;
-  if (data.lowStockThreshold !== undefined) updateData.lowStockThreshold = data.lowStockThreshold;
+  if (data.stockQuantity !== undefined) {
+    if (!isValidQuantityForUnit(data.stockQuantity, allowDecimal, { positive: false })) {
+      throw ApiError.validation(
+        quantityValidationMessage(allowDecimal, 'Stock quantity'),
+        { path: ['stockQuantity'] },
+      );
+    }
+    updateData.stockQuantity = roundQuantity(data.stockQuantity);
+  }
   if (data.imageUrls !== undefined) updateData.imageUrls = data.imageUrls;
   if (data.thumbnailImageUrls !== undefined) updateData.thumbnailImageUrls = data.thumbnailImageUrls;
 
@@ -717,7 +846,7 @@ export async function updateProductVariant(
     data: updateData,
   });
 
-  return updated;
+  return attachVariantUnits(tenantId, [updated]).then(([variant]) => variant);
 }
 
 export async function softDeleteProduct(tenantId: string, productId: string, actorId: string) {
@@ -900,7 +1029,12 @@ export async function getVariantById(tenantId: string, variantId: string) {
     throw new Error('Variant not found');
   }
 
-  return variant;
+  const [enriched] = await attachVariantUnits(tenantId, [variant]);
+  return enriched as typeof variant & {
+    unitName: string;
+    unitShortLabel: string;
+    unitAllowDecimal: boolean;
+  };
 }
 
 export async function getVariantByBarcode(tenantId: string, barcode: string) {
@@ -912,12 +1046,28 @@ export async function getVariantByBarcode(tenantId: string, barcode: string) {
     },
     include: {
       product: {
-        select: { id: true, name: true, taxRule: true, categoryId: true },
+        select: {
+          id: true,
+          name: true,
+          taxRule: true,
+          categoryId: true,
+          showOnPos: true,
+          isArchived: true,
+          deletedAt: true,
+        },
       },
     },
   });
 
-  return variant;
+  if (!variant || variant.tenantId !== tenantId) {
+    throw new Error('Variant not found');
+  }
+  const [enriched] = await attachVariantUnits(tenantId, [variant]);
+  return enriched as typeof variant & {
+    unitName: string;
+    unitShortLabel: string;
+    unitAllowDecimal: boolean;
+  };
 }
 
 export async function softDeleteVariant(tenantId: string, variantId: string, actorId: string) {
@@ -937,9 +1087,9 @@ export async function softDeleteVariant(tenantId: string, variantId: string, act
     throw new ApiError(
       409,
       'VARIANT_HAS_STOCK',
-      `Cannot delete ${existing.sku} while ${existing.stockQuantity} unit${
-        existing.stockQuantity === 1 ? ' is' : 's are'
-      } in stock. Adjust the stock to zero first or record a write-off.`,
+      `Cannot delete ${existing.sku} while ${formatQuantity(existing.stockQuantity)} ${
+        existing.unit === 'UNITS' ? 'unit' : existing.unit
+      }${existing.stockQuantity === 1 ? ' is' : 's are'} in stock. Adjust the stock to zero first or record a write-off.`,
       { variantId, stockQuantity: existing.stockQuantity },
     );
   }

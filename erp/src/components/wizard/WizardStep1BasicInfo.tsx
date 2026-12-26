@@ -26,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
   SelectContent,
@@ -97,6 +98,9 @@ export function WizardStep1BasicInfo() {
           healthBenefits: step1Data.healthBenefits,
           safetyPrecautions: step1Data.safetyPrecautions,
           productSource: step1Data.productSource,
+          showOnPos: step1Data.showOnPos,
+          showOnWebsite: step1Data.showOnWebsite,
+          lowStockAlertsEnabled: step1Data.lowStockAlertsEnabled,
           healthConcerns:
             step1Data.healthConcerns as unknown as ProductStep1FormInput['healthConcerns'],
         }
@@ -114,6 +118,9 @@ export function WizardStep1BasicInfo() {
           healthBenefits: '',
           safetyPrecautions: '',
           productSource: 'MANUFACTURED',
+          showOnPos: true,
+          showOnWebsite: true,
+          lowStockAlertsEnabled: true,
           healthConcerns: [],
         },
   });
@@ -135,6 +142,9 @@ export function WizardStep1BasicInfo() {
       healthBenefits: data.healthBenefits ?? '',
       safetyPrecautions: data.safetyPrecautions ?? '',
       productSource: data.productSource ?? 'MANUFACTURED',
+      showOnPos: data.showOnPos ?? true,
+      showOnWebsite: data.showOnWebsite ?? true,
+      lowStockAlertsEnabled: data.lowStockAlertsEnabled ?? true,
       healthConcerns: data.healthConcerns ?? [],
     });
     goToStep(2);
@@ -270,6 +280,72 @@ export function WizardStep1BasicInfo() {
         {errors.productSource && (
           <p className="text-sm text-red-600">{errors.productSource.message}</p>
         )}
+      </div>
+
+      {/* Visibility & alerts */}
+      <div className="space-y-3 rounded-lg border border-mist p-4">
+        <div>
+          <p className="font-body text-sm font-medium text-espresso">
+            Visibility &amp; Alerts
+          </p>
+          <p className="text-xs text-mist-ink">
+            Choose where this product appears and whether it triggers low-stock alerts.
+          </p>
+        </div>
+        <Controller
+          control={control}
+          name="showOnPos"
+          render={({ field }) => (
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <Checkbox
+                checked={field.value ?? true}
+                onCheckedChange={(checked) => field.onChange(checked === true)}
+              />
+              <span className="font-body text-sm text-espresso">
+                Show on POS
+                <span className="block text-xs text-mist-ink">
+                  Available in POS and Record Sale. Turn off for products sold only elsewhere.
+                </span>
+              </span>
+            </label>
+          )}
+        />
+        <Controller
+          control={control}
+          name="showOnWebsite"
+          render={({ field }) => (
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <Checkbox
+                checked={field.value ?? true}
+                onCheckedChange={(checked) => field.onChange(checked === true)}
+              />
+              <span className="font-body text-sm text-espresso">
+                Show on Website
+                <span className="block text-xs text-mist-ink">
+                  Show this product in the online store. Turn off for bulk items.
+                </span>
+              </span>
+            </label>
+          )}
+        />
+        <Controller
+          control={control}
+          name="lowStockAlertsEnabled"
+          render={({ field }) => (
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <Checkbox
+                checked={field.value ?? true}
+                onCheckedChange={(checked) => field.onChange(checked === true)}
+              />
+              <span className="font-body text-sm text-espresso">
+                Include in low-stock alerts
+                <span className="block text-xs text-mist-ink">
+                  Turn off to keep this product out of low-stock counts, pages and notifications.
+                </span>
+              </span>
+            </label>
+          )}
+        />
       </div>
 
       {/* Health Information */}

@@ -33,6 +33,49 @@ import {
   DEFAULT_LANKA_QR_SETTINGS,
   type LankaQrSettings,
 } from '@/lib/payments/lanka-qr-config';
+import { formatQuantity, formatQuantityWithUnit, roundQuantity } from '@/lib/units/quantity.core';
+
+function RecordSaleQuantityInput({
+  value,
+  max,
+  unitLabel,
+  onChange,
+}: {
+  value: number;
+  max: number;
+  unitLabel: string;
+  onChange: (next: number) => void;
+}) {
+  const [text, setText] = useState(formatQuantity(value));
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (document.activeElement !== inputRef.current) {
+      setText(formatQuantity(value));
+    }
+  }, [value]);
+  return (
+    <input
+      ref={inputRef}
+      type="number"
+      inputMode="decimal"
+      min="0.0001"
+      max={Number.isFinite(max) ? max : undefined}
+      step="any"
+      value={text}
+      aria-label={`Quantity in ${unitLabel}`}
+      onChange={(event) => {
+        const raw = event.target.value;
+        setText(raw);
+        if (raw === '') return;
+        const parsed = Number(raw);
+        if (!Number.isFinite(parsed) || parsed <= 0) return;
+        onChange(parsed);
+      }}
+      onBlur={() => setText(formatQuantity(value))}
+      className="border-mist text-espresso focus:border-terracotta w-16 rounded border px-1 py-0.5 text-center text-sm font-semibold focus:outline-none"
+    />
+  );
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -41,6 +84,10 @@ interface ProductVariant {
   sku: string;
   form: string | null;
   packSize: string | null;
+  unit?: string;
+  unitName?: string;
+  unitShortLabel?: string;
+  unitAllowDecimal?: boolean;
   stockQuantity: number;
   retailPrice: string;
   imageUrls?: string[];
@@ -66,6 +113,8 @@ interface CartItem {
   quantity: number;
   /** Stock snapshot from the product search result; caps the cart quantity. */
   stockQuantity: number;
+  unitShortLabel?: string | undefined;
+  unitAllowDecimal?: boolean | undefined;
   discountPercent: number;
   taxRule: TaxRuleValue;
   imageUrl: string | null;
@@ -186,7 +235,12 @@ interface EditSaleDetail {
     unitPrice: string | number;
     quantity: number;
     discountPercent: string | number;
-    variant?: { stockQuantity?: number; product?: { taxRule?: TaxRuleValue | null } } | null;
+    variant?: {
+      stockQuantity?: number;
+      unitShortLabel?: string;
+      unitAllowDecimal?: boolean;
+      product?: { taxRule?: TaxRuleValue | null };
+    } | null;
   }>;
   payments: Array<{
     method: string;
@@ -366,6 +420,8 @@ export function NewSaleSheet({
           unitPrice: Number(line.unitPrice) || 0,
           quantity: line.quantity,
           stockQuantity: (line.variant?.stockQuantity ?? 0) + line.quantity,
+          unitShortLabel: line.variant?.unitShortLabel,
+          unitAllowDecimal: line.variant?.unitAllowDecimal,
           discountPercent: Number(line.discountPercent) || 0,
           taxRule: line.variant?.product?.taxRule ?? 'STANDARD_VAT',
           imageUrl: null,
@@ -616,6 +672,7 @@ export function NewSaleSheet({
       const params = new URLSearchParams({
         search: debouncedSearch,
         isArchived: 'false',
+        showOnPos: 'true',
         limit: '12',
       });
       const res = await fetch(`/api/store/products?${params.toString()}`);
@@ -765,6 +822,8 @@ export function NewSaleSheet({
           unitPrice: parseFloat(variant.retailPrice),
           quantity: 1,
           stockQuantity: variant.stockQuantity,
+          unitShortLabel: variant.unitShortLabel,
+          unitAllowDecimal: variant.unitAllowDecimal,
           discountPercent: 0,
           taxRule: product.taxRule ?? 'STANDARD_VAT',
           imageUrl: resolveProductThumbnail(
@@ -1671,6 +1730,11 @@ export function NewSaleSheet({
                         <div className="ml-3 shrink-0 text-right">
                           <span className="text-espresso block text-sm font-semibold">
                             {formatRupee(parseFloat(variant.retailPrice))}
+                            {variant.unitShortLabel ? (
+                              <span className="text-sand-ink ml-1 text-[10px] font-normal">
+                                / {variant.unitShortLabel}
+                              </span>
+                            ) : null}
                           </span>
                           {(outOfStock || stockLimitReached) && (
                             <span className="font-body block text-[10px] font-semibold text-[#9B2226]">
@@ -1696,10 +1760,10 @@ export function NewSaleSheet({
                     <p className="text-espresso truncate text-sm font-medium">{item.productName}</p>
                     <p className="text-sand-ink text-xs">
                       {item.variantDesc} · {item.sku}
-                      {item.quantity >= item.stockQuantity && (
+                      {roundQuantity(item.quantity) >= roundQuantity(item.stockQuantity) && (
                         <span className="font-medium text-[#9B2226]">
                           {' '}
-                          · Max stock ({item.stockQuantity})
+                          · Max stock ({formatQuantityWithUnit(item.stockQuantity, item.unitShortLabel)})
                         </span>
                       )}
                     </p>
@@ -1714,7 +1778,7 @@ export function NewSaleSheet({
                           prev
                             .map((i) =>
                               i.variantId === item.variantId
-                                ? { ...i, quantity: i.quantity - 1 }
+                                ? { ...i, quantity: roundQuantity(i.quantity - 1) }
                                 : i,
                             )
                             .filter((i) => i.quantity > 0),
@@ -1724,15 +1788,42 @@ export function NewSaleSheet({
                     >
                       <Minus className="h-3 w-3" />
                     </button>
-                    <span className="text-espresso w-6 text-center text-sm font-semibold">
-                      {item.quantity}
-                    </span>
+                    {item.unitAllowDecimal ? (
+                      <div className="flex items-center gap-1">
+                        <RecordSaleQuantityInput
+                          value={item.quantity}
+                          max={item.stockQuantity}
+                          unitLabel={item.unitShortLabel?.trim() || 'unit'}
+                          onChange={(next) =>
+                            setCart((prev) =>
+                              prev.map((i) =>
+                                i.variantId === item.variantId
+                                  ? {
+                                      ...i,
+                                      quantity: roundQuantity(
+                                        Math.min(next, i.stockQuantity),
+                                      ),
+                                    }
+                                  : i,
+                              ),
+                            )
+                          }
+                        />
+                        <span className="text-sand-ink text-xs">
+                          {item.unitShortLabel?.trim() || 'unit'}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-espresso w-6 text-center text-sm font-semibold">
+                        {item.quantity}
+                      </span>
+                    )}
                     <button
                       type="button"
-                      disabled={item.quantity >= item.stockQuantity}
+                      disabled={roundQuantity(item.quantity) >= roundQuantity(item.stockQuantity)}
                       title={
-                        item.quantity >= item.stockQuantity
-                          ? `Only ${item.stockQuantity} in stock`
+                        roundQuantity(item.quantity) >= roundQuantity(item.stockQuantity)
+                          ? `Only ${formatQuantityWithUnit(item.stockQuantity, item.unitShortLabel)} in stock`
                           : undefined
                       }
                       onClick={() =>
@@ -1741,14 +1832,16 @@ export function NewSaleSheet({
                             i.variantId === item.variantId
                               ? {
                                   ...i,
-                                  quantity: Math.min(i.quantity + 1, i.stockQuantity),
+                                  quantity: roundQuantity(
+                                    Math.min(i.quantity + 1, i.stockQuantity),
+                                  ),
                                 }
                               : i,
                           ),
                         )
                       }
                       className={`border-mist flex h-6 w-6 items-center justify-center rounded border transition-colors ${
-                        item.quantity >= item.stockQuantity
+                        roundQuantity(item.quantity) >= roundQuantity(item.stockQuantity)
                           ? 'text-sand-ink/40 cursor-not-allowed opacity-40'
                           : 'text-sand-ink hover:border-terracotta hover:text-terracotta'
                       }`}

@@ -1,4 +1,5 @@
 import { formatRupee } from '@/lib/format';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import { reprintIdentityNotice } from '@/lib/receipt-identity.core';
 import {
   receiptContactLines,
@@ -35,6 +36,7 @@ export interface ReceiptReturn {
     productNameSnapshot: string;
     variantDescriptionSnapshot: string;
     quantity: number;
+    unitShortLabel?: string;
     unitPrice: { toString(): string } | number;
     lineRefundAmount: { toString(): string } | number;
     isRestocked: boolean;
@@ -175,12 +177,20 @@ export function buildReturnReceiptHtml(
   // ── Line items ──
   let linesHtml = '';
   let totalQuantity = 0;
+  const unitLabels = new Set(
+    returnData.lines.map((line) => (line.unitShortLabel ?? '').trim()),
+  );
+  const sharedUnitLabel =
+    returnData.lines.length > 0 && unitLabels.size === 1
+      ? [...unitLabels][0] || undefined
+      : undefined;
   for (const line of returnData.lines) {
     totalQuantity += line.quantity;
     const name = esc(line.productNameSnapshot);
     const variant = esc(line.variantDescriptionSnapshot);
     const price = formatRupee(n(line.unitPrice));
     const lineTotal = formatRupee(n(line.lineRefundAmount));
+    const quantityLabel = formatQuantityWithUnit(line.quantity, line.unitShortLabel);
     const restocked = line.isRestocked
       ? '<span class="pill pill-yes">Restocked</span>'
       : '<span class="pill pill-no">Not restocked</span>';
@@ -189,7 +199,7 @@ export function buildReturnReceiptHtml(
           <tr>
             <td>${name}</td>
             <td class="variant">${variant || '-'}</td>
-            <td class="num">${line.quantity}</td>
+            <td class="num">${quantityLabel}</td>
             <td class="num">${price}</td>
             <td class="num strong">${lineTotal}</td>
             <td class="center">${restocked}</td>
@@ -202,6 +212,10 @@ export function buildReturnReceiptHtml(
             <td colspan="6" class="empty">No item lines were recorded for this return.</td>
           </tr>`;
   }
+  const itemsReturnedLabel =
+    sharedUnitLabel !== undefined
+      ? formatQuantityWithUnit(totalQuantity, sharedUnitLabel)
+      : `${totalQuantity} item${totalQuantity === 1 ? '' : 's'}`;
 
   // ── Refund method details ──
   const refundMethod = returnData.refundMethod;
@@ -610,7 +624,7 @@ export function buildReturnReceiptHtml(
     </div>
     <div class="summary-cell">
       <div class="label">Items Returned</div>
-      <div class="value">${totalQuantity} item${totalQuantity === 1 ? '' : 's'} on ${returnData.lines.length} line${returnData.lines.length === 1 ? '' : 's'}</div>
+      <div class="value">${itemsReturnedLabel} on ${returnData.lines.length} line${returnData.lines.length === 1 ? '' : 's'}</div>
     </div>
     <div class="summary-cell wide">
       <div class="label">Return Reason</div>
@@ -641,7 +655,7 @@ export function buildReturnReceiptHtml(
       ${esc(refundNote || '-')}
     </div>
     <div class="totals">
-      <div class="totals-line"><span>Items returned</span><span>${totalQuantity}</span></div>
+      <div class="totals-line"><span>Items returned</span><span>${itemsReturnedLabel}</span></div>
       <div class="totals-line"><span>Refund method</span><span>${esc(refundMethodLabel)}</span></div>
       <div class="totals-line"><span>Goods refunded</span><span>${formatRupee(goodsRefunded)}</span></div>
       ${taxProvided ? `<div class="totals-line"><span>Tax refunded</span><span>${formatRupee(taxRefunded)}</span></div>` : ''}
