@@ -27,7 +27,8 @@ export async function GET() {
         { status: 401 },
       );
     }
-    if (!hasPermission(session.user, PERMISSIONS.SUPPLIER.createPurchaseOrder)) {
+    if (!hasPermission(session.user, PERMISSIONS.SUPPLIER.createPurchaseOrder) &&
+        !hasPermission(session.user, PERMISSIONS.PAYMENT_ACCOUNT.settlePurchaseOrder)) {
       return NextResponse.json(
         { success: false, error: { code: 'FORBIDDEN', message: 'Insufficient permissions' } },
         { status: 403 },

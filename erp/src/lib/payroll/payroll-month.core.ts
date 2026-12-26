@@ -24,6 +24,29 @@ export function payrollMonthLabel(month: string): string {
   return `${monthName} ${match[1]}`;
 }
 
+/**
+ * UTC-midnight bounds for the `@db.Date` PayrollRun period columns. Storing a
+ * local-midnight Date shifted `periodStart` to the previous day in UTC+ zones
+ * (e.g. 2026-12-01 became 2026-11-30) and made payslips/exports show the wrong
+ * month. DATE columns must be written from the plain calendar month key.
+ */
+export function payrollMonthRangeDates(month: string): {
+  periodStart: Date;
+  periodEnd: Date;
+} {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!match) {
+    const now = new Date();
+    return payrollMonthRangeDates(currentPayrollMonth(now));
+  }
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  return {
+    periodStart: new Date(Date.UTC(year, monthIndex, 1)),
+    periodEnd: new Date(Date.UTC(year, monthIndex + 1, 0)),
+  };
+}
+
 export type PayrollMonthProblem = 'INVALID' | 'FUTURE';
 
 export type PayrollMonthResult =

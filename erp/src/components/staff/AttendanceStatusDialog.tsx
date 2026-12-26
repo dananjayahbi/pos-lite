@@ -67,17 +67,19 @@ export function AttendanceStatusDialog({
 }: AttendanceStatusDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md overflow-x-hidden">
         {open && row && (
-          <StatusForm
-            row={row}
-            date={date}
-            onCancel={() => onOpenChange(false)}
-            onSaved={() => {
-              onSaved();
-              onOpenChange(false);
-            }}
-          />
+          <div className="min-w-0">
+            <StatusForm
+              row={row}
+              date={date}
+              onCancel={() => onOpenChange(false)}
+              onSaved={() => {
+                onSaved();
+                onOpenChange(false);
+              }}
+            />
+          </div>
         )}
       </DialogContent>
     </Dialog>
@@ -131,10 +133,16 @@ function StatusForm({
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="min-w-0">
         <DialogTitle className="font-display">Mark Attendance</DialogTitle>
         <DialogDescription className="font-body text-sm text-mist-ink">
-          {staffDisplayName(row.email)} · {formatAttendanceDayLabel(date)}
+          <span
+            className="block max-w-full truncate"
+            title={staffDisplayName(row.email)}
+          >
+            {staffDisplayName(row.email)}
+          </span>
+          <span className="block">{formatAttendanceDayLabel(date)}</span>
         </DialogDescription>
       </DialogHeader>
 

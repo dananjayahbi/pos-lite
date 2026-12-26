@@ -5,6 +5,7 @@ import type { CustomerCityOption, CustomerCitySource } from '@/lib/utils/custome
 
 export interface CustomerCitiesResponse {
   cities: CustomerCityOption[];
+  districts: Array<{ id: number; text: string }>;
   source: CustomerCitySource;
   syncedAt: string | null;
 }

@@ -7,6 +7,8 @@ import {
   mapDeliveryError,
 } from '@/lib/api/delivery-route';
 import { PERMISSIONS } from '@/lib/constants/permissions';
+import { isApiError } from '@/lib/api/errors';
+import { envelopeError } from '@/lib/api/error-envelope';
 import { getPackagingItems, createPackagingItem } from '@/lib/services/packaging.service';
 import { CreatePackagingItemSchema } from '@/lib/validators/packaging.validators';
 import type { CreatePackagingItemInput } from '@/lib/validators/packaging.validators';
@@ -50,6 +52,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, data: item }, { status: 201 });
   } catch (error) {
     console.error('POST /api/store/packaging error:', error);
+    if (isApiError(error)) return envelopeError(error);
     const mapped = mapDeliveryError(error);
     if (mapped) return mapped;
     return internalError('An unexpected error occurred');

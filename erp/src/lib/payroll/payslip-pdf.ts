@@ -262,7 +262,7 @@ export async function generatePayrollPayslipPdf(
   doc.setFontSize(8);
   doc.setTextColor(120, 120, 120);
   doc.text(
-    'Net salary = Gross salary − Total deductions (no-pay + advances + employee EPF). Employer EPF/ETF are paid by the company and are not deducted from the employee.',
+    'Net salary = Gross salary - Total deductions (no-pay + advances + employee EPF). Employer EPF/ETF are paid by the company and are not deducted from the employee.',
     margin,
     afterNet + 22,
     { maxWidth: pageWidth - margin * 2 },

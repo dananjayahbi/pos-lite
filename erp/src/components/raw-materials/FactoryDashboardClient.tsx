@@ -23,6 +23,7 @@ import { useRawMaterialStats } from '@/hooks/useRawMaterials';
 import { useRawMaterialAlerts } from '@/hooks/useRawMaterialAlerts';
 import { useFactoryStats } from '@/hooks/useFactoryStats';
 import { formatRupee } from '@/lib/format';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import {
   FACTORY_REFRESH_INTERVAL_MS,
   FACTORY_REFRESH_TICK_MS,
@@ -434,8 +435,8 @@ export function FactoryDashboardClient({ permissions }: FactoryDashboardClientPr
                 <div>
                   <p className="font-medium text-espresso">{material.name}</p>
                   <p className="text-xs text-mist-ink">
-                    {material.quantity} {material.unitShortLabel} on hand · threshold{' '}
-                    {material.lowStockThreshold}
+                    {formatQuantityWithUnit(material.quantity, material.unitShortLabel)} on hand · threshold{' '}
+                    {formatQuantityWithUnit(material.lowStockThreshold, material.unitShortLabel)}
                   </p>
                 </div>
                 <RawMaterialStatusBadge status={factoryAlertStockStatus(material.severity)} />

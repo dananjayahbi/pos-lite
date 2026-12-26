@@ -59,6 +59,21 @@ export function isZeroEarnings(item: PayrollEligibilityItem): boolean {
   );
 }
 
+/**
+ * Statutory earnings reported on the EPF C-form / ETF return. Employee and
+ * employer contributions are computed on gross minus the unpaid no-pay
+ * deduction (ARGUS #371), so the returns must print the same base instead of
+ * the pre-no-pay gross.
+ */
+export function statutoryEarningsBase(
+  grossSalary: Decimalish,
+  noPayDeduction: Decimalish,
+): string {
+  return Decimal.max(dec(grossSalary).minus(dec(noPayDeduction)), 0)
+    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+    .toFixed(2);
+}
+
 export function filterPayrollExportItems<T extends PayrollEligibilityItem>(
   items: readonly T[],
   scope: PayrollExportScope,

@@ -692,6 +692,8 @@ export interface StaffAttendanceReportRow {
   status: AttendanceDisplayStatus;
   notes: string | null;
   punches: number;
+  /** True when an explicit AttendanceDay override exists for this day. */
+  hasOverride: boolean;
   /** An open punch on this day exceeded the maximum shift (ARGUS #351). */
   needsReview: boolean;
 }
@@ -818,6 +820,7 @@ export async function getStaffAttendanceReport(
       status: calendarRow.status,
       notes: override?.notes ?? null,
       punches: dayRecords.length,
+      hasOverride: override !== undefined,
       needsReview: totals.hasOverdue,
     };
   });

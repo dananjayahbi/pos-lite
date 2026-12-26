@@ -459,13 +459,6 @@ enum PackagingCategory {
   OTHER
 }
 
-enum PackagingUnit {
-  PIECE
-  ROLL
-  BOX
-  METER
-}
-
 // ── Auth Models ──────────────────────────────────────────────────────────────
 
 model User {
@@ -2697,7 +2690,8 @@ model PackagingItem {
   category             String
   name                 String
   sku                  String?
-  unit                 PackagingUnit     @default(PIECE)
+  // System unit key from Settings → Units (defaults to Units / pieces).
+  unit                 String            @default("UNITS")
   quantityOnHand       Int               @default(0)
   lowStockThreshold    Int               @default(0)
   autoDeduct           Boolean           @default(false)

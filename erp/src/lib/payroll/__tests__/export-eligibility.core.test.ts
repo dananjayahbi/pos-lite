@@ -3,6 +3,7 @@ import {
   filterPayrollExportItems,
   isBankPayable,
   isStatutoryReportable,
+  statutoryEarningsBase,
   summarizePayrollHeadcount,
   type PayrollEligibilityItem,
 } from '@/lib/payroll/export-eligibility.core';
@@ -65,5 +66,11 @@ describe('payroll export eligibility', () => {
       zeroEarnings: 1,
       statutory: 2,
     });
+  });
+
+  it('reports statutory earnings after the no-pay deduction, never the pre-no-pay gross', () => {
+    expect(statutoryEarningsBase('26000.00', '2000.00')).toBe('24000.00');
+    expect(statutoryEarningsBase('425.09', '0.00')).toBe('425.09');
+    expect(statutoryEarningsBase('100.00', '250.00')).toBe('0.00');
   });
 });

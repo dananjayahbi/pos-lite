@@ -108,6 +108,35 @@ body {
   height: auto;
 }
 
+/* Keep long names, emails and notes from stretching every data table on
+   screen. Cells cap at a readable width and truncate with an ellipsis; cells
+   that already define their own max-width keep it. Print documents are
+   excluded so invoices/waybills still print their full content. */
+@layer base {
+  @media screen {
+    table td:not([colspan]) {
+      max-width: 18rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    table td:not([colspan]) > p,
+    table td:not([colspan]) > div > p {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  @media print {
+    table td:not([colspan]) {
+      max-width: none;
+      overflow: visible;
+      text-overflow: clip;
+    }
+  }
+}
+
 /* ── Theme scrollbars (UI update #14) ───────────────────────────
    Firefox and Chromium 121+ use the standard properties; WebKit/Blink pick up
    the pseudo-elements. Kept in the base layer so the `.scrollbar-none` utility

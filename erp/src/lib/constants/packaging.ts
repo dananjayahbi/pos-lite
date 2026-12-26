@@ -1,8 +1,4 @@
-import {
-  PACKAGING_CATEGORIES,
-  type PackagingCategory,
-  type PackagingUnit,
-} from '@/lib/validators/packaging.validators';
+import { PACKAGING_CATEGORIES, type PackagingCategory } from '@/lib/validators/packaging.validators';
 
 /**
  * Packaging category + unit presentation contracts.
@@ -58,39 +54,47 @@ export function getPackagingCategoryLabel(key: string): string {
   return PACKAGING_CATEGORY_LABELS[key as PackagingCategory] ?? humanizePackagingCategoryKey(key);
 }
 
-export const PACKAGING_UNIT_LABELS: Record<PackagingUnit, string> = {
+/** Built-in labels for the system unit keys (and legacy enum keys). */
+export const PACKAGING_UNIT_LABELS: Record<string, string> = {
+  UNITS: 'Units',
   PIECE: 'Piece',
   ROLL: 'Roll',
   BOX: 'Box',
   METER: 'Meter',
 };
 
-export const PACKAGING_UNIT_SHORT_LABELS: Record<PackagingUnit, string> = {
+export const PACKAGING_UNIT_SHORT_LABELS: Record<string, string> = {
+  UNITS: 'pcs',
   PIECE: 'pcs',
   ROLL: 'rolls',
   BOX: 'boxes',
   METER: 'm',
 };
 
-export const PACKAGING_UNIT_PLURAL_LABELS: Record<PackagingUnit, string> = {
+export const PACKAGING_UNIT_PLURAL_LABELS: Record<string, string> = {
+  UNITS: 'pieces',
   PIECE: 'pieces',
   ROLL: 'rolls',
   BOX: 'boxes',
   METER: 'meters',
 };
 
-export function getPackagingUnitLabel(unit: string): string {
-  return PACKAGING_UNIT_LABELS[unit as PackagingUnit] ?? unit;
+export function getPackagingUnitLabel(unit: string, resolvedName?: string | null): string {
+  return resolvedName?.trim() || PACKAGING_UNIT_LABELS[unit] || unit;
 }
 
 /** Compact unit suffix for number inputs, e.g. "1.6" + METER → "1.6 m". */
-export function getPackagingUnitShortLabel(unit: string): string {
-  return PACKAGING_UNIT_SHORT_LABELS[unit as PackagingUnit] ?? unit.toLowerCase();
+export function getPackagingUnitShortLabel(unit: string, resolvedLabel?: string | null): string {
+  return resolvedLabel?.trim() || PACKAGING_UNIT_SHORT_LABELS[unit] || unit.toLowerCase();
 }
 
 /** Quantity with its unit, e.g. `formatPackagingQuantity(10, 'METER')` → "10 m". */
-export function formatPackagingQuantity(quantity: number, unit: string): string {
-  const suffix = getPackagingUnitShortLabel(unit);
+export function formatPackagingQuantity(
+  quantity: number,
+  unit: string,
+  resolvedLabel?: string | null,
+): string {
+  const suffix = getPackagingUnitShortLabel(unit, resolvedLabel);
   return suffix ? `${quantity} ${suffix}` : String(quantity);
 }
 

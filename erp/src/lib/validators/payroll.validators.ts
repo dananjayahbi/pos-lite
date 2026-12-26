@@ -24,7 +24,11 @@ export const GeneratePayrollSchema = z.object({
 /** Mark a generated run paid. */
 export const MarkPayrollPaidSchema = z.object({
   paymentAccountId: z.string().min(1, 'Select a payment account'),
-  paidDate: z.string().trim().optional(),
+  paidDate: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'paidDate must be YYYY-MM-DD')
+    .optional(),
 });
 
 export const PayrollSettingsSchema = z.object({

@@ -29,8 +29,7 @@ import {
   type PayrollSettings,
 } from '@/lib/payroll/payroll-settings';
 import {
-  isCalendarHoliday,
-  isWorkingDay,
+  summarizeScheduledAttendance,
   parseAttendanceCalendar,
 } from '@/lib/attendance/attendanceCalendar.core';
 import { assessPayrollRunReadiness } from '@/lib/payroll/run-readiness';
@@ -40,7 +39,7 @@ import {
   summarizeAttendanceCompleteness,
 } from '@/lib/payroll/attendance-completeness.core';
 import type { PayrollRunPaymentInfo } from '@/lib/payroll/payroll-run-status';
-import { validatePayrollMonth } from '@/lib/payroll/payroll-month.core';
+import { validatePayrollMonth, payrollMonthRangeDates } from '@/lib/payroll/payroll-month.core';
 import type {
   PayrollPreview,
   PayrollPreviewRow,
@@ -127,18 +126,17 @@ export async function buildPayrollPreview(
       ]);
 
       const override = overrideByUser.get(member.id);
-      // ARGUS #1242: only scheduled working days can be no-pay. A weekend or
-      // holiday punch (e.g. the owner's short Saturday punch) is never a day the
-      // company could have docked, even when a stale status says otherwise.
-      const scheduledDays = attendance.rows.filter(
-        (day) =>
-          isWorkingDay(day.date, attendanceCalendar) &&
-          !isCalendarHoliday(day.date, attendanceCalendar),
+      // ARGUS #1242: only scheduled working days can be no-pay/expected. A
+      // weekend or holiday punch/override (e.g. the owner's short Saturday
+      // punch) is never a day the company could have docked, and a manual
+      // weekday override counts as an attendance record.
+      const scheduledAttendance = summarizeScheduledAttendance(
+        attendance.rows,
+        attendanceCalendar,
       );
       const derivedNoPayDays = deriveNoPayDays(
-        scheduledDays.filter((day) => day.status === 'ABSENT' || day.status === 'INSUFFICIENT')
-          .length,
-        scheduledDays.filter((day) => day.status === 'HALF_DAY').length,
+        scheduledAttendance.absentDays,
+        scheduledAttendance.halfDays,
       );
       const noPayDays =
         override?.noPayDays !== undefined && Number.isFinite(override.noPayDays)
@@ -155,22 +153,9 @@ export async function buildPayrollPreview(
       // ARGUS #376: a scheduled working day without a punch is ABSENT in the
       // shared calendar; this measures whether the month has any attendance
       // evidence at all, so an empty month is not silently treated as normal.
-      const scheduledStatuses = new Set([
-        'PRESENT',
-        'ABSENT',
-        'INSUFFICIENT',
-        'LEAVE',
-        'HALF_DAY',
-      ]);
-      const expectedWorkingDays = attendance.rows.filter((day) =>
-        scheduledStatuses.has(day.status),
-      ).length;
-      const recordedDays = attendance.rows.filter(
-        (day) => day.punches > 0 || day.status === 'LEAVE',
-      ).length;
       const attendanceCompleteness = assessAttendanceCompleteness({
-        expectedWorkingDays,
-        recordedDays,
+        expectedWorkingDays: scheduledAttendance.expectedWorkingDays,
+        recordedDays: scheduledAttendance.recordedDays,
       });
 
       // ARGUS #379: there is no advance register, so the safe guard is to cap
@@ -392,13 +377,16 @@ export async function generatePayrollRun(input: GeneratePayrollInput) {
     },
   );
 
+  const payrollDates = payrollMonthRangeDates(preview.month);
   const run = await prisma.$transaction(async (tx) => {
     const created = await tx.payrollRun.create({
       data: {
         tenantId: input.tenantId,
         periodMonth: preview.month,
-        periodStart: new Date(preview.periodStart),
-        periodEnd: new Date(preview.periodEnd),
+        // @db.Date columns: plain UTC-midnight calendar dates, not local
+        // midnight (which shifted periodStart to the previous day in IST).
+        periodStart: payrollDates.periodStart,
+        periodEnd: payrollDates.periodEnd,
         workingDays: preview.workingDays,
         overtimeMultiplier: new Decimal(preview.overtimeMultiplier),
         employeeEpfRate: new Decimal(PAYROLL_STATUTORY_RATES.employeeEpf),
@@ -457,12 +445,23 @@ export async function generatePayrollRun(input: GeneratePayrollInput) {
     for (const row of preview.rows) {
       if (new Decimal(row.commissionAmount).lte(0)) continue;
 
+      const periodEnd = new Date(preview.periodEnd);
+      // Same eligibility rule as getCommissionSummaryForUser: commission is
+      // attributed by the sale accounting date (saleDate, else sale.createdAt),
+      // not by when the record row was created. Without this match a backdated
+      // sale paid on this run would not be reserved while a future-dated sale
+      // created earlier would be.
       const records = await tx.commissionRecord.findMany({
         where: {
           tenantId: input.tenantId,
           userId: row.userId,
-          createdAt: { lte: new Date(preview.periodEnd) },
-          sale: { status: { not: 'VOIDED' } },
+          sale: {
+            status: { not: 'VOIDED' },
+            OR: [
+              { saleDate: { lte: periodEnd } },
+              { saleDate: null, createdAt: { lte: periodEnd } },
+            ],
+          },
           OR: [
             { payoutId: null },
             { payout: { paymentAccountName: null } },
@@ -572,6 +571,17 @@ export async function markPayrollRunPaid(input: MarkPayrollPaidInput) {
   const marker = payrollPendingMarker(run.id);
 
   const expenseIds = await prisma.$transaction(async (tx) => {
+    // Claim the GENERATED -> PAID transition atomically inside the same
+    // transaction as the postings, so two concurrent "Mark paid" clicks cannot
+    // both create salary expenses for the same run.
+    const claimed = await tx.payrollRun.updateMany({
+      where: { id: run.id, tenantId: input.tenantId, status: 'GENERATED' },
+      data: { status: 'PAID' },
+    });
+    if (claimed.count === 0) {
+      throw ApiError.conflict('Payroll run is already paid or no longer generated');
+    }
+
     const payouts = await tx.commissionPayout.findMany({
       where: { tenantId: input.tenantId, paymentAccountName: marker },
       select: { id: true, userId: true, totalEarned: true },
@@ -652,11 +662,6 @@ export async function markPayrollRunPaid(input: MarkPayrollPaidInput) {
       }
     }
 
-    await tx.payrollRun.update({
-      where: { id: run.id },
-      data: { status: 'PAID' },
-    });
-
     return createdExpenseIds;
   });
 
@@ -712,6 +717,15 @@ export async function voidPayrollRun(input: {
   const marker = payrollPendingMarker(run.id);
 
   await prisma.$transaction(async (tx) => {
+    // Claim the GENERATED run atomically so a concurrent "Mark paid" cannot
+    // post expenses for a run that is being voided.
+    const removed = await tx.payrollRun.deleteMany({
+      where: { id: run.id, tenantId: input.tenantId, status: 'GENERATED' },
+    });
+    if (removed.count === 0) {
+      throw ApiError.conflict('Only a generated payroll run can be voided');
+    }
+
     const payouts = await tx.commissionPayout.findMany({
       where: { tenantId: input.tenantId, paymentAccountName: marker },
       select: { id: true },
@@ -727,9 +741,6 @@ export async function voidPayrollRun(input: {
         where: { tenantId: input.tenantId, id: { in: payoutIds } },
       });
     }
-
-    // PayrollItem rows cascade with the run.
-    await tx.payrollRun.delete({ where: { id: run.id } });
   });
 
   await createAuditLog({

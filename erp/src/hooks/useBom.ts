@@ -93,6 +93,8 @@ export interface ProductionHistoryItem {
   bomName: string;
   /** Batch number recorded with the production audit row, when available. */
   batchNumber: string | null;
+  /** Display unit of the finished variant (e.g. kg, pcs). */
+  variantUnitShortLabel?: string;
   /** Frozen recipe scaled by the produced quantity (ARGUS #259). */
   consumption: ProductionConsumptionItem[];
 }

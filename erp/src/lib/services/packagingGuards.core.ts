@@ -24,12 +24,17 @@ export interface PackagingDeleteGuardInput {
   quantityOnHand: number;
   /** Unit key, used only to make the message actionable. */
   unit?: string | undefined;
+  /** Resolved tenant short label for the unit, when available. */
+  unitShortLabel?: string | undefined;
 }
 
 export function assertPackagingItemDeletable(input: PackagingDeleteGuardInput): void {
   if (!packagingItemHasStock(input.quantityOnHand)) return;
 
-  const suffix = input.unit ? getPackagingUnitShortLabel(input.unit) : '';
+  const suffix = input.unit
+    ? input.unitShortLabel?.trim() ||
+      getPackagingUnitShortLabel(input.unit)
+    : '';
   throw new ApiError(
     409,
     'PACKAGING_HAS_STOCK',
@@ -43,6 +48,8 @@ export interface PackagingUnitChangeGuardInput {
   currentUnit: string;
   /** Requested unit; `undefined` means the payload did not touch it. */
   nextUnit?: string | undefined;
+  currentUnitShortLabel?: string | undefined;
+  nextUnitShortLabel?: string | undefined;
 }
 
 /**
@@ -55,8 +62,14 @@ export function assertPackagingUnitChangeable(input: PackagingUnitChangeGuardInp
   if (input.nextUnit === undefined || input.nextUnit === input.currentUnit) return;
   if (!packagingItemHasStock(input.quantityOnHand)) return;
 
-  const from = getPackagingUnitShortLabel(input.currentUnit) || input.currentUnit;
-  const to = getPackagingUnitShortLabel(input.nextUnit) || input.nextUnit;
+  const from =
+    input.currentUnitShortLabel?.trim() ||
+    getPackagingUnitShortLabel(input.currentUnit) ||
+    input.currentUnit;
+  const to =
+    input.nextUnitShortLabel?.trim() ||
+    getPackagingUnitShortLabel(input.nextUnit) ||
+    input.nextUnit;
   throw new ApiError(
     409,
     'PACKAGING_UNIT_LOCKED',

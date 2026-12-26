@@ -12,6 +12,7 @@ import {
 } from '@/lib/services/paymentAccount.service';
 import { computePurchaseOrderPayable } from '@/lib/services/purchaseOrderPayable.core';
 import { evaluatePurchaseOrderPayment } from '@/lib/services/purchaseOrderPaymentGuard.core';
+import { isAccountTypeAllowedForBehavior } from '@/lib/payments/payment-method-rules';
 
 /**
  * Settling a purchase order from a payment account.
@@ -108,7 +109,13 @@ export async function payPurchaseOrder(
 
     const account = await tx.paymentAccount.findFirst({
       where: { id: input.paymentAccountId, tenantId },
-      select: { id: true, name: true, status: true },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        type: true,
+        pettyCashFund: { select: { id: true } },
+      },
     });
 
     if (!account) {
@@ -116,6 +123,34 @@ export async function payPurchaseOrder(
     }
     if (account.status !== 'ACTIVE') {
       throw new ApiError(409, 'CONFLICT', `Account "${account.name}" is closed`);
+    }
+
+    // Supplier settlements must use an account assigned to an active outgoing
+    // (OUTBOUND/BOTH) payment method. Without this a COD clearing / courier
+    // account (or a petty-cash float) could settle a purchase order.
+    const outboundMappings = account.pettyCashFund
+      ? []
+      : await tx.paymentMethodAccount.findMany({
+          where: {
+            tenantId,
+            accountId: account.id,
+            method: {
+              tenantId,
+              isActive: true,
+              direction: { in: ['OUTBOUND', 'BOTH'] },
+            },
+          },
+          select: { method: { select: { behavior: true } } },
+        });
+    const eligibleForSupplierPayment = outboundMappings.some((mapping) =>
+      isAccountTypeAllowedForBehavior(account.type, mapping.method.behavior),
+    );
+    if (!eligibleForSupplierPayment) {
+      throw new ApiError(
+        422,
+        'PAYMENT_ACCOUNT_NOT_ELIGIBLE',
+        'Choose an active account assigned to an outgoing payment method (for example Cash Drawer or Business Bank Account)',
+      );
     }
 
     // Read the paid total through THIS transaction, after the row lock, so the

@@ -605,7 +605,8 @@ export async function produceGoods(
   quantity: number,
   note?: string | undefined,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction(
+    async (tx) => {
     const bom = await findOwnedBom(tx, tenantId, bomId);
     assertFinishedGoodsLive(bom);
     if (!bom.isActive) throw new Error('BOM_INACTIVE');
@@ -767,7 +768,12 @@ export async function produceGoods(
       materialCost,
       consumption,
     };
-  });
+  },
+    // Production locks raw materials, creates the log + batch, adjusts finished
+    // goods stock and writes the movement. With a remote database that can take
+    // more than Prisma's default 5s transaction window.
+    { maxWait: 15_000, timeout: 60_000 },
+  );
 }
 
 // ── Production history ───────────────────────────────────────────────────────
@@ -796,6 +802,8 @@ export interface ProductionHistoryItem {
   batchNumber: string | null;
   /** Frozen recipe scaled by the produced quantity (ARGUS #259). */
   consumption: ProductionConsumptionItem[];
+  /** Display unit of the finished variant (e.g. kg, pcs). */
+  variantUnitShortLabel?: string;
 }
 
 export async function listProductionLogs(
@@ -828,7 +836,7 @@ export async function listProductionLogs(
           },
         },
         variant: {
-          select: { sku: true, product: { select: { name: true } } },
+          select: { sku: true, unit: true, product: { select: { name: true } } },
         },
         actor: { select: { email: true } },
       },
@@ -889,6 +897,10 @@ export async function listProductionLogs(
       actorName: staffDisplayName(row.actor.email),
       variantSku: row.variant.sku,
       variantName: row.variant.product.name,
+      variantUnitShortLabel: resolveRawMaterialUnitLabels(
+        unitCatalog,
+        row.variant.unit,
+      ).shortLabel,
       bomName: row.bom.name,
       batchNumber: batchNumberByLogId.get(row.id) ?? null,
       consumption,

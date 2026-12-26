@@ -27,6 +27,7 @@ export default async function PurchaseOrderDetailPage({
   }
 
   const canApprove = hasPermission(session.user, PERMISSIONS.SUPPLIER.approvePurchaseOrder);
+  const canSettle = hasPermission(session.user, PERMISSIONS.PAYMENT_ACCOUNT.settlePurchaseOrder);
 
-  return <PurchaseOrderDetailClient poId={poId} canApprove={canApprove} />;
+  return <PurchaseOrderDetailClient poId={poId} canApprove={canApprove} canSettle={canSettle} />;
 }

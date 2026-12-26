@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   currentPayrollMonth,
+  payrollMonthRangeDates,
   validatePayrollMonth,
 } from '@/lib/payroll/payroll-month.core';
 
@@ -34,5 +35,15 @@ describe('payroll month contract', () => {
     expect(validatePayrollMonth('2027-01', january).ok).toBe(true);
     expect(validatePayrollMonth('2026-12', january).ok).toBe(true);
     expect(validatePayrollMonth('2027-02', january).ok).toBe(false);
+  });
+
+  it('builds UTC-midnight @db.Date bounds from the month key, not local midnight', () => {
+    const december = payrollMonthRangeDates('2026-12');
+    expect(december.periodStart.toISOString()).toBe('2026-12-01T00:00:00.000Z');
+    expect(december.periodEnd.toISOString()).toBe('2026-12-31T00:00:00.000Z');
+
+    const leapFebruary = payrollMonthRangeDates('2028-02');
+    expect(leapFebruary.periodStart.toISOString()).toBe('2028-02-01T00:00:00.000Z');
+    expect(leapFebruary.periodEnd.toISOString()).toBe('2028-02-29T00:00:00.000Z');
   });
 });

@@ -68,13 +68,19 @@ export function AttendanceAdjustDialog({
 }: AttendanceAdjustDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg overflow-x-hidden">
         {open && row && (
-          <div className="space-y-4">
-            <DialogHeader>
+          <div className="min-w-0 space-y-4">
+            <DialogHeader className="min-w-0">
               <DialogTitle className="font-display">Clock Times</DialogTitle>
               <DialogDescription className="font-body text-sm text-mist-ink">
-                {staffDisplayName(row.email)} · {formatAttendanceDayLabel(date)}
+                <span
+                  className="block max-w-full truncate"
+                  title={staffDisplayName(row.email)}
+                >
+                  {staffDisplayName(row.email)}
+                </span>
+                <span className="block">{formatAttendanceDayLabel(date)}</span>
               </DialogDescription>
             </DialogHeader>
 

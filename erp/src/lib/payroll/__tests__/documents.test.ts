@@ -109,6 +109,12 @@ describe('payroll documents', () => {
     expect(text).not.toContain('Employee ID');
     expect(text).toContain('EPF No.');
     expect(text).toContain('Total deductions');
+
+    // The footer uses plain ASCII (no U+2212) so the standard Helvetica font
+    // keeps one-byte encoding and wraps inside the page instead of clipping.
+    expect(text).toContain('Net salary = Gross salary - Total deductions');
+    expect(text).not.toMatch(/\0N\0e\0t/);
+    expect(text).toContain('deducted from the employee.');
   });
 
   it('renders bank salary worksheets in Excel and PDF', () => {

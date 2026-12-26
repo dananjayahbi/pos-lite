@@ -49,7 +49,7 @@ function PackagingAdjustForm({
   const parsed = level.trim() === '' ? Number.NaN : Number(level);
   const delta = Number.isFinite(parsed) ? Math.trunc(parsed) - current : 0;
   const invalid = !Number.isFinite(parsed) || parsed < 0 || delta === 0;
-  const suffix = getPackagingUnitShortLabel(item.unit);
+  const suffix = getPackagingUnitShortLabel(item.unit, item.unitShortLabel);
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -77,7 +77,7 @@ function PackagingAdjustForm({
           <div className="border-espresso/10 bg-espresso/[0.03] flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
             <span className="text-espresso/60 text-sm">Current stock</span>
             <span className="text-espresso text-sm font-semibold">
-              {formatPackagingQuantity(current, item.unit)}
+              {formatPackagingQuantity(current, item.unit, item.unitShortLabel)}
             </span>
           </div>
 

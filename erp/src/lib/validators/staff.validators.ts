@@ -53,6 +53,27 @@ const OptionalCommissionRateSchema = z
 const optionalText = (max: number) => z.string().trim().max(max).optional();
 
 /**
+ * Reject keyboard-mash values such as "Aaaaaaaaaa..." that used to stretch
+ * payroll/attendance messages across the whole screen.
+ */
+const REPEATED_CHARACTER_RUN = /(.)\1{9,}/i;
+
+const StaffEmailSchema = z
+  .string()
+  .trim()
+  .max(254, 'Email address is too long')
+  .email('Invalid email address')
+  .refine((value) => {
+    const localPart = value.split('@')[0] ?? '';
+    return localPart.length <= 64 && !REPEATED_CHARACTER_RUN.test(localPart);
+  }, 'Enter a valid email address');
+
+const OptionalStaffNameSchema = optionalText(100).refine(
+  (value) => value === undefined || !REPEATED_CHARACTER_RUN.test(value),
+  'Enter a valid name',
+);
+
+/**
  * Optional salary/allowance input. Accepts a number or decimal string, allows
  * an empty string (clear on update), and bounds the Decimal(12,2) column.
  */
@@ -97,7 +118,7 @@ const ContactNumberSchema = z
   );
 
 const staffProfileFields = {
-  fullName: optionalText(100),
+  fullName: OptionalStaffNameSchema,
   nic: NicSchema,
   contactNumber: ContactNumberSchema,
   address: optionalText(500),
@@ -112,7 +133,7 @@ const staffProfileFields = {
 
 export const CreateStaffSchema = z
   .object({
-    email: z.string().email('Invalid email address'),
+    email: StaffEmailSchema,
     role: StaffRole.optional(),
     customRoleId: z.string().min(1).optional(),
     commissionRate: OptionalCommissionRateSchema,
@@ -129,7 +150,7 @@ export const CreateStaffSchema = z
   });
 
 export const UpdateStaffSchema = z.object({
-  email: z.string().email('Invalid email address').optional(),
+  email: StaffEmailSchema.optional(),
   role: StaffRole.optional(),
   customRoleId: z.string().min(1).nullable().optional(),
   isActive: z.boolean().optional(),

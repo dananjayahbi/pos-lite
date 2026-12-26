@@ -125,6 +125,8 @@ export interface PackagingItemRow {
   categoryName?: string;
   sku?: string | null;
   unit: string;
+  unitName?: string | undefined;
+  unitShortLabel?: string | undefined;
   quantityOnHand: number;
   lowStockThreshold: number;
   autoDeduct: boolean;
@@ -168,6 +170,8 @@ export interface PackagingDispatchOption {
   id: string;
   name: string;
   unit: string;
+  unitName?: string | undefined;
+  unitShortLabel?: string | undefined;
   quantityOnHand: number;
   autoDeduct: boolean;
   consumptionPerParcel: string | null;

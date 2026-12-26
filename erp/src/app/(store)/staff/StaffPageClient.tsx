@@ -675,12 +675,21 @@ export default function StaffPage({ canManage }: { canManage: boolean }) {
                   member.role,
                   Boolean(sessionCustomRoleId),
                 );
+                const displayName = member.fullName ?? staffDisplayName(member.email);
                 return (
                 <TableRow key={member.id}>
-                  <TableCell className="font-medium">
-                    {member.fullName ?? staffDisplayName(member.email)}
+                  <TableCell
+                    className="max-w-[220px] truncate font-medium"
+                    title={displayName}
+                  >
+                    {displayName}
                   </TableCell>
-                  <TableCell className="text-sm text-sand-ink">{member.email}</TableCell>
+                  <TableCell
+                    className="max-w-[220px] truncate text-sm text-sand-ink"
+                    title={member.email}
+                  >
+                    {member.email}
+                  </TableCell>
                   <TableCell className="font-mono text-sm">
                     {member.contactNumber ?? '-'}
                   </TableCell>

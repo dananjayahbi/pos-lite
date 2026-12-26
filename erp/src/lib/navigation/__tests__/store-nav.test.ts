@@ -62,7 +62,6 @@ const EXPECTED_HREFS = [
   '/payment-accounts',
   '/delivery/reconciliation',
   '/reports',
-  '/reports/saved',
   '/settings/audit-log',
   '/settings/users',
   '/settings/hardware',

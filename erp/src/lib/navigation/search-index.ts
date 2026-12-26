@@ -110,7 +110,7 @@ export const NAV_SEARCH_INDEX: NavSearchEntry[] = [
   { title: 'Staff Performance', path: '/reports/staff-performance', description: 'Staff sales performance report.', keywords: ['performance'], group: 'Reports', permission: 'report:view_sales' },
   { title: 'Return Rate', path: '/reports/return-rate', description: 'Return rate analytics.', keywords: ['returns'], group: 'Reports', permission: 'report:view_sales' },
   { title: 'Zero-Value Audit', path: '/reports/zero-value-sales', description: 'Audit of zero-value sales.', keywords: ['zero', 'audit'], group: 'Reports', permission: 'report:view_zero_value' },
-  { title: 'Recovery Performance', path: '/reports/recovery-staff-performance', description: 'COD recovery performance by staff.', keywords: ['recovery', 'cod'], group: 'Reports', permission: 'report:view_recovery' },
+  { title: 'Recovery Performance', path: '/reports/recovery-staff-performance', description: 'COD recovery performance by staff.', keywords: ['recovery', 'cod'], group: 'Delivery & Courier', permission: 'report:view_recovery' },
   { title: 'Saved Reports', path: '/reports/saved', description: 'Open previously saved report filters.', keywords: ['saved', 'filters'], group: 'Reports', permission: 'report:view_sales' },
 
   // ── Settings ──────────────────────────────────────────────────

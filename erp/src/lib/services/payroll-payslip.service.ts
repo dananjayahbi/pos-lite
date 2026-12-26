@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { ApiError } from '@/lib/api/errors';
 import { generatePayrollPayslipPdf } from '@/lib/payroll/payslip-pdf';
+import { payrollMonthLabel } from '@/lib/payroll/payroll-month.core';
 
 type PayrollRunWithItems = Awaited<
   ReturnType<typeof import('@/lib/services/payroll.service').getPayrollRun>
@@ -15,10 +16,6 @@ export function tenantDetails(settings: unknown): { address: string; phone: stri
     address: typeof source.address === 'string' ? source.address : '',
     phone: typeof source.phoneNumber === 'string' ? source.phoneNumber : '',
   };
-}
-
-function periodLabel(periodStart: Date): string {
-  return periodStart.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 }
 
 /** Build the branded PDF for one payroll item, resolving tenant branding. */
@@ -43,7 +40,7 @@ export async function buildPayrollPayslip(
       phone: details.phone,
       logoUrl: tenant.logoUrl,
     },
-    periodLabel: periodLabel(new Date(run.periodStart)),
+    periodLabel: payrollMonthLabel(run.periodMonth),
     periodMonth: run.periodMonth,
     rates: {
       employeeEpf: Number(run.employeeEpfRate),
@@ -75,7 +72,9 @@ export async function buildPayrollPayslip(
       employerEtf: item.employerEtf.toString(),
       netSalary: item.netSalary.toString(),
     },
-    generatedAt: new Date(),
+    // Payslips are immutable snapshots of the run, so use the run's issue
+    // timestamp instead of changing "Generated" on every re-download.
+    generatedAt: run.generatedAt,
   });
 
   return { pdf, item };

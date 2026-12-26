@@ -268,18 +268,18 @@ export function GoodsReceivingForm({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-mist/40 overflow-x-auto">
-        <Table className="[&_th]:px-1.5 [&_td]:px-1.5">
+      <div className="border-mist/40 overflow-x-auto rounded-lg border">
+        <Table className="min-w-[980px] [&_td]:px-3 [&_td]:py-3 [&_th]:px-3 [&_th]:py-2.5">
           <TableHeader>
-            <TableRow>
-              <TableHead>Item</TableHead>
-              <TableHead className="text-center">Ordered</TableHead>
-              <TableHead className="text-center">Received</TableHead>
-              <TableHead className="text-center">Remaining</TableHead>
-              <TableHead className="text-center">This Receiving</TableHead>
+            <TableRow className="bg-linen/40 hover:bg-linen/40">
+              <TableHead className="min-w-[240px]">Item</TableHead>
+              <TableHead className="min-w-[88px] text-center">Ordered</TableHead>
+              <TableHead className="min-w-[88px] text-center">Received</TableHead>
+              <TableHead className="min-w-[96px] text-center">Remaining</TableHead>
+              <TableHead className="min-w-[190px] text-center">This Receiving</TableHead>
               {/* M16-02 (BUG-49): batch/expiry traceability capture point. */}
-              <TableHead className="text-left">Batch / Expiry</TableHead>
-              <TableHead className="text-right">Actual Cost</TableHead>
+              <TableHead className="min-w-[200px] text-left">Batch / Expiry</TableHead>
+              <TableHead className="min-w-[130px] text-right">Actual Cost</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -297,40 +297,46 @@ export function GoodsReceivingForm({
               const remainingDisplay = Number.isInteger(remaining) ? remaining : Number(remaining.toFixed(4));
 
               return (
-                <TableRow key={line.id}>
-                  <TableCell>
-                    <p className="font-medium text-espresso">{line.productNameSnapshot}</p>
-                    <p className="text-xs text-muted-foreground">
+                <TableRow key={line.id} className="align-middle">
+                  <TableCell className="max-w-[320px] whitespace-normal">
+                    <p className="text-espresso font-medium">{line.productNameSnapshot}</p>
+                    <p className="text-muted-foreground text-xs">
                       {isRawMaterial ? 'Raw material' : line.variantDescriptionSnapshot}
                     </p>
-                    <p className="text-[11px] font-mono text-mist-ink mt-1">
+                    <p className="text-mist-ink mt-1 font-mono text-[11px]">
                       {isRawMaterial
                         ? `Unit ${unit}`
                         : `SKU ${line.variant?.sku ?? ''}${unit ? ` · ${unit}` : ''}`}
                     </p>
                   </TableCell>
-                  <TableCell className="text-center">
+                  <TableCell className="text-center font-mono text-sm tabular-nums">
                     {line.orderedQty}
-                    {unitSuffix}
+                    {unitSuffix && (
+                      <span className="text-mist-ink ml-1 text-xs">{unitSuffix.trim()}</span>
+                    )}
                   </TableCell>
-                  <TableCell className="text-center">
+                  <TableCell className="text-center font-mono text-sm tabular-nums">
                     {line.receivedQty}
-                    {unitSuffix}
+                    {unitSuffix && (
+                      <span className="text-mist-ink ml-1 text-xs">{unitSuffix.trim()}</span>
+                    )}
                   </TableCell>
-                  <TableCell className="text-center font-medium text-amber-600">
+                  <TableCell className="text-center font-mono text-sm font-medium text-amber-600 tabular-nums">
                     {remainingDisplay}
-                    {unitSuffix}
+                    {unitSuffix && (
+                      <span className="text-mist-ink ml-1 text-xs">{unitSuffix.trim()}</span>
+                    )}
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center justify-center gap-1">
+                    <div className="flex items-center justify-center gap-1.5">
                       <Button
                         type="button"
                         variant="outline"
                         size="icon"
-                        className="h-8 w-8"
+                        className="h-8 w-8 shrink-0"
                         disabled={thisQty <= 0 || submitting}
                         onClick={() => updateQty(line.id, Math.max(0, thisQty - 1))}
-                        aria-label="Decrease quantity"
+                        aria-label={`Decrease receiving quantity for ${line.productNameSnapshot}`}
                       >
                         <Minus className="h-3 w-3" />
                       </Button>
@@ -339,11 +345,12 @@ export function GoodsReceivingForm({
                           type="number"
                           inputMode="decimal"
                           step="any"
-                          className="w-20 text-center h-8 font-mono"
+                          className="h-8 w-24 text-center font-mono"
                           min={0}
                           max={remaining}
                           value={entry?.thisQtyInput ?? ''}
                           disabled={submitting}
+                          aria-label={`This receiving quantity for ${line.productNameSnapshot}`}
                           onChange={(e) => {
                             const text = e.target.value;
                             const value = Number.parseFloat(text);
@@ -355,11 +362,12 @@ export function GoodsReceivingForm({
                       ) : (
                         <Input
                           type="number"
-                          className="w-16 text-center h-8 font-mono"
+                          className="h-8 w-20 text-center font-mono"
                           min={0}
                           max={remaining}
                           value={thisQty}
                           disabled={submitting}
+                          aria-label={`This receiving quantity for ${line.productNameSnapshot}`}
                           onChange={(e) => {
                             const value = Number.parseInt(e.target.value, 10);
                             if (Number.isNaN(value)) {
@@ -375,19 +383,19 @@ export function GoodsReceivingForm({
                         type="button"
                         variant="outline"
                         size="icon"
-                        className="h-8 w-8"
+                        className="h-8 w-8 shrink-0"
                         disabled={thisQty >= remaining || submitting}
                         onClick={() => updateQty(line.id, Math.min(remaining, thisQty + 1))}
-                        aria-label="Increase quantity"
+                        aria-label={`Increase receiving quantity for ${line.productNameSnapshot}`}
                       >
                         <Plus className="h-3 w-3" />
                       </Button>
                     </div>
                   </TableCell>
                   {/* M16-02 (BUG-49): modular per-line batch/expiry subcomponent. */}
-                  <TableCell className="align-top pt-3">
+                  <TableCell className="align-middle">
                     {isRawMaterial ? (
-                      <span className="font-body text-xs text-mist-ink">
+                      <span className="font-body text-mist-ink text-xs">
                         Not tracked for raw materials
                       </span>
                     ) : (
@@ -401,13 +409,14 @@ export function GoodsReceivingForm({
                       />
                     )}
                   </TableCell>
-                  <TableCell className="text-right align-top pt-3">
+                  <TableCell className="align-middle text-right">
                     <Input
                       type="text"
                       inputMode="decimal"
-                      className="w-24 text-right h-8 font-mono ml-auto"
+                      className="ml-auto h-8 w-24 text-right font-mono"
                       value={entry?.actualCostPrice ?? ''}
                       disabled={submitting}
+                      aria-label={`Actual cost price for ${line.productNameSnapshot}`}
                       onChange={(e) => updateCostPrice(line.id, e.target.value)}
                     />
                   </TableCell>
@@ -418,20 +427,20 @@ export function GoodsReceivingForm({
         </Table>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-lg border border-mist/40 bg-linen/50 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-sm font-medium text-espresso">
+      <div className="border-mist/40 bg-linen/50 flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <p className="text-espresso text-sm font-medium">
             {lineCount > 0
               ? `Receiving ${lineCount} line${lineCount === 1 ? '' : 's'}`
               : 'Enter quantities to receive'}
           </p>
-          <p className="text-xs text-mist-ink mt-1">
-            Adjust actual cost prices only when the supplier invoice differs from the expected amount.
-            Batch number and expiry date are optional - fill them in to keep the received goods
-            traceable in Inventory → Batches.
+          <p className="text-mist-ink mt-1 text-xs leading-relaxed">
+            Adjust actual cost prices only when the supplier invoice differs from the expected
+            amount. Batch number and expiry date are optional - fill them in to keep the
+            received goods traceable in Inventory → Batches.
           </p>
         </div>
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
           {onCancel ? (
             <Button variant="outline" onClick={onCancel} disabled={submitting}>
               {cancelLabel}

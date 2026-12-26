@@ -30,8 +30,15 @@ export interface FactoryOutputStats {
   finishedGoodsValue: number;
 }
 
+import { roundQuantity } from '@/lib/units/quantity.core';
+
 function nonNegative(value: number): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/** Quantities allow up to four decimals (kg/L finished goods). */
+function quantity(value: number): number {
+  return roundQuantity(nonNegative(value));
 }
 
 /** Round money to the two-decimal scale used by the rest of the app. */
@@ -41,12 +48,12 @@ function money(value: number): number {
 
 export function summarizeFactoryOutput(input: FactoryOutputStatsInput): FactoryOutputStats {
   const productionRunCount = Math.trunc(nonNegative(input.productionRunCount));
-  const totalProduced = Math.trunc(nonNegative(input.totalProduced));
+  const totalProduced = quantity(input.totalProduced);
 
   let finishedGoodsUnits = 0;
   let finishedGoodsValue = 0;
   for (const row of input.finishedGoods) {
-    const units = Math.trunc(nonNegative(row.stockQuantity));
+    const units = quantity(row.stockQuantity);
     finishedGoodsUnits += units;
     finishedGoodsValue += units * nonNegative(row.costPrice);
   }
@@ -59,7 +66,7 @@ export function summarizeFactoryOutput(input: FactoryOutputStatsInput): FactoryO
       productionRunCount > 0
         ? Math.round((totalProduced / productionRunCount) * 100) / 100
         : 0,
-    finishedGoodsUnits,
+    finishedGoodsUnits: quantity(finishedGoodsUnits),
     finishedGoodsValue: money(finishedGoodsValue),
   };
 }

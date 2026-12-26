@@ -27,11 +27,8 @@ import {
 } from '@/components/ui/select';
 import { PackagingCategoryEditor } from '@/components/delivery/packaging/PackagingCategoryEditor';
 import { usePackagingCategories, type PackagingItemRow } from '@/hooks/delivery/usePackaging';
-import {
-  CreatePackagingItemSchema,
-  PACKAGING_UNITS,
-  type PackagingUnit,
-} from '@/lib/validators/packaging.validators';
+import { useRawMaterialUnits } from '@/hooks/useRawMaterialUnits';
+import { CreatePackagingItemSchema } from '@/lib/validators/packaging.validators';
 import {
   getPackagingUnitLabel,
   getPackagingUnitShortLabel,
@@ -54,15 +51,13 @@ interface PackagingItemFormDialogProps {
   onAdjustStock?: (item: PackagingItemRow) => void;
 }
 
-const UNITS: PackagingUnit[] = [...PACKAGING_UNITS];
-
 function emptyDefaults(): FormInput {
   return {
     category: 'OTHER',
     name: '',
     sku: '',
     autoGenerateSku: true,
-    unit: 'PIECE',
+    unit: 'UNITS',
     quantityOnHand: 0,
     lowStockThreshold: 0,
     autoDeduct: false,
@@ -76,7 +71,7 @@ function itemDefaults(item: PackagingItemRow): FormInput {
     name: item.name,
     sku: item.sku ?? '',
     autoGenerateSku: false,
-    unit: item.unit as PackagingUnit,
+    unit: item.unit,
     quantityOnHand: item.quantityOnHand,
     lowStockThreshold: item.lowStockThreshold,
     autoDeduct: item.autoDeduct,
@@ -99,6 +94,8 @@ export function PackagingItemFormDialog({
 }: PackagingItemFormDialogProps) {
   const isEdit = Boolean(item);
   const { data: categories } = usePackagingCategories();
+  const { data: unitsData } = useRawMaterialUnits();
+  const unitOptions = (unitsData?.data ?? []).filter((unit) => unit.isActive);
   const [showCategoryEditor, setShowCategoryEditor] = useState(false);
 
   const form = useForm<FormInput, unknown, z.output<typeof CreatePackagingItemSchema>>({
@@ -122,10 +119,14 @@ export function PackagingItemFormDialog({
     }
   }, [categories, form]);
 
-  const unit = (form.watch('unit') ?? 'PIECE') as PackagingUnit;
+  const unit = form.watch('unit') ?? 'UNITS';
   // ARGUS #1195: mirror the server rule - no unit change while stock is held.
   const unitLocked = isEdit && (item?.quantityOnHand ?? 0) > 0;
-  const suffix = getPackagingUnitShortLabel(unit);
+  const selectedUnitOption = unitOptions.find((option) => option.key === unit);
+  const suffix =
+    selectedUnitOption?.shortLabel ??
+    item?.unitShortLabel ??
+    getPackagingUnitShortLabel(unit);
   const perParcelValue = form.watch('consumptionPerParcel');
   const perParcelRate =
     perParcelValue != null && Number.isFinite(Number(perParcelValue))
@@ -151,7 +152,7 @@ export function PackagingItemFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display">
             {isEdit ? 'Edit Packaging Item' : 'Add Packaging Item'}
@@ -165,8 +166,8 @@ export function PackagingItemFormDialog({
 
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 gap-2">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex h-7 items-center justify-between gap-2">
                 <Label>Category</Label>
                 <Button
                   type="button"
@@ -183,7 +184,7 @@ export function PackagingItemFormDialog({
                 value={form.watch('category') ?? ''}
                 onValueChange={(v) => form.setValue('category', v, { shouldValidate: true })}
               >
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -195,24 +196,30 @@ export function PackagingItemFormDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1.5">
-              <Label>Unit</Label>
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex h-7 items-center">
+                <Label>Unit</Label>
+              </div>
               {/* ARGUS #1195: the server refuses a unit change while stock is
                   on hand (it would reinterpret the units); mirror that here. */}
               <Select
                 value={form.watch('unit') ?? ''}
                 disabled={unitLocked}
-                onValueChange={(v) => form.setValue('unit', v as PackagingUnit)}
+                onValueChange={(v) => form.setValue('unit', v)}
               >
-                <SelectTrigger>
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select unit" />
                 </SelectTrigger>
                 <SelectContent>
-                  {UNITS.map((opt) => (
-                    <SelectItem key={opt} value={opt}>
-                      {getPackagingUnitLabel(opt)}
-                    </SelectItem>
-                  ))}
+                  {unitOptions.length > 0 ? (
+                    unitOptions.map((opt) => (
+                      <SelectItem key={opt.key} value={opt.key}>
+                        {opt.name}
+                      </SelectItem>
+                    ))
+                  ) : (
+                    <SelectItem value="UNITS">{getPackagingUnitLabel('UNITS')}</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
               {unitLocked ? (
@@ -263,17 +270,21 @@ export function PackagingItemFormDialog({
             )}
           </div>
 
-          {/* `items-end` keeps the three inputs on one baseline when a long
-              unit suffix wraps one of the labels onto a second line. */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 items-end gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor={isEdit ? undefined : 'pkg-qty'}>
+          {/* Keep the three inputs top-aligned; the opening-stock note lives
+              below the grid so it cannot push one field out of line. */}
+          <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor={isEdit ? undefined : 'pkg-qty'} className="whitespace-nowrap">
                 On Hand{suffix ? ` (${suffix})` : ''}
               </Label>
               {isEdit ? (
                 <>
                   <div className="border-espresso/10 bg-espresso/[0.03] text-espresso flex h-9 items-center rounded-md border px-3 font-mono text-sm">
-                    {formatPackagingQuantity(item?.quantityOnHand ?? 0, item?.unit ?? unit)}
+                    {formatPackagingQuantity(
+                      item?.quantityOnHand ?? 0,
+                      item?.unit ?? unit,
+                      item?.unitShortLabel ?? selectedUnitOption?.shortLabel,
+                    )}
                   </div>
                   {onAdjustStock && item ? (
                     <Button
@@ -295,9 +306,6 @@ export function PackagingItemFormDialog({
                     min={0}
                     {...form.register('quantityOnHand')}
                   />
-                  <p className="text-espresso/40 text-[11px]">
-                    Opening stock - later changes use Adjust.
-                  </p>
                   {/* ARGUS #1193: a negative opening quantity used to be
                       refused silently by the resolver. */}
                   {form.formState.errors.quantityOnHand && (
@@ -308,8 +316,10 @@ export function PackagingItemFormDialog({
                 </>
               )}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pkg-threshold">Low Stock At{suffix ? ` (${suffix})` : ''}</Label>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="pkg-threshold" className="whitespace-nowrap">
+                Low Stock At{suffix ? ` (${suffix})` : ''}
+              </Label>
               <Input
                 id="pkg-threshold"
                 type="number"
@@ -323,8 +333,10 @@ export function PackagingItemFormDialog({
                 </p>
               )}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pkg-per-parcel">Per Parcel{suffix ? ` (${suffix})` : ''}</Label>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="pkg-per-parcel" className="whitespace-nowrap">
+                Per Parcel{suffix ? ` (${suffix})` : ''}
+              </Label>
               <Input
                 id="pkg-per-parcel"
                 type="number"
@@ -340,17 +352,27 @@ export function PackagingItemFormDialog({
                   {form.formState.errors.consumptionPerParcel.message}
                 </p>
               )}
-              {perParcelRate && perParcelRate.effective > 0 ? (
-                <p className="text-espresso/50 text-xs">
-                  Dispatch deducts {formatPackagingQuantity(perParcelRate.effective, unit)} per
-                  parcel
-                  {perParcelRate.rounded
-                    ? ` (rounded up from ${perParcelRate.configured}).`
-                    : '.'}
-                </p>
-              ) : null}
             </div>
           </div>
+          {!isEdit ? (
+            <p className="text-espresso/40 -mt-2 text-[11px]">
+              Opening stock - later changes use Adjust.
+            </p>
+          ) : null}
+          {perParcelRate && perParcelRate.effective > 0 ? (
+            <p className="text-espresso/50 -mt-2 text-xs">
+              Dispatch deducts{' '}
+              {formatPackagingQuantity(
+                perParcelRate.effective,
+                unit,
+                selectedUnitOption?.shortLabel ?? item?.unitShortLabel,
+              )}{' '}
+              per parcel
+              {perParcelRate.rounded
+                ? ` (rounded up from ${perParcelRate.configured}).`
+                : '.'}
+            </p>
+          ) : null}
 
           <label className="text-espresso flex items-center gap-2 text-sm">
             <Checkbox

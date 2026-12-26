@@ -9,6 +9,7 @@ import {
   isWorkingDay,
   normalizeAttendanceCalendar,
   parseAttendanceCalendar,
+  summarizeScheduledAttendance,
   type AttendanceCalendarSettings,
 } from '@/lib/attendance/attendanceCalendar.core';
 import { deriveNoPayDays } from '@/lib/payroll/calculations';
@@ -184,6 +185,40 @@ describe('deriveAttendanceStatus', () => {
   it('marks days before employment as off, not absent', () => {
     expect(status(MONDAY, { employedFrom: '2026-11-18' })).toBe('OFF');
     expect(status('2026-11-19', { employedFrom: '2026-11-18' })).toBe('ABSENT');
+  });
+});
+
+describe('summarizeScheduledAttendance', () => {
+  it('ignores weekend/future rows and counts manual weekday overrides as recorded', () => {
+    // Mon 16 Nov 2026 .. Sun 22 Nov 2026, today Fri 20.
+    const rows = [
+      { date: '2026-11-16', status: 'PRESENT' as const, punches: 1, hasOverride: false },
+      { date: '2026-11-17', status: 'ABSENT' as const, punches: 0, hasOverride: false },
+      { date: '2026-11-18', status: 'HALF_DAY' as const, punches: 0, hasOverride: true },
+      { date: '2026-11-19', status: 'ABSENT' as const, punches: 0, hasOverride: true },
+      { date: '2026-11-20', status: 'SCHEDULED' as const, punches: 0, hasOverride: false },
+      { date: '2026-11-21', status: 'HALF_DAY' as const, punches: 0, hasOverride: true },
+      { date: '2026-11-22', status: 'ABSENT' as const, punches: 0, hasOverride: true },
+    ];
+    expect(summarizeScheduledAttendance(rows, MON_FRI)).toEqual({
+      expectedWorkingDays: 4,
+      recordedDays: 3,
+      absentDays: 2,
+      halfDays: 1,
+    });
+  });
+
+  it('does not count a short weekend punch as an expected or recorded working day', () => {
+    const rows = [
+      { date: '2026-11-16', status: 'ABSENT' as const, punches: 0, hasOverride: false },
+      { date: '2026-11-21', status: 'OFF' as const, punches: 1, hasOverride: false },
+    ];
+    expect(summarizeScheduledAttendance(rows, MON_FRI)).toEqual({
+      expectedWorkingDays: 1,
+      recordedDays: 0,
+      absentDays: 1,
+      halfDays: 0,
+    });
   });
 });
 

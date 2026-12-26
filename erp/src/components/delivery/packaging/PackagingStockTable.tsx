@@ -92,15 +92,23 @@ export function PackagingStockTable({
                 </td>
                 <td className="text-espresso/60 px-4 py-3 font-mono text-xs">{item.sku ?? '-'}</td>
                 <td className="text-espresso/60 px-4 py-3 text-sm">
-                  {getPackagingUnitLabel(item.unit)}
+                  {item.unitName ?? getPackagingUnitLabel(item.unit)}
                 </td>
                 <td
                   className={`px-4 py-3 text-right text-sm font-semibold ${isLow ? 'text-terracotta' : 'text-espresso'}`}
                 >
-                  {formatPackagingQuantity(item.quantityOnHand, item.unit)}
+                  {formatPackagingQuantity(
+                    item.quantityOnHand,
+                    item.unit,
+                    item.unitShortLabel,
+                  )}
                 </td>
                 <td className="text-espresso/60 px-4 py-3 text-right text-sm">
-                  {formatPackagingQuantity(item.lowStockThreshold, item.unit)}
+                  {formatPackagingQuantity(
+                    item.lowStockThreshold,
+                    item.unit,
+                    item.unitShortLabel,
+                  )}
                 </td>
                 <td className="px-4 py-3">
                   {isLow ? (
@@ -135,7 +143,12 @@ export function PackagingStockTable({
                         return (
                           <>
                             <span>
-                              {formatPackagingQuantity(rate.effective, item.unit)} / parcel
+                              {formatPackagingQuantity(
+                                rate.effective,
+                                item.unit,
+                                item.unitShortLabel,
+                              )}{' '}
+                              / parcel
                             </span>
                             {rate.rounded ? (
                               <span className="text-espresso/40 block text-[10px]">

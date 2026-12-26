@@ -386,7 +386,11 @@ export default function PayrollClient({ initialMonth }: { initialMonth?: string 
         <PayrollSettingsCard
           key={JSON.stringify(preview.settings)}
           initialValues={preview.settings}
-          onSaved={() => void previewQuery.refetch()}
+          onSaved={() => {
+            setConfirmWarnings(false);
+            setConfirmAttendance(false);
+            void previewQuery.refetch();
+          }}
         />
       )}
 
@@ -513,9 +517,9 @@ export default function PayrollClient({ initialMonth }: { initialMonth?: string 
           )}
 
           {preview && !preview.alreadyGenerated && canRun && preview.attendanceSummary.message && (
-            <div className="mt-3 rounded-lg border border-[#9B2226]/30 bg-[#FBECEC] p-4">
+            <div className="mt-3 min-w-0 rounded-lg border border-[#9B2226]/30 bg-[#FBECEC] p-4 [overflow-wrap:anywhere]">
               <p className="text-espresso text-sm font-semibold">Attendance check</p>
-              <p className="text-sand-ink mt-2 text-xs">{preview.attendanceSummary.message}</p>
+              <p className="text-sand-ink mt-2 min-w-0 text-xs">{preview.attendanceSummary.message}</p>
               {preview.attendanceSummary.requiresConfirmation && (
                 <label className="text-espresso mt-3 flex items-start gap-2 text-xs">
                   <input
@@ -534,15 +538,15 @@ export default function PayrollClient({ initialMonth }: { initialMonth?: string 
           )}
 
           {preview && !preview.alreadyGenerated && canRun && readiness.warnings.length > 0 && (
-            <div className="mt-5 rounded-lg border border-[#B7791F]/40 bg-[#FDF6E7] p-4">
+            <div className="mt-5 min-w-0 rounded-lg border border-[#B7791F]/40 bg-[#FDF6E7] p-4 [overflow-wrap:anywhere]">
               <p className="text-espresso text-sm font-semibold">Review before generating</p>
-              <ul className="text-sand-ink mt-2 list-disc space-y-1 pl-5 text-xs">
+              <ul className="text-sand-ink mt-2 min-w-0 list-disc space-y-1 pl-5 text-xs">
                 {readiness.warnings.map((warning) => (
-                  <li key={warning.code}>{warning.message}</li>
+                  <li key={warning.code} className="min-w-0">{warning.message}</li>
                 ))}
               </ul>
               {readiness.unsalariedStaff.length > 0 && (
-                <p className="text-sand-ink mt-2 text-xs">
+                <p className="text-sand-ink mt-2 min-w-0 text-xs">
                   No salary configured: {listStaffNames(readiness.unsalariedStaff, 5)}
                 </p>
               )}
@@ -554,8 +558,7 @@ export default function PayrollClient({ initialMonth }: { initialMonth?: string 
                   className="mt-0.5 h-4 w-4 accent-[#B7791F]"
                 />
                 <span>
-                  I understand these employees will be included at Rs 0.00 and I still want to
-                  generate this run.
+                  I understand these warnings and still want to generate this run.
                 </span>
               </label>
             </div>

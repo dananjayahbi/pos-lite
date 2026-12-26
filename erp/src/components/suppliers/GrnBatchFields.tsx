@@ -50,12 +50,12 @@ export function GrnBatchFields({
   const expiryInputId = `grn-expiry-${lineId}`;
 
   return (
-    // Stacked rather than side-by-side: the worksheet column is narrow, and a
-    // native `date` input has an intrinsic minimum width that used to spill
-    // over the adjacent column and collide with its label.
-    <div className="w-40 space-y-1.5">
+    <div className="w-full min-w-[170px] max-w-[220px] space-y-2">
       <div className="space-y-1">
-        <Label htmlFor={batchInputId} className="text-[11px] font-body text-mist-ink">
+        <Label
+          htmlFor={batchInputId}
+          className="block text-[11px] font-body text-mist-ink"
+        >
           Batch no.
         </Label>
         <Input
@@ -70,7 +70,10 @@ export function GrnBatchFields({
         />
       </div>
       <div className="space-y-1">
-        <Label htmlFor={expiryInputId} className="text-[11px] font-body text-mist-ink">
+        <Label
+          htmlFor={expiryInputId}
+          className="block text-[11px] font-body text-mist-ink"
+        >
           Expiry
         </Label>
         <Input

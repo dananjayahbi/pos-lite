@@ -27,12 +27,15 @@ describe('rawMaterial.core - categories & units', () => {
     ]);
   });
 
-  it('exposes liters, kilograms and unit-count units', () => {
-    expect(UNITS).toEqual(['LITERS', 'KILOGRAMS', 'UNITS']);
+  it('exposes liters, kilograms, unit-count and packaging units', () => {
+    expect(UNITS).toEqual(['LITERS', 'KILOGRAMS', 'UNITS', 'ROLL', 'BOX', 'METER']);
     expect(DEFAULT_RAW_MATERIAL_UNITS).toEqual([
       { key: 'LITERS', name: 'Liters', shortLabel: 'L', allowDecimal: true },
       { key: 'KILOGRAMS', name: 'Kilograms', shortLabel: 'kg', allowDecimal: true },
       { key: 'UNITS', name: 'Units', shortLabel: 'unit', allowDecimal: false },
+      { key: 'ROLL', name: 'Roll', shortLabel: 'roll', allowDecimal: false },
+      { key: 'BOX', name: 'Box', shortLabel: 'box', allowDecimal: false },
+      { key: 'METER', name: 'Meter', shortLabel: 'm', allowDecimal: false },
     ]);
   });
 
@@ -54,7 +57,9 @@ describe('rawMaterial.core - categories & units', () => {
     expect(getUnitShortLabel('LITERS')).toBe('L');
     expect(getUnitShortLabel('KILOGRAMS')).toBe('kg');
     expect(getUnitShortLabel('UNITS')).toBe('unit');
-    expect(Object.keys(UNIT_LABELS).length).toBe(3);
+    expect(getUnitLabel('METER')).toBe('Meter');
+    expect(getUnitShortLabel('METER')).toBe('m');
+    expect(Object.keys(UNIT_LABELS).length).toBe(6);
   });
 
   it('falls back to a humanized label for tenant-defined unit keys', () => {

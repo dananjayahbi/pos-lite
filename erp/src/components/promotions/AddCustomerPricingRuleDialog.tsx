@@ -19,6 +19,7 @@ import { windowIssues } from '@/lib/services/promotionWindow.core';
 import type { CustomerPricingRuleDraft, CustomerPricingRuleRow } from './customerPricing.types';
 import { useVariantOptions, type VariantOption } from './useVariantOptions';
 import { useCustomerTagOptions } from './useCustomerTagOptions';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 
 /**
  * M15-01 (BUG-46) + ARGUS #333 — create/edit dialog for customer pricing.
@@ -70,7 +71,6 @@ export function AddCustomerPricingRuleDialog({
   isSubmitting,
   rule = null,
 }: AddCustomerPricingRuleDialogProps) {
-  const { data: variants = [] } = useVariantOptions();
   const {
     data: tags = [],
     isLoading: tagsLoading,
@@ -97,7 +97,6 @@ export function AddCustomerPricingRuleDialog({
             switching between create/edit remounts with the right values. */}
         <CustomerPricingRuleForm
           key={rule?.id ?? 'new'}
-          variants={variants}
           tags={tags}
           tagsLoading={tagsLoading}
           tagsError={tagsError}
@@ -114,7 +113,6 @@ export function AddCustomerPricingRuleDialog({
 }
 
 interface CustomerPricingRuleFormProps {
-  variants: VariantOption[];
   tags: CustomerTagOption[];
   tagsLoading: boolean;
   tagsError: boolean;
@@ -127,7 +125,6 @@ interface CustomerPricingRuleFormProps {
 }
 
 function CustomerPricingRuleForm({
-  variants,
   tags,
   tagsLoading,
   tagsError,
@@ -142,11 +139,54 @@ function CustomerPricingRuleForm({
     rule ? draftFromRule(rule) : EMPTY_DRAFT,
   );
   const [error, setError] = useState<string | null>(null);
+  const [variantSearch, setVariantSearch] = useState('');
+  const [selectedVariantCache, setSelectedVariantCache] = useState<VariantOption | null>(
+    () =>
+      rule?.variant
+        ? {
+            id: rule.variant.id,
+            label: `${rule.variant.product.name} - ${rule.variant.sku}`,
+            retailPrice: rule.variant.retailPrice,
+          }
+        : null,
+  );
+  const {
+    data: variants = [],
+    isLoading: variantsLoading,
+    isFetching: variantsFetching,
+    isError: variantsError,
+    refetch: refetchVariants,
+  } = useVariantOptions(variantSearch);
 
   const update = (patch: Partial<CustomerPricingRuleDraft>) =>
     setDraft((prev) => ({ ...prev, ...patch }));
 
-  const selectedVariant = variants.find((variant) => variant.id === draft.variantId);
+  const handleVariantChange = (variantId: string) => {
+    if (variantId === '') {
+      setSelectedVariantCache(null);
+    } else {
+      const found = variants.find((variant) => variant.id === variantId);
+      if (found) {
+        setSelectedVariantCache(found);
+      } else if (selectedVariantCache?.id !== variantId) {
+        setSelectedVariantCache(null);
+      }
+    }
+    update({ variantId });
+  };
+
+  const selectedVariant =
+    selectedVariantCache ??
+    (draft.variantId ? variants.find((variant) => variant.id === draft.variantId) : undefined) ??
+    null;
+  const allVariants =
+    selectedVariantCache && !variants.some((variant) => variant.id === selectedVariantCache.id)
+      ? [selectedVariantCache, ...variants]
+      : variants;
+  const variantOptions = [
+    { value: '', label: 'All variants (no variant restriction)' },
+    ...allVariants.map((variant) => ({ value: variant.id, label: variant.label })),
+  ];
   const retailPrice = selectedVariant ? Number(selectedVariant.retailPrice) : null;
   const tagOptions = draft.customerTag && !tags.some((tag) => tag.tag === draft.customerTag)
     ? [draft.customerTag, ...tags.map((tag) => tag.tag)]
@@ -202,8 +242,8 @@ function CustomerPricingRuleForm({
           ))}
         </select>
         <p className="text-xs text-mist-ink">
-          Tags come from customers. Values are stored upper-case, so "wholesale" and
-          "WHOLESALE" are the same tag.
+          Tags come from customers. Values are stored upper-case, so &quot;wholesale&quot; and
+          &quot;WHOLESALE&quot; are the same tag.
         </p>
         {tagsError ? (
           <div
@@ -233,19 +273,36 @@ function CustomerPricingRuleForm({
 
       <div className="space-y-1.5">
         <Label htmlFor="cp-variant">Variant</Label>
-        <select
+        <SearchableSelect
           id="cp-variant"
           value={draft.variantId}
-          onChange={(e) => update({ variantId: e.target.value })}
-          className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm"
-        >
-          <option value="">All variants (no variant restriction)</option>
-          {variants.map((variant) => (
-            <option key={variant.id} value={variant.id}>
-              {variant.label}
-            </option>
-          ))}
-        </select>
+          onChange={handleVariantChange}
+          options={variantOptions}
+          placeholder="All variants (no variant restriction)"
+          searchPlaceholder="Search product, SKU, form or pack size..."
+          emptyMessage={
+            variantsError ? 'Variants could not be loaded' : 'No matching variants'
+          }
+          maxResults={50}
+          clearable
+          disabled={isSubmitting}
+          onSearchChange={setVariantSearch}
+          isLoading={variantsLoading || variantsFetching}
+          loadingMessage="Searching variants..."
+        />
+        {variantsError ? (
+          <p className="flex items-center gap-2 text-xs text-[#9B2226]" role="alert">
+            Variants could not be loaded.
+            <button
+              type="button"
+              className="underline disabled:opacity-50"
+              onClick={() => void refetchVariants()}
+              disabled={variantsFetching}
+            >
+              {variantsFetching ? 'Retrying...' : 'Retry'}
+            </button>
+          </p>
+        ) : null}
       </div>
 
       <div className="space-y-1.5">

@@ -17,6 +17,8 @@ export interface PackagingHistorySource {
   itemName: string;
   itemSku: string | null;
   unit: string;
+  /** Resolved Settings → Units short label (falls back to the built-in). */
+  unitShortLabel?: string | null | undefined;
   quantity: number | string;
   createdAt: Date | string;
 }
@@ -52,7 +54,7 @@ export function toPackagingHistoryRow(row: PackagingHistorySource): PackagingHis
     itemSku: row.itemSku,
     unit: row.unit,
     quantity,
-    quantityLabel: formatPackagingQuantity(quantity, row.unit),
+    quantityLabel: formatPackagingQuantity(quantity, row.unit, row.unitShortLabel),
     createdAt: new Date(row.createdAt).toISOString(),
   };
 }

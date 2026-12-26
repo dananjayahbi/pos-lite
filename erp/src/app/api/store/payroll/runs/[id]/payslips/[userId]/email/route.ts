@@ -9,6 +9,8 @@ import { buildPayrollPayslip, payslipFilename } from '@/lib/services/payroll-pay
 import { sendEmail } from '@/lib/services/email.service';
 import { AUDIT_ACTIONS, createAuditLog } from '@/lib/services/audit.service';
 import { formatRupee } from '@/lib/format';
+import { totalDeductionsIncludingEpf } from '@/lib/payroll/deductions.core';
+import { payrollMonthLabel } from '@/lib/payroll/payroll-month.core';
 
 /** Email one employee their branded payslip PDF. */
 export async function POST(
@@ -37,17 +39,24 @@ export async function POST(
       select: { name: true },
     });
 
+    const label = payrollMonthLabel(run.periodMonth);
+    const employeeEpfRate = Number(run.employeeEpfRate);
+    const totalDeductions = totalDeductionsIncludingEpf({
+      totalDeductions: item.totalDeductions,
+      employeeEpf: item.employeeEpf,
+    });
     const html = `
       <div style="font-family: Inter, Arial, sans-serif; color: #1A1210; line-height: 1.6;">
         <h2 style="font-family: 'Playfair Display', Georgia, serif; color: #3A2D28;">
           ${tenant.name} - Payslip
         </h2>
         <p>Dear ${item.staffName},</p>
-        <p>Your payslip for <strong>${run.periodMonth}</strong> is attached.</p>
+        <p>Your payslip for <strong>${label}</strong> is attached.</p>
         <p>
           Gross salary: <strong>${formatRupee(item.grossSalary.toString())}</strong><br />
-          Total deductions: <strong>${formatRupee(item.totalDeductions.toString())}</strong><br />
-          Employee EPF (8%): <strong>${formatRupee(item.employeeEpf.toString())}</strong><br />
+          No-pay + advances: <strong>${formatRupee(item.totalDeductions.toString())}</strong><br />
+          Employee EPF (${employeeEpfRate}%): <strong>${formatRupee(item.employeeEpf.toString())}</strong><br />
+          Total deductions: <strong>${formatRupee(totalDeductions)}</strong><br />
           Net salary: <strong>${formatRupee(item.netSalary.toString())}</strong>
         </p>
         <p>If you have any questions about this payslip, please contact the accounts department.</p>
@@ -57,10 +66,10 @@ export async function POST(
 
     const result = await sendEmail(
       item.staffEmail,
-      `Payslip - ${run.periodMonth} - ${tenant.name}`,
+      `Payslip - ${label} - ${tenant.name}`,
       html,
       {
-        text: `Payslip for ${run.periodMonth}. Net salary: ${formatRupee(
+        text: `Payslip for ${label}. Net salary: ${formatRupee(
           item.netSalary.toString(),
         )}.`,
         attachments: [

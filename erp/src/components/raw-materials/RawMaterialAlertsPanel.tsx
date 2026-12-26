@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRawMaterialAlerts } from '@/hooks/useRawMaterialAlerts';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import {
   factoryFeedErrorMessage,
   resolveFactoryFeedState,
@@ -91,8 +92,8 @@ export function RawMaterialAlertsPanel({ permissions }: RawMaterialAlertsPanelPr
                   <div>
                     <p className="text-sm font-medium text-espresso">{alert.name}</p>
                     <p className="text-xs text-mist-ink">
-                      {alert.quantity} {alert.unitShortLabel} on hand · threshold{' '}
-                      {alert.lowStockThreshold}
+                      {formatQuantityWithUnit(alert.quantity, alert.unitShortLabel)} on hand · threshold{' '}
+                      {formatQuantityWithUnit(alert.lowStockThreshold, alert.unitShortLabel)}
                     </p>
                   </div>
                   <span

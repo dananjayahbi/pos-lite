@@ -13,7 +13,7 @@ import {
   buildPayrollExportProvenance,
   type PayrollExportProvenance,
 } from '@/lib/payroll/export-provenance';
-import { filterPayrollExportItems } from '@/lib/payroll/export-eligibility.core';
+import { filterPayrollExportItems, statutoryEarningsBase } from '@/lib/payroll/export-eligibility.core';
 import {
   buildPayrollExportAudit,
   type PayrollExportAuditFormat,
@@ -86,7 +86,10 @@ export function toStatutoryRows(context: PayrollExportContext): StatutoryRow[] {
     nic: item.nic,
     epfNumber: item.epfNumber,
     etfNumber: item.etfNumber,
-    grossSalary: item.grossSalary.toString(),
+    // Contributions are computed on gross earnings minus the no-pay
+    // deduction (ARGUS #371); the C-form/ETF return earnings column must use
+    // that same statutory base, not the pre-no-pay gross.
+    grossSalary: statutoryEarningsBase(item.grossSalary, item.noPayDeduction),
     employeeEpf: item.employeeEpf.toString(),
     employerEpf: item.employerEpf.toString(),
     employerEtf: item.employerEtf.toString(),
@@ -129,8 +132,10 @@ export function summaryTotals(context: PayrollExportContext): SummaryReportTotal
   };
 }
 
-export function periodLabel(periodStart: Date): string {
-  return periodStart.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+import { payrollMonthLabel } from '@/lib/payroll/payroll-month.core';
+
+export function periodLabel(periodMonth: string): string {
+  return payrollMonthLabel(periodMonth);
 }
 
 export function formatExtension(value: string | null): 'xlsx' | 'pdf' {

@@ -58,6 +58,22 @@ describe('summarizeFactoryOutput (ARGUS #261)', () => {
     expect(stats.finishedGoodsValue).toBe(0);
   });
 
+  it('keeps decimal produced quantities and finished-goods stock (kg/L)', () => {
+    const stats = summarizeFactoryOutput({
+      productionRunCount: 2,
+      totalProduced: 3.75,
+      totalMaterialCost: 0,
+      finishedGoods: [
+        { stockQuantity: 1.5, costPrice: 100 },
+        { stockQuantity: 2.25, costPrice: 10 },
+      ],
+    });
+
+    expect(stats.totalProduced).toBe(3.75);
+    expect(stats.finishedGoodsUnits).toBe(3.75);
+    expect(stats.finishedGoodsValue).toBe(172.5);
+  });
+
   it('rounds money to two decimals', () => {
     const stats = summarizeFactoryOutput({
       productionRunCount: 3,

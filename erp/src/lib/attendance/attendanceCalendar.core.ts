@@ -285,6 +285,67 @@ export function countNoPayDays(counts: AttendanceCalendarCounts): number {
   return counts.absent + counts.insufficient;
 }
 
+export interface ScheduledAttendanceInputRow {
+  date: string;
+  status: AttendanceDisplayStatus;
+  punches?: number | undefined;
+  /** True when a manual AttendanceDay override exists for the day. */
+  hasOverride?: boolean | undefined;
+}
+
+export interface ScheduledAttendanceSummary {
+  /** Past/today scheduled working days in the period (excludes future days). */
+  expectedWorkingDays: number;
+  /** Scheduled working days with a punch or an explicit attendance override. */
+  recordedDays: number;
+  /** Scheduled working days treated as absent/insufficient for no-pay. */
+  absentDays: number;
+  /** Scheduled working days treated as half-day for no-pay. */
+  halfDays: number;
+}
+
+const SCHEDULED_OUTCOME_STATUSES = new Set<AttendanceDisplayStatus>([
+  'PRESENT',
+  'ABSENT',
+  'INSUFFICIENT',
+  'LEAVE',
+  'HALF_DAY',
+]);
+
+/**
+ * Summarise payroll attendance on scheduled working days only (ARGUS #1242).
+ * Weekend/holiday punches and overrides stay visible on the attendance page
+ * but never become expected working days or no-pay days.
+ */
+export function summarizeScheduledAttendance(
+  rows: ReadonlyArray<ScheduledAttendanceInputRow>,
+  calendar: AttendanceCalendarSettings,
+): ScheduledAttendanceSummary {
+  const scheduled = rows.filter(
+    (row) =>
+      isWorkingDay(row.date, calendar) && !isCalendarHoliday(row.date, calendar),
+  );
+  const expected = scheduled.filter((row) =>
+    SCHEDULED_OUTCOME_STATUSES.has(row.status),
+  );
+  const recordedDays = expected.filter(
+    (row) =>
+      (row.punches ?? 0) > 0 ||
+      row.hasOverride === true ||
+      row.status === 'PRESENT' ||
+      row.status === 'LEAVE' ||
+      row.status === 'HALF_DAY',
+  ).length;
+  return {
+    expectedWorkingDays: expected.length,
+    recordedDays,
+    absentDays: scheduled.filter(
+      (row) => row.status === 'ABSENT' || row.status === 'INSUFFICIENT',
+    ).length,
+    halfDays: scheduled.filter((row) => row.status === 'HALF_DAY').length,
+  };
+}
+
 export function enumerateDateRange(from: string, to: string): string[] {
   const dates: string[] = [];
   const cursor = parseYmd(from);

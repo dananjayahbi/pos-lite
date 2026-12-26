@@ -205,14 +205,17 @@ export function generateSummaryReportPdf(
   let taxY = 84;
   if (meta.provenanceNote) {
     doc.setFontSize(7);
-    doc.text(meta.provenanceNote, 40, taxY, { maxWidth: pageWidth - 80 });
-    taxY += 11;
+    const noteLines = doc.splitTextToSize(meta.provenanceNote, pageWidth - 80) as string[];
+    doc.text(noteLines, 40, taxY);
+    taxY += noteLines.length * 9 + 2;
   }
   doc.setFontSize(7);
-  doc.text(PAYROLL_TAX_NOT_CONFIGURED_MESSAGE, 40, taxY, {
-    maxWidth: pageWidth - 80,
-  });
-  const headerBottom = taxY + 20;
+  const taxLines = doc.splitTextToSize(
+    PAYROLL_TAX_NOT_CONFIGURED_MESSAGE,
+    pageWidth - 80,
+  ) as string[];
+  doc.text(taxLines, 40, taxY);
+  const headerBottom = taxY + taxLines.length * 9 + 11;
   doc.setDrawColor(200, 149, 108);
   doc.setLineWidth(1.5);
   doc.line(40, headerBottom, pageWidth - 40, headerBottom);

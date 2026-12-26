@@ -50,6 +50,20 @@ describe('CreateStaffSchema - HR profile fields', () => {
     expect(CreateStaffSchema.safeParse({ ...base, basicSalary: '0' }).success).toBe(true);
   });
 
+  it('rejects keyboards-mash and over-long emails/names', () => {
+    const longEmail = `${'a'.repeat(80)}@example.com`;
+    expect(CreateStaffSchema.safeParse({ ...base, email: longEmail }).success).toBe(false);
+    expect(
+      CreateStaffSchema.safeParse({ ...base, email: 'aaaaaaaaaaaa@gmail.com' }).success,
+    ).toBe(false);
+    expect(
+      CreateStaffSchema.safeParse({ ...base, fullName: 'A'.repeat(40) }).success,
+    ).toBe(false);
+    expect(
+      UpdateStaffSchema.safeParse({ fullName: 'Aaaaaaaaaaaaaaaaaaaa' }).success,
+    ).toBe(false);
+  });
+
   it('keeps every HR field optional for backwards compatibility', () => {
     const parsed = CreateStaffSchema.parse(base);
     expect(parsed.fullName).toBeUndefined();

@@ -13,10 +13,12 @@ export const PACKAGING_CATEGORIES = [
   'OTHER',
 ] as const;
 
-export const PACKAGING_UNITS = ['PIECE', 'ROLL', 'BOX', 'METER'] as const;
+// `PackagingUnit` enum is gone: packaging items store a system unit key from
+// Settings → Units (e.g. UNITS, ROLL, BOX, METER). The service asserts the
+// key exists and is active for the tenant.
 
 export type PackagingCategory = (typeof PACKAGING_CATEGORIES)[number];
-export type PackagingUnit = (typeof PACKAGING_UNITS)[number];
+export type PackagingUnit = string;
 
 /**
  * Category keys are tenant-defined once the customer adds their own
@@ -29,6 +31,12 @@ export const PackagingCategorySchema = z
   .min(1, 'Category is required')
   .max(80, 'Category is too long');
 
+export const PackagingUnitSchema = z
+  .string()
+  .trim()
+  .min(1, 'Unit is required')
+  .max(80, 'Unit is too long');
+
 export const CreatePackagingItemSchema = z.object({
   category: PackagingCategorySchema.default('OTHER'),
   name: z.string().min(1, 'Name is required').max(120),
@@ -39,7 +47,7 @@ export const CreatePackagingItemSchema = z.object({
     .or(z.literal('')),
   /** Let the API derive a unique SKU from the category + name. */
   autoGenerateSku: z.boolean().default(false),
-  unit: z.enum(PACKAGING_UNITS).default('PIECE'),
+  unit: PackagingUnitSchema.default('UNITS'),
   quantityOnHand: z.coerce
     .number()
     .int('On hand must be a whole number')
@@ -68,7 +76,7 @@ export const UpdatePackagingItemSchema = z.object({
     .max(60, 'SKU must be 60 characters or fewer')
     .optional()
     .or(z.literal('')),
-  unit: z.enum(PACKAGING_UNITS).optional(),
+  unit: PackagingUnitSchema.optional(),
   // Stock is intentionally absent: it may only move through the adjustment
   // endpoint (`POST /api/store/packaging/:id`), which records a note/reason.
   lowStockThreshold: z.coerce

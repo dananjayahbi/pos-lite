@@ -157,11 +157,14 @@ export function CreatePurchaseOrderClient({
     if (deliveryError) next['expectedDeliveryDate'] = deliveryError;
 
     if (draft.discountType !== null) {
-      const value = Number.parseFloat(draft.discountValue);
-      if (!Number.isFinite(value) || value < 0) {
-        next['discountValue'] = 'Enter a discount of 0 or more';
-      } else if (draft.discountType === 'PERCENTAGE' && value > 100) {
-        next['discountValue'] = 'Percentage cannot exceed 100';
+      const raw = draft.discountValue.trim();
+      if (raw !== '') {
+        const value = Number.parseFloat(raw);
+        if (!Number.isFinite(value) || value < 0) {
+          next['discountValue'] = 'Enter a discount of 0 or more';
+        } else if (draft.discountType === 'PERCENTAGE' && value > 100) {
+          next['discountValue'] = 'Percentage cannot exceed 100';
+        }
       }
     }
 
@@ -361,8 +364,24 @@ export function CreatePurchaseOrderClient({
               <PODiscountField
                 type={draft.discountType}
                 value={draft.discountValue}
-                onTypeChange={(discountType) => patch({ discountType })}
-                onValueChange={(discountValue) => patch({ discountValue })}
+                onTypeChange={(discountType) => {
+                  patch({ discountType });
+                  setErrors((current) => {
+                    if (!current['discountValue']) return current;
+                    const next = { ...current };
+                    delete next['discountValue'];
+                    return next;
+                  });
+                }}
+                onValueChange={(discountValue) => {
+                  patch({ discountValue });
+                  setErrors((current) => {
+                    if (!current['discountValue']) return current;
+                    const next = { ...current };
+                    delete next['discountValue'];
+                    return next;
+                  });
+                }}
                 error={errors['discountValue']}
                 disabled={busy}
               />

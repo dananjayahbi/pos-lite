@@ -369,8 +369,12 @@ export function PackagingPageClient() {
               {deleteBlocked && deleteTarget ? (
                 <>
                   <span className="text-espresso font-medium">{deleteTarget.name}</span> still has{' '}
-                  {formatPackagingQuantity(deleteTarget.quantityOnHand, deleteTarget.unit)} on
-                  hand. Deleting it would hide that stock without writing it off - adjust it to
+                  {formatPackagingQuantity(
+                    deleteTarget.quantityOnHand,
+                    deleteTarget.unit,
+                    deleteTarget.unitShortLabel,
+                  )}{' '}
+                  on hand. Deleting it would hide that stock without writing it off - adjust it to
                   zero first.
                 </>
               ) : (

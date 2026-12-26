@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useProductionLogs } from '@/hooks/useBom';
 import { formatStockMovementDisplayTimestamp } from '@/lib/stock/movement-timestamp';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 import {
   factoryFeedErrorMessage,
   resolveFactoryFeedState,
@@ -91,7 +92,7 @@ export function ProductionHistoryPanel({ compact = false }: ProductionHistoryPan
               </p>
             </div>
             <span className="shrink-0 text-sm font-semibold text-espresso">
-              +{log.quantity}
+              +{formatQuantityWithUnit(log.quantity, log.variantUnitShortLabel)}
             </span>
           </li>
         ))}
@@ -118,7 +119,9 @@ export function ProductionHistoryPanel({ compact = false }: ProductionHistoryPan
                 <div className="text-espresso">{log.variantName}</div>
                 <div className="text-xs text-mist-ink">{log.variantSku}</div>
               </td>
-              <td className="px-4 py-3 font-semibold text-espresso">+{log.quantity}</td>
+              <td className="px-4 py-3 font-semibold text-espresso">
+                +{formatQuantityWithUnit(log.quantity, log.variantUnitShortLabel)}
+              </td>
               <td className="px-4 py-3 text-mist-ink">Rs {(log.materialCost ?? 0).toFixed(2)}</td>
               <td className="px-4 py-3 text-mist-ink">{log.actorName}</td>
               <td className="px-4 py-3 text-mist-ink">{formatDate(log.createdAt)}</td>

@@ -114,7 +114,7 @@ export function assessPayrollRunReadiness(
       code: 'UNSALARIED_STAFF',
       message: `${unsalariedStaff.length} ${
         unsalariedStaff.length === 1 ? 'employee has' : 'employees have'
-      } no basic salary or allowances configured: ${listStaffNames(unsalariedStaff)}. They are still included at Rs 0.00 and can appear on bank and EPF/ETF exports.`,
+      } no basic salary or allowances configured: ${listStaffNames(unsalariedStaff)}. They are still included in this run (Rs 0.00 if they earned no commission/overtime) and can appear on bank and EPF/ETF exports.`,
       staff: unsalariedStaff,
     });
   }

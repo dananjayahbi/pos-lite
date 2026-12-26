@@ -303,7 +303,12 @@ export function DispatchSheet({ delivery, open, onClose }: DispatchSheetProps) {
                       <span className="min-w-0 flex-1">
                         <span className="text-espresso block truncate">{option.name}</span>
                         <span className="text-espresso/50 block text-xs">
-                          {formatPackagingQuantity(option.quantityOnHand, option.unit)} on hand,
+                          {formatPackagingQuantity(
+                            option.quantityOnHand,
+                            option.unit,
+                            option.unitShortLabel,
+                          )}{' '}
+                          on hand,
                           {' '}
                           {Number(option.consumptionPerParcel ?? 1)} per parcel
                           {option.autoDeduct ? ' (auto)' : ''}

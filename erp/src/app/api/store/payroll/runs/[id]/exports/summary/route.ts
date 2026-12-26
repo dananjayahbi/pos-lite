@@ -39,7 +39,7 @@ export async function GET(
     const extension = formatExtension(request.nextUrl.searchParams.get('format'));
     const meta = {
       companyName: context.companyName,
-      periodLabel: periodLabel(new Date(context.run.periodStart)),
+      periodLabel: periodLabel(context.run.periodMonth),
       periodMonth: context.run.periodMonth,
       generatedAt: context.generatedAt,
       status: context.run.status,

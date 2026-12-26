@@ -14,6 +14,10 @@ import {
   countWeekdaysInMonth,
   deriveNoPayDays,
 } from '@/lib/payroll/calculations';
+import {
+  parseAttendanceCalendar,
+  summarizeScheduledAttendance,
+} from '@/lib/attendance/attendanceCalendar.core';
 import { readPayrollSettingsFromTenantSettings, resolveWorkingDays } from '@/lib/payroll/payroll-settings';
 import { buildPayslipSummary } from '@/lib/payroll/payslip-summary';
 import { staffDisplayName } from '@/lib/utils/staff-name';
@@ -85,10 +89,17 @@ export async function GET(
     }
 
     const range = resolveAttendanceMonth(request.nextUrl.searchParams.get('month'));
+    const attendanceCalendar = parseAttendanceCalendar(staff.tenant?.settings);
     const [report, commission] = await Promise.all([
-      getStaffAttendanceReport(tenantId, id, range.from, range.to),
+      getStaffAttendanceReport(tenantId, id, range.from, range.to, {
+        calendar: attendanceCalendar,
+      }),
       getCommissionSummaryForUser(tenantId, id, range.periodStart, range.periodEnd),
     ]);
+    const scheduledAttendance = summarizeScheduledAttendance(
+      report.rows,
+      attendanceCalendar,
+    );
 
     // Same tenant payroll settings the payroll run uses, so a payslip taken
     // from the staff page matches the month's generated run.
@@ -102,7 +113,10 @@ export async function GET(
       workingDays,
       overtimeMultiplier: settings.overtimeMultiplier,
       commission,
-      noPayDays: deriveNoPayDays(report.daysAbsent, report.daysHalfDay),
+      noPayDays: deriveNoPayDays(
+        scheduledAttendance.absentDays,
+        scheduledAttendance.halfDays,
+      ),
     });
 
     const staffName = staff.fullName?.trim() || staffDisplayName(staff.email);

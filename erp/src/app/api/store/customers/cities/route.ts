@@ -49,7 +49,12 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
-      data: { cities, source, syncedAt: cache?.syncedAt ?? null },
+      data: {
+        cities,
+        districts: cache?.districts ?? [],
+        source,
+        syncedAt: cache?.syncedAt ?? null,
+      },
     });
   } catch (error) {
     return toErrorResponse(error, 'GET /api/store/customers/cities');

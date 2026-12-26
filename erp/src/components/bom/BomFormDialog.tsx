@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Trash2 } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -15,16 +16,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useBom, useBomEligibleVariants, useCreateBom, useUpdateBom, type BomIngredientView } from '@/hooks/useBom';
 import { useRawMaterials, type RawMaterialItem } from '@/hooks/useRawMaterials';
 import { getUnitLabel, getUnitShortLabel } from '@/lib/services/rawMaterial.core';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import { useDropdownAnchor, dropdownPanelStyle } from '@/hooks/useDropdownAnchor';
 import {
   findDuplicateRawMaterialIds,
   INGREDIENT_DUPLICATE_MESSAGE,
@@ -41,10 +38,9 @@ interface BomFormDialogProps {
 
 interface IngredientRow {
   rawMaterialId: string;
+  rawMaterialName?: string | undefined;
   quantityPerUnit: string;
 }
-
-const EMPTY_ROW: IngredientRow = { rawMaterialId: '', quantityPerUnit: '' };
 
 interface FormState {
   variantId: string;
@@ -57,7 +53,7 @@ const EMPTY_FORM: FormState = {
   variantId: '',
   name: '',
   notes: '',
-  ingredients: [{ ...EMPTY_ROW }],
+  ingredients: [],
 };
 
 export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialogProps) {
@@ -75,7 +71,9 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
   // It now searches server-side and keeps any already-selected row visible.
   const [materialSearch, setMaterialSearch] = useState('');
   const [debouncedMaterialSearch, setDebouncedMaterialSearch] = useState('');
-  const { data: materialsData } = useRawMaterials({
+  const showMaterialResults = materialSearch.trim() !== '';
+  const { setAnchor, rect, measure } = useDropdownAnchor(showMaterialResults);
+  const { data: materialsData, isPlaceholderData: materialsStale } = useRawMaterials({
     limit: 50,
     ...(debouncedMaterialSearch ? { search: debouncedMaterialSearch } : {}),
   });
@@ -113,9 +111,10 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
           detail.ingredients.length > 0
             ? detail.ingredients.map((ing: BomIngredientView) => ({
                 rawMaterialId: ing.rawMaterialId,
+                rawMaterialName: ing.rawMaterialName,
                 quantityPerUnit: String(ing.quantityPerUnit),
               }))
-            : [{ ...EMPTY_ROW }],
+            : [],
       });
     } else if (!isEdit) {
       setForm(EMPTY_FORM);
@@ -144,7 +143,59 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
     id: variant.id,
     label: `${variant.productName} - ${variant.sku}`,
   }));
+  const variantOptions = variants.map((variant) => ({
+    value: variant.id,
+    label: variant.label,
+  }));
   const noEligibleVariants = !isEdit && eligibleData !== undefined && variants.length === 0;
+
+  const trimmedMaterialSearch = materialSearch.trim();
+  // `keepPreviousData` holds the old unfiltered list while the debounced
+  // search request is in flight. Treat that as still searching so a stale list
+  // never appears as matches for the new term.
+  const searchSettled =
+    debouncedMaterialSearch === trimmedMaterialSearch && !materialsStale;
+  const searchResults = searchSettled
+    ? fetchedMaterials.filter((material) => !selectedMaterialIds.has(material.id))
+    : [];
+
+  const addIngredientFromSearch = (material: RawMaterialItem) => {
+    if (selectedMaterialIds.has(material.id)) return;
+    setMaterialCache((previous) => {
+      const next = new Map(previous);
+      next.set(material.id, material);
+      return next;
+    });
+    setForm((previous) => {
+      const emptyRowIndex = previous.ingredients.findIndex(
+        (row) => !row.rawMaterialId && !row.quantityPerUnit,
+      );
+      if (emptyRowIndex >= 0) {
+        return {
+          ...previous,
+          ingredients: previous.ingredients.map((row, index) =>
+            index === emptyRowIndex
+              ? { ...row, rawMaterialId: material.id, rawMaterialName: material.name }
+              : row,
+          ),
+        };
+      }
+      return {
+        ...previous,
+        ingredients: [
+          ...previous.ingredients,
+          {
+            rawMaterialId: material.id,
+            rawMaterialName: material.name,
+            quantityPerUnit: '',
+          },
+        ],
+      };
+    });
+    setMaterialSearch('');
+    setDebouncedMaterialSearch('');
+    setError(null);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -250,21 +301,16 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
                 }
               />
             ) : (
-              <Select
+              <SearchableSelect
+                id="bom-variant"
                 value={form.variantId}
-                onValueChange={(value) => setForm({ ...form, variantId: value })}
-              >
-                <SelectTrigger id="bom-variant">
-                  <SelectValue placeholder="Select a product variant" />
-                </SelectTrigger>
-                <SelectContent>
-                  {variants.map((variant) => (
-                    <SelectItem key={variant.id} value={variant.id}>
-                      {variant.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(value) => setForm({ ...form, variantId: value })}
+                options={variantOptions}
+                placeholder="Search and select product variant"
+                searchPlaceholder="Search product name or SKU…"
+                emptyMessage="No matching product variants"
+                maxResults={50}
+              />
             )}
             {noEligibleVariants ? (
               <p className="text-xs text-mist-ink">
@@ -287,35 +333,76 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
           </div>
 
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label>Ingredients (per unit produced)</Label>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() =>
-                  setForm((prev) => ({
-                    ...prev,
-                    ingredients: [...prev.ingredients, { ...EMPTY_ROW }],
-                  }))
-                }
-              >
-                <Plus className="mr-1 h-4 w-4" /> Add ingredient
-              </Button>
-            </div>
+            <Label>Ingredients (per unit produced)</Label>
             <div className="space-y-2">
-              <Input
-                placeholder="Search raw materials by name…"
-                aria-label="Search raw materials"
-                value={materialSearch}
-                onChange={(event) => setMaterialSearch(event.target.value)}
-              />
+              <div ref={setAnchor}>
+                <Input
+                  placeholder="Search raw materials by name…"
+                  aria-label="Search raw materials"
+                  value={materialSearch}
+                  onFocus={() => measure()}
+                  onChange={(event) => {
+                    setMaterialSearch(event.target.value);
+                    measure();
+                  }}
+                />
+              </div>
+              {showMaterialResults && rect
+                ? createPortal(
+                    <div
+                      role="listbox"
+                      aria-label="Matching raw materials"
+                      className="pointer-events-auto z-[1200] overflow-y-auto rounded-lg border border-mist/40 bg-pearl shadow-lg"
+                      style={{ ...dropdownPanelStyle(rect), maxHeight: rect.maxHeight }}
+                    >
+                      {!searchSettled ? (
+                        <p className="px-3 py-2 text-xs text-mist-ink">Searching…</p>
+                      ) : fetchedMaterials.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-mist-ink">
+                          No raw materials found.
+                        </p>
+                      ) : searchResults.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-mist-ink">
+                          All matching raw materials are already added.
+                        </p>
+                      ) : (
+                        searchResults.map((material) => (
+                          <button
+                            key={material.id}
+                            type="button"
+                            role="option"
+                            aria-selected={false}
+                            onClick={() => addIngredientFromSearch(material)}
+                            className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm transition-colors hover:bg-linen"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate font-medium text-espresso">
+                                {material.name}
+                              </span>
+                              <span className="block text-xs text-mist-ink">
+                                {material.categoryName}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-right text-xs text-mist-ink">
+                              Available{' '}
+                              {formatQuantityWithUnit(
+                                material.quantity,
+                                material.unitShortLabel ?? getUnitShortLabel(material.unit),
+                              )}
+                            </span>
+                          </button>
+                        ))
+                      )}
+                    </div>,
+                    document.body,
+                  )
+                : null}
               <p className="text-xs text-mist-ink">
                 Showing {materials.length} material{materials.length === 1 ? '' : 's'}
                 {debouncedMaterialSearch
                   ? ` matching "${debouncedMaterialSearch}"`
                   : ' - type to search the full catalogue'}
-                .
+                . Select a result to add it below.
               </p>
             </div>
             <div className="space-y-2">
@@ -326,42 +413,21 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
                 <span>Qty / unit</span>
                 <span />
               </div>
+              {form.ingredients.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-mist/50 px-3 py-4 text-center text-xs text-mist-ink">
+                  Search above and select a raw material to add it here.
+                </p>
+              ) : null}
               {form.ingredients.map((row, index) => {
                 const selected = materials.find((m) => m.id === row.rawMaterialId);
-                // ARGUS #249: a material already used on another row cannot be
-                // picked again, so duplicates are impossible from the form.
-                const usedElsewhere = new Set(
-                  form.ingredients
-                    .filter((_, i) => i !== index)
-                    .map((r) => r.rawMaterialId)
-                    .filter(Boolean),
-                );
                 return (
                   <div
                     key={index}
                     className="grid grid-cols-[minmax(0,1fr)_90px_70px_120px_32px] items-center gap-2"
                   >
-                    <Select
-                      value={row.rawMaterialId}
-                      onValueChange={(value) =>
-                        updateIngredient(index, { rawMaterialId: value })
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select raw material" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {materials.map((material) => (
-                          <SelectItem
-                            key={material.id}
-                            value={material.id}
-                            disabled={usedElsewhere.has(material.id)}
-                          >
-                            {material.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className="min-w-0 truncate text-sm font-medium text-espresso">
+                      {selected?.name ?? row.rawMaterialName ?? row.rawMaterialId}
+                    </div>
                     <div className="text-right text-sm text-espresso">
                       {selected ? selected.quantity : '-'}
                     </div>
@@ -389,7 +455,7 @@ export function BomFormDialog({ open, onOpenChange, editingBomId }: BomFormDialo
                       variant="ghost"
                       size="icon"
                       className="text-red-600"
-                      disabled={form.ingredients.length === 1}
+                      aria-label="Remove ingredient"
                       onClick={() => removeIngredient(index)}
                     >
                       <Trash2 className="h-4 w-4" />

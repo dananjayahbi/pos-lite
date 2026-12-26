@@ -198,9 +198,6 @@ export function VariantCard({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-[10px] leading-tight text-mist-ink">
-            {allowDecimal ? 'Decimal quantities allowed' : 'Whole quantities only'}
-          </p>
         </div>
 
         {/* Initial Stock */}

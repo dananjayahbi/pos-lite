@@ -11,6 +11,7 @@ import {
   resolveFactoryFeedState,
 } from '@/components/raw-materials/factoryDashboardState';
 import { formatShortDateTime, formatRupee } from '@/lib/format';
+import { formatQuantityWithUnit } from '@/lib/units/quantity.core';
 
 const PAGE_SIZE = 25;
 
@@ -106,7 +107,9 @@ export function ProductionHistoryClient() {
                             {log.variantSku} · {log.bomName}
                           </div>
                         </td>
-                        <td className="px-4 py-3 font-semibold text-espresso">+{log.quantity}</td>
+                        <td className="px-4 py-3 font-semibold text-espresso">
+                          +{formatQuantityWithUnit(log.quantity, log.variantUnitShortLabel)}
+                        </td>
                         <td className="px-4 py-3 text-mist-ink">
                           {formatRupee(log.materialCost)}
                         </td>
@@ -171,7 +174,10 @@ export function ProductionHistoryClient() {
                                       >
                                         <span>{line.rawMaterialName}</span>
                                         <span className="whitespace-nowrap text-espresso">
-                                          {line.quantity} {line.unitShortLabel}
+                                          {formatQuantityWithUnit(
+                                            line.quantity,
+                                            line.unitShortLabel,
+                                          )}
                                         </span>
                                       </li>
                                     ))}

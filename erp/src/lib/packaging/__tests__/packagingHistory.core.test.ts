@@ -44,4 +44,15 @@ describe('toPackagingHistoryRow', () => {
       toPackagingHistoryRow({ ...base, unit: 'PIECE', quantity: 3 }).quantityLabel,
     ).toBe('3 pcs');
   });
+
+  it('uses the tenant Settings > Units short label when resolved', () => {
+    expect(
+      toPackagingHistoryRow({
+        ...base,
+        unit: 'UNITS',
+        unitShortLabel: 'pkt',
+        quantity: 3,
+      }).quantityLabel,
+    ).toBe('3 pkt');
+  });
 });

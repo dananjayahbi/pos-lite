@@ -22,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { toast } from 'sonner';
 import { X } from 'lucide-react';
 import {
@@ -29,6 +30,10 @@ import {
   type CreateCustomerInput,
 } from '@/lib/validators/customer.validators';
 import { useCustomerCities } from '@/hooks/useCustomerCities';
+import {
+  findCustomerCityOption,
+  type CustomerCityOption,
+} from '@/lib/utils/customer-cities';
 import {
   customerToFormValues,
   type CustomerFormSource,
@@ -204,7 +209,7 @@ export function CustomerSheet({ customer, open, onOpenChange, onSuccess }: Custo
 
   // Keep an existing/legacy city visible even when the master list has not
   // loaded it yet (or no longer contains it).
-  const cityOptions = useMemo(() => {
+  const cityOptions = useMemo<CustomerCityOption[]>(() => {
     const base = citiesData?.cities ?? [];
     const current = (cityValue ?? '').trim();
     if (current.length === 0) return base;
@@ -215,6 +220,19 @@ export function CustomerSheet({ customer, open, onOpenChange, onSuccess }: Custo
       a.label.localeCompare(b.label),
     );
   }, [citiesData?.cities, cityValue]);
+
+  const selectedCityOption = useMemo(
+    () => findCustomerCityOption(cityOptions, cityValue),
+    [cityOptions, cityValue],
+  );
+  const selectedCityValue = selectedCityOption?.value ?? (cityValue ?? '');
+  const selectedDistrictName = selectedCityOption
+    ? (selectedCityOption.districtName ??
+      (citiesData?.districts ?? []).find(
+        (district) => district.id === selectedCityOption.districtId,
+      )?.text ??
+      '')
+    : '';
 
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
@@ -320,50 +338,66 @@ export function CustomerSheet({ customer, open, onOpenChange, onSuccess }: Custo
               )}
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
                 <Label htmlFor="city">City</Label>
-                {cityValue ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      (setValue as (name: string, value: unknown) => void)('city', '')
-                    }
-                    className="text-xs text-sand-ink underline-offset-2 hover:text-terracotta hover:underline"
-                  >
-                    Clear
-                  </button>
-                ) : null}
+                <SearchableSelect
+                  id="city"
+                  value={selectedCityValue}
+                  onChange={(v) =>
+                    (setValue as (name: string, value: unknown) => void)('city', v)
+                  }
+                  options={cityOptions.map((option) => ({
+                    value: option.value,
+                    label: option.label,
+                  }))}
+                  placeholder={
+                    citiesLoading
+                      ? 'Loading cities...'
+                      : cityOptions.length === 0
+                        ? 'Cities unavailable'
+                        : 'Search and select city'
+                  }
+                  searchPlaceholder=""
+                  emptyMessage="No matching city"
+                  minSearchChars={3}
+                  maxResults={50}
+                  disabled={submitting || citiesLoading || cityOptions.length === 0}
+                  clearable
+                />
+                <p className="text-xs text-sand-ink">
+                  {citiesLoading
+                    ? 'Loading Trans Express city list...'
+                    : citiesData?.source === 'TRANSEXPRESS'
+                      ? 'City list synced from Trans Express courier locations.'
+                      : 'Showing common cities. Sync Trans Express locations in Delivery settings for the full list.'}
+                </p>
+                {errors.city && (
+                  <p className="text-sm text-terracotta">{errors.city.message}</p>
+                )}
               </div>
-              <Select
-                value={cityValue ?? ''}
-                onValueChange={(v) =>
-                  (setValue as (name: string, value: unknown) => void)('city', v)
-                }
-              >
-                <SelectTrigger id="city" className="w-full">
-                  <SelectValue
-                    placeholder={citiesLoading ? 'Loading cities...' : 'Select city'}
-                  />
-                </SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {cityOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-sand-ink">
-                {citiesLoading
-                  ? 'Loading Trans Express city list...'
-                  : citiesData?.source === 'TRANSEXPRESS'
-                    ? 'City list synced from Trans Express courier locations.'
-                    : 'Showing common cities. Sync Trans Express locations in Delivery settings for the full list.'}
-              </p>
-              {errors.city && (
-                <p className="text-sm text-terracotta">{errors.city.message}</p>
-              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="district">District</Label>
+                <Input
+                  id="district"
+                  value={selectedDistrictName}
+                  readOnly
+                  aria-readonly="true"
+                  placeholder={
+                    citiesLoading
+                      ? 'Loading...'
+                      : cityValue
+                        ? 'No district mapping for this city'
+                        : 'Select a city first'
+                  }
+                  disabled={submitting}
+                  className="text-espresso/80 bg-linen/40 cursor-default focus-visible:border-input focus-visible:ring-0"
+                />
+                <p className="text-xs text-sand-ink">
+                  Filled automatically from the selected city.
+                </p>
+              </div>
             </div>
           </div>
 

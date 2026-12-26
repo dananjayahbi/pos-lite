@@ -97,12 +97,18 @@ export const UNIT_LABELS: Record<string, string> = {
   LITERS: 'Liters',
   KILOGRAMS: 'Kilograms',
   UNITS: 'Units',
+  ROLL: 'Roll',
+  BOX: 'Box',
+  METER: 'Meter',
 };
 
 export const UNIT_SHORT_LABELS: Record<string, string> = {
   LITERS: 'L',
   KILOGRAMS: 'kg',
   UNITS: 'unit',
+  ROLL: 'roll',
+  BOX: 'box',
+  METER: 'm',
 };
 
 export const RAW_MATERIAL_CATEGORIES = Object.keys(

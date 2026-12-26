@@ -795,11 +795,16 @@ export default function TimeclockPage() {
                               />
                             </TableCell>
                           )}
-                          <TableCell>
-                            <p className="font-medium text-espresso">
+                          <TableCell className="max-w-[240px]">
+                            <p
+                              className="truncate font-medium text-espresso"
+                              title={row.fullName ?? staffDisplayName(row.email)}
+                            >
                               {row.fullName ?? staffDisplayName(row.email)}
                             </p>
-                            <p className="text-xs text-sand-ink">{row.email}</p>
+                            <p className="truncate text-xs text-sand-ink" title={row.email}>
+                              {row.email}
+                            </p>
                           </TableCell>
                           <TableCell>
                             <Badge variant="secondary" className="text-xs">

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildCustomerCityOptions } from '@/lib/utils/customer-cities';
+import {
+  buildCustomerCityOptions,
+  findCustomerCityOption,
+} from '@/lib/utils/customer-cities';
 
 const FALLBACK = ['Colombo', 'Kandy', 'Galle'];
 
@@ -39,5 +42,19 @@ describe('buildCustomerCityOptions', () => {
     const result = buildCustomerCityOptions([], FALLBACK);
     const labels = result.cities.map((c) => c.label);
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
+  });
+
+  it('matches a saved city case-insensitively and keeps its district mapping', () => {
+    const { cities } = buildCustomerCityOptions(
+      [{ id: 10, text: 'Kandy', districtId: 3, districtName: 'Kandy' }],
+      FALLBACK,
+    );
+    expect(findCustomerCityOption(cities, '  kandy ')).toMatchObject({
+      value: 'Kandy',
+      districtId: 3,
+      districtName: 'Kandy',
+    });
+    expect(findCustomerCityOption(cities, '')).toBeUndefined();
+    expect(findCustomerCityOption(cities, null)).toBeUndefined();
   });
 });

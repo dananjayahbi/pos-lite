@@ -61,7 +61,7 @@ export async function GET(
     const extension = formatExtension(request.nextUrl.searchParams.get('format'));
     const meta = {
       companyName: context.companyName,
-      periodLabel: periodLabel(new Date(context.run.periodStart)),
+      periodLabel: periodLabel(context.run.periodMonth),
       periodMonth: context.run.periodMonth,
       employerEpfNumber: context.payrollSettings.employerEpfNumber,
       employerEtfNumber: context.payrollSettings.employerEtfNumber,

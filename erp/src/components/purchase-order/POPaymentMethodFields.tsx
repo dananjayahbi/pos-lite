@@ -35,15 +35,21 @@ export interface PaymentMethodOption {
  * server-side by the PO-specific options endpoint.
  */
 export function useAvailablePaymentMethods() {
-  return useQuery<{ success: boolean; data?: { methods?: PaymentMethodOption[] } }, Error, PaymentMethodOption[]>({
+  return useQuery<PaymentMethodOption[]>({
     queryKey: poQueryKeys.paymentMethodsAvailable(),
     queryFn: async () => {
       const res = await fetch('/api/store/purchase-orders/payment-method-options');
-      if (!res.ok) return { success: false };
-      return (await res.json()) as { success: boolean; data?: { methods?: PaymentMethodOption[] } };
+      if (!res.ok) throw new Error('Failed to load payment methods');
+      const json = (await res.json()) as {
+        success: boolean;
+        data?: { methods?: PaymentMethodOption[] };
+        error?: { message?: string };
+      };
+      if (!json?.success) {
+        throw new Error(json?.error?.message ?? 'Failed to load payment methods');
+      }
+      return (json.data?.methods ?? []).filter((method) => method.accounts.length > 0);
     },
-    select: (json) =>
-      (json?.data?.methods ?? []).filter((method) => method.accounts.length > 0),
     staleTime: 30_000,
   });
 }
@@ -53,6 +59,37 @@ export function useAvailablePaymentMethods() {
  * true (create form), CASH or the first method and its default account are
  * selected automatically — matching the New Sale payment picker.
  */
+/**
+ * Resolve stored method/account ids without inventing defaults. Used when
+ * editing or paying an existing PO so a legacy PO with no saved selection stays
+ * unselected instead of silently switching to Cash.
+ */
+export function resolveStoredPaymentSelection(
+  methods: PaymentMethodOption[],
+  methodId: string | null,
+  accountId: string | null,
+): {
+  method: PaymentMethodOption | null;
+  account: PaymentMethodAccountOption | null;
+  accounts: PaymentMethodAccountOption[];
+  selectable: PaymentMethodOption[];
+} {
+  const selectable = methods.filter((method) => method.accounts.length > 0);
+  const method =
+    selectable.find((candidate) => candidate.id === methodId) ??
+    (accountId
+      ? selectable.find((candidate) =>
+          candidate.accounts.some((account) => account.id === accountId),
+        )
+      : undefined) ??
+    null;
+  const accounts = method?.accounts ?? [];
+  const account =
+    accounts.find((candidate) => candidate.id === accountId) ??
+    (method ? (accounts.find((candidate) => candidate.isDefault) ?? accounts[0] ?? null) : null);
+  return { method, account, accounts, selectable };
+}
+
 export function resolvePaymentSelection(
   methods: PaymentMethodOption[],
   methodId: string | null,

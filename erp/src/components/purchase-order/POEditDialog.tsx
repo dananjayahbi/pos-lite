@@ -17,7 +17,11 @@ import { Label } from '@/components/ui/label';
 
 import { PODiscountField } from './PODiscountField';
 import { POOrderDateField } from './POOrderDateField';
-import { POPaymentAccountField } from './POPaymentAccountField';
+import {
+  POPaymentMethodFields,
+  resolveStoredPaymentSelection,
+  useAvailablePaymentMethods,
+} from './POPaymentMethodFields';
 import { POPaymentTermsField } from './POPaymentTermsField';
 import { POReferenceField } from './POReferenceField';
 import {
@@ -54,6 +58,7 @@ interface POEditDialogProps {
     | 'discountType'
     | 'discountValue'
     | 'paymentTermDays'
+    | 'paymentMethodOptionId'
     | 'paymentAccountId'
     | 'linesEditable'
     | 'paidTotal'
@@ -86,8 +91,21 @@ export function POEditDialog({ open, onOpenChange, purchaseOrder }: POEditDialog
   const [discountValue, setDiscountValue] = useState(
     Number(purchaseOrder.discountValue) > 0 ? String(purchaseOrder.discountValue) : '',
   );
+  const [paymentMethodOptionId, setPaymentMethodOptionId] = useState<string | null>(
+    purchaseOrder.paymentMethodOptionId ?? null,
+  );
   const [paymentAccountId, setPaymentAccountId] = useState<string | null>(
     purchaseOrder.paymentAccountId,
+  );
+  const {
+    data: paymentMethods = [],
+    isLoading: paymentMethodsLoading,
+    isError: paymentMethodsError,
+  } = useAvailablePaymentMethods();
+  const paymentSelection = resolveStoredPaymentSelection(
+    paymentMethods,
+    paymentMethodOptionId,
+    paymentAccountId,
   );
 
   const termResolution = resolvePaymentTerm(termDays);
@@ -108,7 +126,8 @@ export function POEditDialog({ open, onOpenChange, purchaseOrder }: POEditDialog
         discountType,
         discountValue: Number.isFinite(parsedDiscount) && parsedDiscount > 0 ? parsedDiscount : 0,
         paymentTermDays: termResolution.days,
-        paymentAccountId,
+        paymentMethodOptionId: paymentSelection.method?.id ?? null,
+        paymentAccountId: paymentSelection.account?.id ?? null,
       });
     },
     onSuccess: () => {
@@ -188,11 +207,23 @@ export function POEditDialog({ open, onOpenChange, purchaseOrder }: POEditDialog
             disabled={financialLocked}
           />
 
-          <POPaymentAccountField
-            value={paymentAccountId}
-            onChange={setPaymentAccountId}
+          <POPaymentMethodFields
+            methods={paymentMethods}
+            method={paymentSelection.method}
+            account={paymentSelection.account}
+            onMethodChange={(nextMethodId) => {
+              setPaymentMethodOptionId(nextMethodId);
+              setPaymentAccountId(null);
+            }}
+            onAccountChange={setPaymentAccountId}
             disabled={financialLocked}
+            isLoading={paymentMethodsLoading}
           />
+          {paymentMethodsError ? (
+            <p className="text-xs text-red-600" role="alert">
+              Payment methods could not be loaded. Close the dialog and try again.
+            </p>
+          ) : null}
 
           {mutation.isError ? (
             <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -209,6 +240,7 @@ export function POEditDialog({ open, onOpenChange, purchaseOrder }: POEditDialog
             onClick={() => mutation.mutate()}
             disabled={
               mutation.isPending ||
+              paymentMethodsLoading ||
               Boolean(referenceError) ||
               Boolean(deliveryError) ||
               !termResolution.ok

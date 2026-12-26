@@ -1,7 +1,13 @@
 import 'server-only';
 
 import { prisma } from '@/lib/prisma';
+import { ApiError } from '@/lib/api/errors';
 import { createAuditLog, AUDIT_ACTIONS } from '@/lib/services/audit.service';
+import { listRawMaterialUnitCatalog } from '@/lib/services/rawMaterialUnit.service';
+import {
+  resolveRawMaterialUnitLabels,
+  type RawMaterialUnitCatalog,
+} from '@/lib/services/rawMaterialUnitCatalog.core';
 import type {
   CreatePackagingItemInput,
   UpdatePackagingItemInput,
@@ -49,22 +55,41 @@ export interface PackagingItemDto extends Omit<PackagingItem, 'consumptionPerPar
   consumptionPerParcel: string | null;
   /** Resolved, tenant-facing category name (falls back to the built-in label). */
   categoryName: string;
+  /** Resolved Settings → Units label for this item's unit key. */
+  unitName: string;
+  unitShortLabel: string;
+}
+
+function assertPackagingUnitAvailable(
+  catalog: RawMaterialUnitCatalog,
+  unit: string,
+): void {
+  const entry = catalog.get(unit);
+  if (!entry || entry.isDeleted || !entry.isActive) {
+    throw ApiError.validation('Select an active unit from Settings > Units.', {
+      path: ['unit'],
+    });
+  }
 }
 
 function toPackagingItemDto(
   item: PackagingItem,
   categoryNames?: Map<string, string>,
+  unitCatalog?: RawMaterialUnitCatalog,
 ): PackagingItemDto {
   const key = item.category;
+  const unitLabels = resolveRawMaterialUnitLabels(unitCatalog, item.unit);
   return {
     ...item,
     consumptionPerParcel: serializeMoneyOrNull(item.consumptionPerParcel),
     categoryName: packagingCategoryLabel(key, categoryNames),
+    unitName: unitLabels.name,
+    unitShortLabel: unitLabels.shortLabel,
   };
 }
 
 export async function getPackagingItems(tenantId: string): Promise<PackagingItemDto[]> {
-  const [items, categoryNames] = await Promise.all([
+  const [items, categoryNames, unitCatalog] = await Promise.all([
     prisma.packagingItem.findMany({
       where: { tenantId, deletedAt: null },
       // BUG-58/M23-02: Postgres native enums order by declaration position, not
@@ -74,11 +99,12 @@ export async function getPackagingItems(tenantId: string): Promise<PackagingItem
       orderBy: [{ name: 'asc' }],
     }),
     getPackagingCategoryNameMap(tenantId),
+    listRawMaterialUnitCatalog(tenantId),
   ]);
   return items
     .slice()
     .sort(comparePackagingItems)
-    .map((item) => toPackagingItemDto(item, categoryNames));
+    .map((item) => toPackagingItemDto(item, categoryNames, unitCatalog));
 }
 
 /**
@@ -107,7 +133,7 @@ export async function getPackagingConsumptionHistory(
     ...(input.itemId ? { packagingItemId: input.itemId } : {}),
   };
 
-  const [consumptions, total] = await Promise.all([
+  const [consumptions, total, unitCatalog] = await Promise.all([
     prisma.packagingConsumption.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -119,10 +145,15 @@ export async function getPackagingConsumptionHistory(
       },
     }),
     prisma.packagingConsumption.count({ where }),
+    listRawMaterialUnitCatalog(tenantId),
   ]);
 
-  const rows = consumptions.map((consumption) =>
-    toPackagingHistoryRow({
+  const rows = consumptions.map((consumption) => {
+    const unitLabels = resolveRawMaterialUnitLabels(
+      unitCatalog,
+      consumption.packagingItem.unit,
+    );
+    return toPackagingHistoryRow({
       id: consumption.id,
       deliveryId: consumption.deliveryId,
       orderRef: consumption.delivery.orderRef,
@@ -131,10 +162,11 @@ export async function getPackagingConsumptionHistory(
       itemName: consumption.packagingItem.name,
       itemSku: consumption.packagingItem.sku,
       unit: consumption.packagingItem.unit,
+      unitShortLabel: unitLabels.shortLabel,
       quantity: consumption.quantity.toString(),
       createdAt: consumption.createdAt,
-    }),
-  );
+    });
+  });
 
   return { rows, total, page, pageSize };
 }
@@ -144,6 +176,8 @@ export interface PackagingDispatchOptionDto {
   id: string;
   name: string;
   unit: string;
+  unitName: string;
+  unitShortLabel: string;
   quantityOnHand: number;
   autoDeduct: boolean;
   consumptionPerParcel: string | null;
@@ -158,27 +192,35 @@ export interface PackagingDispatchOptionDto {
 export async function getPackagingDispatchOptions(
   tenantId: string,
 ): Promise<PackagingDispatchOptionDto[]> {
-  const items = await prisma.packagingItem.findMany({
-    where: { tenantId, deletedAt: null },
-    orderBy: [{ name: 'asc' }],
-    select: {
-      id: true,
-      name: true,
-      unit: true,
-      quantityOnHand: true,
-      autoDeduct: true,
-      consumptionPerParcel: true,
-    },
-  });
+  const [items, unitCatalog] = await Promise.all([
+    prisma.packagingItem.findMany({
+      where: { tenantId, deletedAt: null },
+      orderBy: [{ name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        unit: true,
+        quantityOnHand: true,
+        autoDeduct: true,
+        consumptionPerParcel: true,
+      },
+    }),
+    listRawMaterialUnitCatalog(tenantId),
+  ]);
 
-  return items.map((item) => ({
-    id: item.id,
-    name: item.name,
-    unit: item.unit,
-    quantityOnHand: item.quantityOnHand,
-    autoDeduct: item.autoDeduct,
-    consumptionPerParcel: serializeMoneyOrNull(item.consumptionPerParcel),
-  }));
+  return items.map((item) => {
+    const unitLabels = resolveRawMaterialUnitLabels(unitCatalog, item.unit);
+    return {
+      id: item.id,
+      name: item.name,
+      unit: item.unit,
+      unitName: unitLabels.name,
+      unitShortLabel: unitLabels.shortLabel,
+      quantityOnHand: item.quantityOnHand,
+      autoDeduct: item.autoDeduct,
+      consumptionPerParcel: serializeMoneyOrNull(item.consumptionPerParcel),
+    };
+  });
 }
 
 /**
@@ -212,6 +254,8 @@ export async function createPackagingItem(
   input: CreatePackagingItemInput,
 ) {
   await assertPackagingCategoryExists(tenantId, input.category);
+  const unitCatalog = await listRawMaterialUnitCatalog(tenantId);
+  assertPackagingUnitAvailable(unitCatalog, input.unit);
 
   const name = input.name.trim();
   const sku = input.autoGenerateSku
@@ -250,7 +294,7 @@ export async function createPackagingItem(
   }).catch(() => {});
 
   const categoryNames = await getPackagingCategoryNameMap(tenantId);
-  return toPackagingItemDto(item, categoryNames);
+  return toPackagingItemDto(item, categoryNames, unitCatalog);
 }
 
 export async function updatePackagingItem(
@@ -267,14 +311,21 @@ export async function updatePackagingItem(
   if (input.category !== undefined) {
     await assertPackagingCategoryExists(tenantId, input.category);
   }
-
-  // ARGUS #1195: a unit change while stock is on hand would silently
-  // reinterpret every unit held; refuse it server-side, not just in the UI.
-  assertPackagingUnitChangeable({
-    quantityOnHand: existing.quantityOnHand,
-    currentUnit: existing.unit,
-    nextUnit: input.unit,
-  });
+  const unitCatalog = await listRawMaterialUnitCatalog(tenantId);
+  if (input.unit !== undefined && input.unit !== existing.unit) {
+    assertPackagingUnitAvailable(unitCatalog, input.unit);
+    // ARGUS #1195: a unit change while stock is on hand would silently
+    // reinterpret every unit held; refuse it server-side, not just in the UI.
+    assertPackagingUnitChangeable({
+      quantityOnHand: existing.quantityOnHand,
+      currentUnit: existing.unit,
+      currentUnitShortLabel: resolveRawMaterialUnitLabels(unitCatalog, existing.unit)
+        .shortLabel,
+      nextUnit: input.unit,
+      nextUnitShortLabel: resolveRawMaterialUnitLabels(unitCatalog, input.unit)
+        .shortLabel,
+    });
+  }
 
   const data: Record<string, unknown> = {};
   if (input.category !== undefined) data.category = input.category;
@@ -317,7 +368,7 @@ export async function updatePackagingItem(
   }).catch(() => {});
 
   const categoryNames = await getPackagingCategoryNameMap(tenantId);
-  return toPackagingItemDto(updated, categoryNames);
+  return toPackagingItemDto(updated, categoryNames, unitCatalog);
 }
 
 /**
@@ -332,9 +383,11 @@ export async function deletePackagingItem(tenantId: string, id: string, userId: 
   });
   if (!existing) throw new Error('PACKAGING_ITEM_NOT_FOUND');
 
+  const unitCatalog = await listRawMaterialUnitCatalog(tenantId);
   assertPackagingItemDeletable({
     quantityOnHand: existing.quantityOnHand,
     unit: existing.unit,
+    unitShortLabel: resolveRawMaterialUnitLabels(unitCatalog, existing.unit).shortLabel,
   });
 
   await prisma.packagingItem.update({
@@ -380,8 +433,11 @@ export async function adjustPackagingStock(
     after: { quantityOnHand: change.after, note: reason, reason },
   }).catch(() => {});
 
-  const categoryNames = await getPackagingCategoryNameMap(tenantId);
-  return toPackagingItemDto(updated, categoryNames);
+  const [categoryNames, unitCatalog] = await Promise.all([
+    getPackagingCategoryNameMap(tenantId),
+    listRawMaterialUnitCatalog(tenantId),
+  ]);
+  return toPackagingItemDto(updated, categoryNames, unitCatalog);
 }
 
 export { packagingConsumptionUnits };

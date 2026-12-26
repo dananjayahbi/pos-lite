@@ -35,6 +35,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import { useVariantPrefill } from '@/hooks/useVariantPrefill';
 import { useInvalidateStockQueries } from '@/hooks/useInvalidateStockQueries';
 import {
@@ -425,6 +426,19 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
     form.setValue('variantId', variantId, { shouldValidate: true });
   };
 
+  const variantOptions = variants.map((variant) => {
+    const stockLabel = formatQuantityWithUnit(
+      variant.stockQuantity,
+      variant.unitShortLabel,
+    );
+    const details = `${variant.sku ?? 'No SKU'} - ${variant.form ?? '-'} / ${
+      variant.packSize ?? '-'
+    } - Stock: ${stockLabel}${
+      variant.stockQuantity === 0 ? ' - Out of stock' : ''
+    }`;
+    return { value: variant.id, label: details };
+  });
+
   // ── Submit ─────────────────────────────────────────────────────────────────
 
   const onSubmit = async (values: FormValues) => {
@@ -748,7 +762,10 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
 
             {/* Variant Select */}
             <div className="space-y-2">
-              <Label className="font-body text-sm font-medium text-espresso">
+              <Label
+                htmlFor="stock-adjust-variant"
+                className="font-body text-sm font-medium text-espresso"
+              >
                 Variant
               </Label>
 
@@ -772,31 +789,23 @@ function AdjustmentFormInner({ prefillVariantId }: { prefillVariantId?: string |
                   </p>
                 </div>
               ) : (
-                <Select
-                  disabled={!selectedProduct || variants.length === 0}
+                <SearchableSelect
+                  id="stock-adjust-variant"
                   value={form.watch('variantId') || ''}
-                  onValueChange={handleSelectVariant}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder={selectedProduct ? 'Select variant' : 'Select a product first'} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {variants.map((v) => (
-                      <SelectItem key={v.id} value={v.id}>
-                        <span className="font-mono text-xs">{v.sku ?? '-'}</span>
-                        <span className="ml-1">
-                          - {v.form ?? '-'} / {v.packSize ?? '-'}
-                        </span>
-                        <span className="ml-1 text-mist-ink">
-                          (Stock: {formatQuantityWithUnit(v.stockQuantity, v.unitShortLabel)})
-                        </span>
-                        {v.stockQuantity === 0 && (
-                          <span className="ml-1 text-xs text-red-600">Out of stock</span>
-                        )}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={handleSelectVariant}
+                  options={variantOptions}
+                  placeholder={
+                    !selectedProduct
+                      ? 'Select a product first'
+                      : variants.length === 0
+                        ? 'No variants available'
+                        : 'Search and select variant'
+                  }
+                  searchPlaceholder="Search variant by SKU, form or pack size..."
+                  emptyMessage="No matching variants"
+                  maxResults={50}
+                  disabled={!selectedProduct || variants.length === 0}
+                />
               )}
 
               {form.formState.errors.variantId && (

@@ -26,6 +26,10 @@ interface SearchableSelectProps {
   disabled?: boolean;
   clearable?: boolean;
   className?: string;
+  /** Optional server-side search hook (called whenever the search text changes). */
+  onSearchChange?: (query: string) => void;
+  isLoading?: boolean;
+  loadingMessage?: string;
 }
 
 /**
@@ -46,6 +50,9 @@ export function SearchableSelect({
   disabled = false,
   clearable = false,
   className,
+  onSearchChange,
+  isLoading = false,
+  loadingMessage = 'Loading...',
 }: SearchableSelectProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -58,9 +65,12 @@ export function SearchableSelect({
 
   const matches = useMemo(() => {
     if (minSearchChars > 0 && !meetsMinChars) return [];
+    // Async/server-searched callers supply already-filtered options (server
+    // matches can include fields not visible in the label, e.g. barcode).
+    if (onSearchChange) return options;
     if (!term) return options;
     return options.filter((option) => option.label.toLowerCase().includes(term));
-  }, [options, query, minSearchChars, meetsMinChars, term]);
+  }, [options, query, minSearchChars, meetsMinChars, term, onSearchChange]);
 
   const visibleOptions = useMemo(
     () => matches.slice(0, Math.max(maxResults, 1)),
@@ -78,6 +88,10 @@ export function SearchableSelect({
   useEffect(() => {
     setActiveIndex(0);
   }, [query]);
+
+  useEffect(() => {
+    onSearchChange?.(query);
+  }, [query, onSearchChange]);
 
   function selectOption(option: SearchableSelectOption) {
     onChange(option.value);
@@ -155,7 +169,11 @@ export function SearchableSelect({
             role="listbox"
             onWheel={(event) => event.stopPropagation()}
           >
-            {!meetsMinChars ? (
+            {isLoading ? (
+              <p className="text-mist-ink px-2.5 py-3 text-center text-xs">
+                {loadingMessage}
+              </p>
+            ) : !meetsMinChars ? (
               <p className="text-mist-ink px-2.5 py-3 text-center text-xs">
                 Type at least {minSearchChars} characters to search
               </p>

@@ -75,3 +75,13 @@ export function buildCustomerCityOptions(
   options.sort((a, b) => a.label.localeCompare(b.label));
   return { cities: options, source };
 }
+
+/** Find the city option for a stored/selected city name (case-insensitive). */
+export function findCustomerCityOption(
+  cities: ReadonlyArray<CustomerCityOption>,
+  cityName: string | null | undefined,
+): CustomerCityOption | undefined {
+  const normalized = cityName?.trim().toLowerCase();
+  if (!normalized) return undefined;
+  return cities.find((option) => option.value.trim().toLowerCase() === normalized);
+}

@@ -56,7 +56,15 @@ import { usePOPayments } from './usePOPayments';
 
 const PAYABLE_STATUSES = new Set(['PARTIALLY_RECEIVED', 'RECEIVED']);
 
-export function PurchaseOrderDetailClient({ poId, canApprove }: { poId: string; canApprove: boolean }) {
+export function PurchaseOrderDetailClient({
+  poId,
+  canApprove,
+  canSettle = false,
+}: {
+  poId: string;
+  canApprove: boolean;
+  canSettle?: boolean;
+}) {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -160,7 +168,7 @@ export function PurchaseOrderDetailClient({ poId, canApprove }: { poId: string; 
   const status = po.status;
   const canCancel =
     canCancelPurchaseOrder(status) && !isPurchaseOrderFinanciallyLocked(po.paidTotal ?? 0);
-  const canPay = PAYABLE_STATUSES.has(status) && paymentsState.outstanding > 0;
+  const canPay = canSettle && PAYABLE_STATUSES.has(status) && paymentsState.outstanding > 0;
 
   return (
     <div className="space-y-6 p-6 md:p-8">
@@ -306,6 +314,7 @@ export function PurchaseOrderDetailClient({ poId, canApprove }: { poId: string; 
         onOpenChange={setPayOpen}
         referenceNo={po.referenceNo}
         outstanding={paymentsState.outstanding}
+        defaultMethodId={po.paymentMethodOptionId ?? null}
         defaultAccountId={po.paymentAccountId}
         onSubmit={handleRecordPayment}
       />
