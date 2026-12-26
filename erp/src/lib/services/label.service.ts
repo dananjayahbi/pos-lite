@@ -31,6 +31,7 @@ function readSaved(settings: unknown): Partial<DeliveryLabelTemplate> | null {
 /** Read the tenant's client-facing branding fallback (name/address/contact). */
 function readBranding(
   name: string | null | undefined,
+  logoUrl: string | null | undefined,
   settings: unknown,
 ): LabelBranding {
   const values =
@@ -39,6 +40,7 @@ function readBranding(
     name: name?.trim() || '',
     address: typeof values.address === 'string' ? values.address : '',
     phoneNumber: typeof values.phoneNumber === 'string' ? values.phoneNumber : '',
+    logoUrl: typeof logoUrl === 'string' && logoUrl.trim() !== '' ? logoUrl.trim() : null,
   };
 }
 
@@ -87,10 +89,10 @@ function actorMeta(actor?: LabelTemplateActor): LabelTemplateMeta {
 export async function getLabelTemplateBundle(tenantId: string): Promise<LabelTemplateBundle> {
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    select: { name: true, settings: true },
+    select: { name: true, logoUrl: true, settings: true },
   });
   const saved = readSaved(tenant?.settings);
-  const branding = readBranding(tenant?.name, tenant?.settings);
+  const branding = readBranding(tenant?.name, tenant?.logoUrl, tenant?.settings);
 
   // ARGUS #301: the audited Store Profile is the sender. A stale saved label
   // brand/contact must never override the business name or pickup address.
@@ -105,6 +107,7 @@ export async function getLabelTemplateBundle(tenantId: string): Promise<LabelTem
       brandName: sender.name,
       fromContact: sender.contact,
       pickupAddress: sender.pickupAddress,
+      logoUrl: branding.logoUrl,
     },
     branding,
     saved: saved !== null,

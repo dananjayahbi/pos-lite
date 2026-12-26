@@ -18,6 +18,7 @@ import { allocateOrderRef } from '@/lib/services/order-ref.service';
 import { calculateShippingFee } from '@/lib/services/rate-engine.service';
 import { resolveShippingChargeDecision } from '@/lib/delivery/shippingConfig.core';
 import { phoneSearchVariants } from '@/lib/delivery/search.core';
+import { withDeliveryReadRetry } from '@/lib/delivery/readback.core';
 import { createShipment } from '@/lib/services/shipment.service';
 import { autoDeductPackaging, assertPackagingAvailableForDispatch, notifyLowStock } from '@/lib/services/packaging.service';
 import { resolveAdapterForAccount } from '@/lib/courier/registry';
@@ -184,11 +185,20 @@ export async function getDeliveries(tenantId: string, filters: DeliveryFilters) 
   };
 }
 
-export async function getDeliveryById(tenantId: string, id: string) {
-  const delivery = await prisma.delivery.findFirst({
+async function findDeliveryById(tenantId: string, id: string) {
+  return prisma.delivery.findFirst({
     where: { id, tenantId, deletedAt: null },
     include: deliveryInclude,
   });
+}
+
+/**
+ * Read a delivery snapshot with one retry for transient database timeouts.
+ * The production database is remote; a stalled read must not turn an already
+ * committed create/update/cancel into a false HTTP 500.
+ */
+export async function getDeliveryById(tenantId: string, id: string) {
+  const delivery = await withDeliveryReadRetry(() => findDeliveryById(tenantId, id));
   if (!delivery) throw new Error('DELIVERY_NOT_FOUND');
   return delivery;
 }
@@ -536,14 +546,14 @@ export async function dispatchDelivery(
 ): Promise<unknown> {
   setSentryTenantContext({ tenantId });
 
-  const existing = await prisma.delivery.findFirst({
-    where: { id, tenantId, deletedAt: null },
-    include: {
-      address: true,
-      shipments: true,
-    },
-  });
-  if (!existing) throw new Error('DELIVERY_NOT_FOUND');
+  // The full snapshot is also the fallback response after commit. Never do a
+  // second read after the courier waybill has been issued (see return below).
+  const existing = await getDeliveryById(tenantId, id);
+  // Idempotent replay: a retry after an ambiguous network response must not
+  // re-upload the parcel or report an already-dispatched delivery as a failure.
+  if (existing.status === 'DISPATCHED' && existing.shipments.length > 0) {
+    return existing;
+  }
   if (existing.status !== 'PENDING_DISPATCH') throw new Error('DELIVERY_NOT_DISPATCHABLE');
   if (existing.shipments.length > 0) throw new Error('DELIVERY_ALREADY_DISPATCHED');
   if (!existing.address) throw new Error('DELIVERY_MISSING_ADDRESS');
@@ -604,7 +614,7 @@ export async function dispatchDelivery(
   });
   if (!upload.ok) throw new Error(`COURIER_UPLOAD_FAILED:${upload.error.message}`);
 
-  const { dispatched, deductions } = await (async () => {
+  const { dispatched, deductions, shipment, event } = await (async () => {
     try {
       return await prisma.$transaction(async (tx: TxClient) => {
     const updated = await tx.delivery.update({
@@ -617,7 +627,7 @@ export async function dispatchDelivery(
       },
     });
 
-    await createShipment({
+    const createdShipment = await createShipment({
       tenantId,
       deliveryId: id,
       env: account.env,
@@ -628,7 +638,7 @@ export async function dispatchDelivery(
       tx,
     });
 
-    await tx.deliveryEvent.create({
+    const createdEvent = await tx.deliveryEvent.create({
       data: {
         tenantId,
         deliveryId: id,
@@ -660,7 +670,7 @@ export async function dispatchDelivery(
       allowShortfall: input.allowPackagingShortfall === true,
     });
 
-      return { dispatched: updated, deductions };
+      return { dispatched: updated, deductions, shipment: createdShipment, event: createdEvent };
       }, { maxWait: 10_000, timeout: 30_000 });
     } catch (error) {
       // The courier already issued a waybill; the local transaction rolled
@@ -696,7 +706,21 @@ export async function dispatchDelivery(
   void createDispatchNotification(tenantId, dispatched.id, existing.orderRef);
   void sendOrderStatusNotification(tenantId, dispatched.id, 'DISPATCHED');
 
-  return getDeliveryById(tenantId, dispatched.id);
+  // The courier waybill and local dispatch transaction are already committed.
+  // Build the response from committed inputs instead of issuing another remote
+  // database read: a read timeout here previously returned HTTP 500 after a
+  // successful dispatch, making staff retry a parcel that already had a label.
+  const events = [event, ...existing.events]
+    .sort((a, b) => b.eventAt.getTime() - a.eventAt.getTime())
+    .slice(0, 50);
+  return {
+    ...existing,
+    ...dispatched,
+    shipments: [shipment, ...existing.shipments].sort(
+      (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+    ),
+    events,
+  };
 }
 
 /** Live-track a shipment via the adapter (user-initiated). */

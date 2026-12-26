@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
-import { ShippingLabel, printSampleSheet } from './ShippingLabel';
+import { ShippingLabel, printSampleLabel } from './ShippingLabel';
 import { SAMPLE_ADDRESS, SAMPLE_DELIVERY } from './sampleLabel';
 import { canPrintWaybill } from './labelTemplateState';
 import type { DeliveryLabelTemplate } from '@/types/delivery-label';
@@ -17,25 +17,25 @@ export function LabelPreview({ template }: { template: DeliveryLabelTemplate }) 
         <div>
           <p className="text-sm font-medium text-espresso">Live preview</p>
           <p className="text-xs text-sand-ink">
-            A4 landscape · 2 waybills per sheet · 148.5 × 210 mm each.
+            4 × 6 in portrait sticker · 1 waybill per page · 101.6 × 152.4 mm.
           </p>
           <p className="mt-1 text-xs text-sand-ink">
-            Sender rows use the Store Profile branding shown here, not the saved
-            template, so the preview matches the printed label.
+            Logo, business name and sender rows use the Store Profile branding shown here,
+            so the preview matches the printed sticker.
           </p>
         </div>
         <Button
           size="sm"
           variant="outline"
-          onClick={() => printSampleSheet(template)}
+          onClick={() => printSampleLabel(template)}
           disabled={!canPrintSample}
           title={
             canPrintSample
-              ? undefined
+              ? 'Print a sample sticker on 4 × 6 in paper.'
               : 'Add a business name and phone number in the Store Profile to print a sample.'
           }
         >
-          Print 2-up sample
+          Print sample sticker
         </Button>
       </div>
       {!canPrintSample && (
@@ -45,16 +45,14 @@ export function LabelPreview({ template }: { template: DeliveryLabelTemplate }) 
         </p>
       )}
       <div className="overflow-x-auto rounded-lg border border-dashed border-sand/50 bg-white/50 p-4">
-        {/* Scaled down so the full A5-sized waybill fits the editor column. */}
-        <div className="mx-auto h-[168mm] w-[118.8mm]">
-          <div className="h-[210mm] w-[148.5mm] origin-top-left scale-[0.8] bg-white shadow-sm">
-            <ShippingLabel
-              template={template}
-              address={SAMPLE_ADDRESS}
-              delivery={SAMPLE_DELIVERY}
-              waybillId={SAMPLE_DELIVERY.waybill}
-            />
-          </div>
+        {/* True 4 × 6 in CSS dimensions (96 px/in); the page is white all the way to the die-cut edge. */}
+        <div className="mx-auto h-[576px] w-[384px] max-w-none overflow-hidden bg-white shadow-sm">
+          <ShippingLabel
+            template={template}
+            address={SAMPLE_ADDRESS}
+            delivery={SAMPLE_DELIVERY}
+            waybillId={SAMPLE_DELIVERY.waybill}
+          />
         </div>
       </div>
     </div>

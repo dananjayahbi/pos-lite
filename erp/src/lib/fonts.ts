@@ -34,6 +34,33 @@ export const bodyFont = localFont({
   variable: '--font-body',
 });
 
+export const labelFont = localFont({
+  src: [
+    {
+      path: '../../public/fonts/roboto-condensed-400.woff2',
+      weight: '400',
+      style: 'normal',
+    },
+    {
+      path: '../../public/fonts/roboto-condensed-500.woff2',
+      weight: '500',
+      style: 'normal',
+    },
+    {
+      path: '../../public/fonts/roboto-condensed-600.woff2',
+      weight: '600',
+      style: 'normal',
+    },
+    {
+      path: '../../public/fonts/roboto-condensed-700.woff2',
+      weight: '700',
+      style: 'normal',
+    },
+  ],
+  display: 'swap',
+  variable: '--font-label',
+});
+
 export const monoFont = localFont({
   src: [
     {

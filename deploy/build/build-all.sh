@@ -36,7 +36,19 @@ build_app() {
   set -a
   . "$ENVDIR/$app.build.env"
   set +a
-  yarn build
+
+  # Capture Prisma's Unicode banner in a log so the ServerMind Windows runner
+  # (cp1252 stdout decoder) does not abort this build node early.
+  if [ "$app" = "erp" ]; then
+    if ! npx prisma generate > "$ART/prisma-generate-$app.log" 2>&1; then
+      echo "prisma generate failed; see $ART/prisma-generate-$app.log"
+      tr -cd '\11\12\15\40-\176' < "$ART/prisma-generate-$app.log" | tail -80
+      exit 1
+    fi
+    echo "Prisma client generated"
+  fi
+
+  NO_COLOR=1 NEXT_TELEMETRY_DISABLED=1 yarn build 2>&1 | tr -cd '\11\12\15\40-\176'
 
   local stage="$HOME/artifacts/$app"
   rm -rf "$stage"

@@ -35,7 +35,24 @@ fi
 set -a
 . "$ENVDIR/$APP.build.env"
 set +a
-yarn build
+
+# The production client is generated from the committed schema. The repo's
+# generated folder is untracked, and routine builds skip `yarn install` (which
+# runs postinstall), so regenerate it here or TypeScript sees a stale client.
+#
+# Capture Prisma's output in a log: its banner contains Unicode that the
+# ServerMind Windows runner cannot decode (cp1252), which aborts the build
+# node early. Keep the runner stream ASCII-only for the same reason.
+if [ "$APP" = "erp" ]; then
+  if ! npx prisma generate > "$ART/prisma-generate-$APP.log" 2>&1; then
+    echo "prisma generate failed; see $ART/prisma-generate-$APP.log"
+    tr -cd '\11\12\15\40-\176' < "$ART/prisma-generate-$APP.log" | tail -80
+    exit 1
+  fi
+  echo "Prisma client generated"
+fi
+
+NO_COLOR=1 NEXT_TELEMETRY_DISABLED=1 yarn build 2>&1 | tr -cd '\11\12\15\40-\176'
 
 STAGE="$HOME/artifacts/$APP"
 rm -rf "$STAGE"

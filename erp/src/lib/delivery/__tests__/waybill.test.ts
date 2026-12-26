@@ -4,11 +4,15 @@ import {
   buildWaybillDescription,
   dedupeLocality,
   formatWaybillAmount,
+  formatWaybillContacts,
   formatWaybillDate,
   formatWaybillItem,
+  formatWaybillPhone,
+  formatWaybillSenderAddress,
   formatWaybillWeight,
   isDraftWaybill,
   waybillBarcodeValue,
+  waybillLogoSrc,
 } from '@/lib/delivery/waybill';
 
 describe('buildWaybillAddress (ARGUS #302)', () => {
@@ -156,6 +160,40 @@ describe('buildWaybillDescription', () => {
     expect(formatWaybillItem('Herbal Soap', null)).toBe('Herbal Soap');
     expect(formatWaybillItem(null, 'HB-01')).toBe('HB-01');
     expect(formatWaybillItem('  ', '  ')).toBe('');
+  });
+});
+
+describe('waybill sticker phone and sender formatting', () => {
+  it('prints recipient numbers as compact local digits joined by a spaced slash', () => {
+    expect(formatWaybillPhone('+94 71 307 5240')).toBe('0713075240');
+    expect(formatWaybillPhone('0094 71 307 5240')).toBe('0713075240');
+    expect(formatWaybillPhone('94713075240')).toBe('0713075240');
+    expect(formatWaybillPhone('077 123 4567')).toBe('0771234567');
+    expect(formatWaybillPhone('071-307-5240')).toBe('0713075240');
+    expect(formatWaybillPhone(null)).toBe('');
+  });
+
+  it('places phone2 after a slash and never leaves a trailing separator', () => {
+    expect(formatWaybillContacts('0713075240', '0743279916')).toBe(
+      '0713075240 / 0743279916',
+    );
+    expect(formatWaybillContacts('+94713075240', '')).toBe('0713075240');
+  });
+
+  it('turns a multi-line pickup address into one footer row', () => {
+    expect(formatWaybillSenderAddress('Hakmana Road\r\nMatara\n\nSri Lanka')).toBe(
+      'Hakmana Road, Matara, Sri Lanka',
+    );
+    expect(formatWaybillSenderAddress('   ')).toBe('');
+  });
+
+  it('routes uploaded logos through the trimming helper but keeps local assets', () => {
+    expect(waybillLogoSrc('https://cdn.example.com/logo.jpg')).toBe(
+      `/api/store/delivery/label/logo?v=${encodeURIComponent('https://cdn.example.com/logo.jpg')}`,
+    );
+    expect(waybillLogoSrc('/delivery/logo.png')).toBe('/delivery/logo.png');
+    expect(waybillLogoSrc(null)).toBeNull();
+    expect(waybillLogoSrc('  ')).toBeNull();
   });
 });
 
