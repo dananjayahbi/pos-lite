@@ -65,13 +65,24 @@ describe('resolveLabelTemplate', () => {
           name: 'Ruhunu Weda Gedara',
           address: '12 Temple Road, Matara',
           phoneNumber: '077 111 2222',
+          logoUrl: 'https://cdn.example.com/ruhunu-logo.png',
         },
       ),
     ).toEqual({
       brandName: 'Ruhunu Weda Gedara',
       fromContact: '077 111 2222',
       pickupAddress: '12 Temple Road, Matara',
+      logoUrl: 'https://cdn.example.com/ruhunu-logo.png',
     });
+  });
+
+  it('does not let a stale saved logo override the Store Profile logo', () => {
+    const preview = resolveLabelTemplate(
+      { brandName: 'Old', fromContact: '077', logoUrl: 'https://cdn.example.com/old.png' },
+      { name: 'Ruhunu Wedagedara', logoUrl: null },
+    );
+    expect(preview.logoUrl).toBeNull();
+    expect(preview.brandName).toBe('Ruhunu Wedagedara');
   });
 
   it('falls back to the saved values only when no business branding is supplied', () => {
@@ -80,7 +91,12 @@ describe('resolveLabelTemplate', () => {
         { brandName: '  DILANI  ', fromContact: ' 076 199 2828 ' },
         undefined,
       ),
-    ).toEqual({ brandName: 'DILANI', fromContact: '076 199 2828', pickupAddress: '' });
+    ).toEqual({
+      brandName: 'DILANI',
+      fromContact: '076 199 2828',
+      pickupAddress: '',
+      logoUrl: null,
+    });
   });
 
   it('shows the Store Profile branding in the preview when the saved sender is blank (ARGUS #304)', () => {
@@ -92,12 +108,14 @@ describe('resolveLabelTemplate', () => {
         name: 'Ruhunu Weda Gedara',
         address: '12 Temple Road, Matara',
         phoneNumber: '077 111 2222',
+        logoUrl: 'https://cdn.example.com/store-logo',
       },
     );
     expect(preview).toEqual({
       brandName: 'Ruhunu Weda Gedara',
       fromContact: '077 111 2222',
       pickupAddress: '12 Temple Road, Matara',
+      logoUrl: 'https://cdn.example.com/store-logo',
     });
     expect(
       canPrintWaybill('ready', { brandName: preview.brandName, fromContact: preview.fromContact }),
@@ -109,6 +127,7 @@ describe('resolveLabelTemplate', () => {
       brandName: 'Store',
       fromContact: '',
       pickupAddress: '',
+      logoUrl: null,
     });
   });
 
@@ -117,6 +136,7 @@ describe('resolveLabelTemplate', () => {
       brandName: '',
       fromContact: '',
       pickupAddress: '',
+      logoUrl: null,
     });
   });
 });

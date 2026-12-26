@@ -60,27 +60,46 @@ export function renderPrintOverlay(content: ReactNode, options: PrintOverlayOpti
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }`;
   document.head.appendChild(style);
 
+  let fallback: number | undefined;
+  let cleaned = false;
   const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     root.unmount();
     overlay.remove();
     style.remove();
     window.removeEventListener('afterprint', cleanup);
-    if (fallback) window.clearTimeout(fallback);
+    if (fallback !== undefined) window.clearTimeout(fallback);
   };
-  const fallback = window.setTimeout(cleanup, 5000);
   window.addEventListener('afterprint', cleanup);
 
   // Wait for images (e.g. the logo) to finish loading so they appear in the
-  // print snapshot, then trigger the dialog.
+  // print snapshot, then trigger the dialog. A remote Store Profile logo can
+  // take a few seconds on first load, so the safety cleanup must only start
+  // after the dialog was triggered - never while the logo is still loading.
   const images = Array.from(overlay.querySelectorAll('img'));
   const imagePromises = images.map(
     (img) =>
       new Promise<void>((resolve) => {
         if (img.complete) return resolve();
-        img.addEventListener('load', () => resolve(), { once: true });
-        img.addEventListener('error', () => resolve(), { once: true });
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(imageWait);
+          resolve();
+        };
+        const imageWait = window.setTimeout(finish, 15_000);
+        img.addEventListener('load', finish, { once: true });
+        img.addEventListener('error', finish, { once: true });
       }),
   );
 
-  Promise.all(imagePromises).then(() => window.print());
+  Promise.all(imagePromises).then(() => {
+    if (cleaned) return;
+    window.print();
+    // Browsers normally fire `afterprint`; this fallback covers environments
+    // where it does not. It starts only once the blocking print call returns.
+    if (!cleaned) fallback = window.setTimeout(cleanup, 5_000);
+  });
 }

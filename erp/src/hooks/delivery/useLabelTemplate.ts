@@ -42,6 +42,7 @@ export function useLabelTemplate() {
           name: '',
           address: '',
           phoneNumber: '',
+          logoUrl: null,
         }) as LabelBranding,
         saved: Boolean(json.meta?.saved),
         meta: (json.meta?.templateMeta ?? EMPTY_LABEL_TEMPLATE_META) as LabelTemplateMeta,

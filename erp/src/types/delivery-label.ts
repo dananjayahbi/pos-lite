@@ -1,17 +1,22 @@
 /** Shared types for the Trans Express waybill design. */
 
 /**
- * Per-tenant waybill template. The design itself is fixed (copied from the
- * courier's Proof of Delivery sticker); only the sender identity varies.
- * Persisted under `Tenant.settings.delivery.label`.
+ * Per-tenant waybill template. The layout is fixed to the 4 × 6 in courier
+ * sticker; only the sender identity varies. Persisted under
+ * `Tenant.settings.delivery.label`.
  */
 export interface DeliveryLabelTemplate {
-  /** Sender name printed in the "From" row. Sourced from the Store Profile. */
+  /** Sender name printed in the header and footer. Sourced from the Store Profile. */
   brandName: string;
-  /** Sender contact printed in the "Contact" row. Sourced from the Store Profile. */
+  /** Sender contact printed in the footer. Sourced from the Store Profile. */
   fromContact: string;
   /** Pickup/return address printed when the Store Profile has one. */
   pickupAddress?: string;
+  /**
+   * Resolved Store Profile logo URL. Read-only: supplied by the label API with
+   * the sender identity and never persisted in the legacy label override blob.
+   */
+  logoUrl?: string | null;
 }
 
 /**
@@ -23,6 +28,8 @@ export interface LabelBranding {
   name: string;
   address: string;
   phoneNumber: string;
+  /** Uploaded Store Profile logo, or null when the business has no logo. */
+  logoUrl: string | null;
 }
 
 /**

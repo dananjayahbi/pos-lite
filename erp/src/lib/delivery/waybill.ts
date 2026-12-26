@@ -5,6 +5,50 @@
  * money format, description fallbacks, barcode source) are unit-testable.
  */
 
+/**
+ * Recipient phone as printed on the sticker: compact local digits, e.g.
+ * "+94 71 307 5240" → "0713075240". This mirrors the courier sample and keeps
+ * two numbers on one line. Unrecognised formats are only stripped of spacing.
+ */
+export function formatWaybillPhone(value: string | null | undefined): string {
+  const raw = trimmed(value);
+  if (!raw) return '';
+  const compact = raw.replace(/[\s\-().]/g, '');
+  if (/^\+94\d{9}$/.test(compact)) return `0${compact.slice(3)}`;
+  if (/^0094\d{9}$/.test(compact)) return `0${compact.slice(4)}`;
+  if (/^94\d{9}$/.test(compact)) return `0${compact.slice(2)}`;
+  if (/^0\d{9}$/.test(compact)) return compact;
+  return compact.replace(/[^\d+]/g, '') || raw;
+}
+
+/** One contact row; the second number follows a spaced slash. */
+export function formatWaybillContacts(
+  phone: string | null | undefined,
+  phone2?: string | null | undefined,
+): string {
+  return [formatWaybillPhone(phone), formatWaybillPhone(phone2)].filter(Boolean).join(' / ');
+}
+
+/** Store Profile addresses may be multi-line; the footer uses one compact row. */
+export function formatWaybillSenderAddress(value: string | null | undefined): string {
+  return trimmed(value)
+    .split(/\s*(?:\r\n|\r|\n)\s*/)
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * The browser cannot trim the blank canvas from an uploaded logo itself, so
+ * remote Store Profile logos are routed through the same-origin print helper.
+ * Already-local assets are used directly.
+ */
+export function waybillLogoSrc(logoUrl: string | null | undefined): string | null {
+  const url = trimmed(logoUrl);
+  if (!url) return null;
+  if (url.startsWith('/') || url.startsWith('data:image/')) return url;
+  return `/api/store/delivery/label/logo?v=${encodeURIComponent(url)}`;
+}
+
 /** Reference date format: DD/MM/YYYY. */
 export function formatWaybillDate(value: string | Date | null | undefined): string {
   if (!value) return '-';

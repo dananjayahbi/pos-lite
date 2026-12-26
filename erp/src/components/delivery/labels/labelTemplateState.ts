@@ -78,6 +78,9 @@ export function resolveLabelTemplate(
     brandName: sender.name,
     fromContact: sender.contact,
     pickupAddress: sender.pickupAddress,
+    // The Store Profile is authoritative for the logo too. A legacy saved
+    // template override predates this field and cannot smuggle in a stale mark.
+    logoUrl: branding ? (branding.logoUrl ?? null) : (template?.logoUrl ?? null),
   };
 }
 

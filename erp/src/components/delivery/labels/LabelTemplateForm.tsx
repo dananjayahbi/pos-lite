@@ -60,18 +60,24 @@ export function LabelTemplateForm({
         <CardHeader>
           <CardTitle className="font-display text-espresso">Sender details</CardTitle>
           <CardDescription>
-            Printed in the Proof of Delivery block. These values come from the Store Profile so
-            the waybill always shows the audited business.
+            The logo, business name, address and contact printed on the 4 × 6 in waybill all come
+            from the Store Profile, so the sticker always shows the audited business.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <SenderValue label="Sender name (From)" value={template.brandName} />
+          <SenderValue
+            label="Business logo"
+            value={template.logoUrl ? 'Using the Store Profile logo' : 'No logo uploaded'}
+          />
+          <SenderValue label="Business name (header and FROM)" value={template.brandName} />
           <SenderValue label="Sender contact" value={template.fromContact} />
           <SenderValue label="Pickup address" value={template.pickupAddress ?? ''} />
 
           <p className="rounded-md border border-mist/60 bg-linen/40 px-3 py-2 text-xs text-sand-ink">
             {template.brandName && template.fromContact
-              ? 'The pickup address prints only when it is set in the Store Profile.'
+              ? template.logoUrl
+                ? 'The logo is trimmed of blank canvas when printed. The pickup address prints only when it is set in the Store Profile.'
+                : 'Upload your logo in the Store Profile to replace the initials in the sticker header.'
               : 'The waybill cannot print until the Store Profile has a business name and phone number.'}
           </p>
 

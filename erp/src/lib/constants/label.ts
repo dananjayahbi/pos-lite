@@ -11,4 +11,5 @@ import type { DeliveryLabelTemplate } from '@/types/delivery-label';
 export const DEFAULT_LABEL_TEMPLATE: DeliveryLabelTemplate = {
   brandName: '',
   fromContact: '',
+  logoUrl: null,
 };
